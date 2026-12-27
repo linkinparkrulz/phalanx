@@ -61,7 +61,7 @@ One person's backup restores one share. It never spends alone.
 
 ## Phalanx backup: `phalanx.txt` (proposed)
 
-One versioned, encrypted file for the user to keep. Version 1 below is a **proposal**. A prototype has passed a round trip on a computer, but the format is not approved, not in the app and not independently reviewed.
+One versioned, encrypted file for the user to keep. Apart from the password, version 1 below is a **proposal**. A prototype has passed a round trip on a computer, but the format is not approved, not in the app and not independently reviewed.
 
 | Part | Contents |
 |---|---|
@@ -72,7 +72,10 @@ One versioned, encrypted file for the user to keep. Version 1 below is a **propo
 
 **Encryption.** Use [age](https://age-encryption.org/v1), a published file encryption format with existing libraries. The file holds two locked parts: a random unlocking key, locked with the user's password, and the content, which only that key opens. The standard `age` program opened the test file, so recovery does not depend on Phalanx. Store labels as [BIP329](https://bips.dev/329/).
 
-**Password.** Undecided: the BIP39 passphrase, as in Ashigaru, or a separate backup password. A wallet without a passphrase needs a separate password either way.
+**Password.** The wallet's BIP39 passphrase opens the file, as in Ashigaru. This is decided. Whoever guesses the passphrase and has the file gets everything in it, and an old `ashigaru.txt` with the same passphrase is easier to crack. Two proposed safeguards:
+
+- Insist on a strong passphrase when someone sets one for a new wallet.
+- The passphrase stays optional. A wallet without one, new or imported, needs a separate backup password.
 
 **Automatic updates.** The phone keeps only the public half of the key. It can write a new backup after a change, but stores no password and cannot open the file. Update when a collaborative wallet is created or joined, when required recovery material changes, or when important metadata changes.
 

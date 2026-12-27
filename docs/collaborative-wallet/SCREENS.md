@@ -14,7 +14,7 @@ Show the logo, **PHALANX** and the line *Collective defence. Individual sovereig
 
 | Path | Steps |
 |---|---|
-| Create | Secure the app, show and verify recovery words, set an optional passphrase, choose Dojo Bay or a personal Dojo, claim a PayNym, open the overview |
+| Create | Secure the app, show and verify recovery words, set an optional passphrase and explain that it also opens the backup, choose Dojo Bay or a personal Dojo, claim a PayNym, open the overview |
 | Recovery words | Secure the app, enter words and passphrase, adjust account discovery if needed, choose a Dojo, find accounts and the existing PayNym |
 | Encrypted backup | Secure the app, pick the file, enter its credentials, show the detected format, version, network and accounts, confirm, choose a Dojo, find accounts and the existing PayNym, offer a Phalanx backup |
 
@@ -82,7 +82,7 @@ Show each person's pepehash beside their name wherever people appear in a shared
 
 ## 12. Backup and recovery
 
-Show what the last backup covers, when it was made and which wallets it misses. Create or update the `phalanx.txt` backup, check a backup, view recovery words, and offer separate recovery exports as an advanced option. Use the backup text in [Accounts, backup and recovery](ACCOUNTS.md). When a **new backup is required**, say why. After restoring a share, explain that the lost phone's share still works.
+Show what the last backup covers, when it was made and which wallets it misses. Create or update the `phalanx.txt` backup, check a backup, view recovery words, and offer separate recovery exports as an advanced option. Use the backup text in [Accounts, backup and recovery](ACCOUNTS.md). The wallet's BIP39 passphrase opens the file; ask for a backup password only when the wallet has none. When a **new backup is required**, say why. After restoring a share, explain that the lost phone's share still works.
 
 ## 13. Network and settings
 
