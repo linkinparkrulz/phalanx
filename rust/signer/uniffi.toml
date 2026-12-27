@@ -1,0 +1,5 @@
+[bindings.kotlin]
+package_name = "app.phalanx.signer"
+cdylib_name = "phalanx_signer"
+# Android 8 lacks Reference.reachabilityFence, which came in Android 9.
+java_8_compatible = true

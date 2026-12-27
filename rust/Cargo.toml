@@ -1,0 +1,21 @@
+[workspace]
+members = ["signer", "bindgen"]
+default-members = ["signer"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Keep panics as unwinds: the signer catches them and closes the vault.
+[profile.release]
+panic = "unwind"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"
+
+# The curve arithmetic is too slow unoptimised.
+[profile.dev.package."*"]
+opt-level = 2

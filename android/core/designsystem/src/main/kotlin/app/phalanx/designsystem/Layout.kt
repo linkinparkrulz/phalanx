@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import app.phalanx.model.BitcoinNetwork
 
 const val DEMO_NOTICE = "Demo — no real funds"
+
+internal val LocalNotice = staticCompositionLocalOf { DEMO_NOTICE }
 
 enum class Tone(val color: Color, val icon: ImageVector) {
     Neutral(AppColors.TextSecondary, AppIcons.Clock),
@@ -149,7 +152,7 @@ fun AppTopBar(
 
 @Composable
 private fun DemoNotice() = Text(
-    if (LocalAmountDisplay.current.network == BitcoinNetwork.Testnet) "$DEMO_NOTICE · Testnet" else DEMO_NOTICE,
+    LocalNotice.current + if (LocalAmountDisplay.current.network == BitcoinNetwork.Testnet) " · Testnet" else "",
     Modifier.fillMaxWidth().background(AppColors.SlateBlue).padding(horizontal = 16.dp, vertical = 2.dp),
     style = AppType.secondary,
     color = AppColors.TextPrimary,

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="charcoal">#202020</color>
+    <!-- Not the demo's blue, so the two icons can be told apart. -->
+    <color name="icon_background">#4F5D68</color>
+</resources>

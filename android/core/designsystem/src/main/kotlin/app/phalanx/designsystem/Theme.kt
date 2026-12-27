@@ -117,6 +117,8 @@ private val typography = Typography().run {
 @Composable
 fun PhalanxTheme(
     amounts: AmountDisplay = AmountDisplay(),
+    /** Stands at the top of every screen. */
+    notice: String = DEMO_NOTICE,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
@@ -130,6 +132,6 @@ fun PhalanxTheme(
             extraLarge = AppShapes.dialog,
         ),
     ) {
-        CompositionLocalProvider(LocalAmountDisplay provides amounts, content = content)
+        CompositionLocalProvider(LocalAmountDisplay provides amounts, LocalNotice provides notice, content = content)
     }
 }
