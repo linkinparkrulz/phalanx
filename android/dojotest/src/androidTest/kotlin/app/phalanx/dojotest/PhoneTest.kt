@@ -11,8 +11,10 @@ import app.phalanx.dojo.PayNym
 import app.phalanx.dojo.Soroban
 import app.phalanx.dojo.Tor
 import app.phalanx.dojo.TorState
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -26,6 +28,7 @@ import java.io.File
 import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** What only Android itself can show: its Keystore, and Tor's native code. */
 @RunWith(AndroidJUnit4::class)
@@ -103,16 +106,39 @@ class PhoneTest {
         assertTrue("None of the listed testnet Dojos worked", working > 0)
     }
 
-    /** Leaves a note on each Soroban and looks for it on all of them. */
-    private suspend fun compare(sorobans: List<Soroban>) = sorobans.forEachIndexed { from, soroban ->
-        val board = UUID.randomUUID().toString()
-        try {
-            soroban.post(board, "note")
-            delay(20.seconds)
-            val found = sorobans.map { runCatching { "note" in it.read(board) }.getOrNull() }
-            Log.i(TAG, "A note left on Soroban ${from + 1} is on: $found")
-        } catch (e: DojoException) {
-            Log.i(TAG, "Soroban ${from + 1} didn't take a note: ${e.problem.text}")
+    /**
+     * Leaves a note on each Soroban and looks for it on all of them, at the pace of the "normal" mode in Ashigaru's client: a
+     * note stays three minutes, is left again every 90 seconds, and is looked for every 15. Ashigaru gives up after two
+     * minutes, and this goes on for six.
+     */
+    private suspend fun compare(sorobans: List<Soroban>) = coroutineScope {
+        val boards = sorobans.map { UUID.randomUUID().toString().replace("-", "").repeat(2) }
+        val begin = TimeSource.Monotonic.markNow()
+        for ((from, soroban) in sorobans.withIndex()) launch {
+            var (left, failed) = 0 to 0
+            while (begin.elapsedNow() < 5.minutes) {
+                runCatching { soroban.post(boards[from], "note") }.onSuccess { left++ }.onFailure { failed++ }
+                delay(90.seconds)
+            }
+            Log.i(TAG, "Soroban ${from + 1} took the note $left times and failed $failed times")
+        }
+        for ((at, soroban) in sorobans.withIndex()) launch {
+            val found = arrayOfNulls<Long>(boards.size)
+            val looks = IntArray(boards.size)
+            while (begin.elapsedNow() < 6.minutes) {
+                for ((from, board) in boards.withIndex()) {
+                    val notes = runCatching { soroban.read(board) }.getOrNull() ?: continue
+                    looks[from]++
+                    if ("note" in notes && found[from] == null) found[from] = begin.elapsedNow().inWholeSeconds
+                }
+                delay(15.seconds)
+            }
+            for (from in boards.indices) {
+                val result = found[from]?.let { "found after $it seconds" } ?: "never found"
+                Log.i(TAG, "Note from Soroban ${from + 1} on Soroban ${at + 1}: $result, in ${looks[from]} looks")
+            }
+            val listed = runCatching { soroban.read("soroban.cluster.testnet.nodes").size }.getOrNull()
+            Log.i(TAG, "Soroban ${at + 1} now lists $listed Sorobans")
         }
     }
 
