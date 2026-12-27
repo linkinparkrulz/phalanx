@@ -1,11 +1,15 @@
 package app.phalanx.designsystem
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -14,6 +18,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -22,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.phalanx.model.MockPepehash
@@ -38,6 +44,17 @@ fun Pepehash(paymentCode: String, size: Dp, modifier: Modifier = Modifier) {
     val features = remember(paymentCode) { MockPepehash(paymentCode) }
     Canvas(modifier.size(size).clip(CircleShape)) {
         scale(this.size.width / GRID, pivot = Offset.Zero) { drawFrog(features) }
+    }
+}
+
+/** The real picture from the PayNym directory. Without one it shows a grey outline, never a made-up frog. */
+@Composable
+fun PayNymPicture(picture: ImageBitmap?, size: Dp, modifier: Modifier = Modifier) {
+    val shape = modifier.size(size).clip(CircleShape)
+    if (picture != null) {
+        Image(picture, contentDescription = null, shape, contentScale = ContentScale.Crop)
+    } else {
+        Icon(AppIcons.Person, contentDescription = null, shape.background(AppColors.LightGrey).padding(size / 5), tint = AppColors.TextMuted)
     }
 }
 

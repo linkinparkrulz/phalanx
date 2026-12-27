@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="charcoal">#202020</color>
+    <!-- Neither the demo's blue nor the signing test's grey, so the icons can be told apart. -->
+    <color name="icon_background">#2E6B5E</color>
+</resources>

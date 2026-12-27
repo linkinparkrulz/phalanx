@@ -45,6 +45,11 @@ jobs:
           name: phalanx-signing-test-apk
           path: android/signingtest/build/outputs/apk/debug/signingtest-debug.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: phalanx-dojo-test-apk
+          path: android/dojotest/build/outputs/apk/debug/dojotest-debug.apk
+          if-no-files-found: error
       # The runner's own tools leave too little room for two Android system images.
       - name: Make room for the emulators
         run: |
@@ -56,20 +61,23 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       # Android replaced its whole Keystore in version 12, so both kinds are tested.
-      - name: Test signing on the oldest supported Android
+      - name: Test signing and Tor on the oldest supported Android
+        # They take about 5 minutes. A hang should fail here, where its log can be read.
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 26
           arch: x86_64
           working-directory: android
-          script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest
-      - name: Test signing on a recent Android
+          script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest :dojotest:connectedDebugAndroidTest
+      - name: Test signing and Tor on a recent Android
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           working-directory: android
-          script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest
+          script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest :dojotest:connectedDebugAndroidTest
       # Gradle's own output only says that a test failed.
       - name: Show what failed on the emulators
         if: failure()
