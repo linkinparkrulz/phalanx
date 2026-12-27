@@ -10,6 +10,7 @@ import app.phalanx.dojo.Pairing
 import app.phalanx.dojo.Soroban
 import app.phalanx.dojo.Tor
 import app.phalanx.dojo.TorState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -21,7 +22,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** What only Android itself can show: its Keystore, and Tor's native code. */
 @RunWith(AndroidJUnit4::class)
@@ -56,7 +59,7 @@ class PhoneTest {
     }
 
     /**
-     * The real Tor network, the real Dojo Bay and people's real Dojos. It only reads, and leaves one test note. It runs
+     * The real Tor network, the real Dojo Bay and people's real Dojos. It only reads, and leaves a few test notes. It runs
      * when asked for: -Pandroid.testInstrumentationRunnerArguments.live=true
      */
     @Test
@@ -68,13 +71,18 @@ class PhoneTest {
         Log.i(TAG, "Tor is connected")
         val list = DojoBay(tor).list()
         Log.i(TAG, "Dojo Bay: ${list.testnet.size} testnet, ${list.mainnetCount} mainnet, ${list.refusedCount} refused")
-        val working = list.testnet.filter { it.isUp }.take(3).count { listing ->
+        val sorobans = mutableListOf<Soroban>()
+        val working = list.testnet.filter { it.isUp }.take(4).count { listing ->
             val dojo = Dojo(listing.pairing, tor)
             try {
                 val status = dojo.connect()
                 val soroban = status.soroban?.let { Soroban(it, tor) }
-                soroban?.check()
-                Log.i(TAG, "A Dojo ${status.version} at block ${status.blockHeight}. Soroban reach: ${soroban?.checkReach()}")
+                Log.i(TAG, "A Dojo ${status.version} at block ${status.blockHeight}. Shares its Soroban: ${soroban != null}")
+                if (soroban != null) {
+                    soroban.check()
+                    sorobans += soroban
+                    Log.i(TAG, "It lists ${soroban.read("soroban.cluster.testnet.nodes").size} Sorobans. Reach: ${soroban.checkReach()}")
+                }
                 true
             } catch (e: DojoException) {
                 Log.i(TAG, "A Dojo didn't work: ${e.problem.text}")
@@ -83,8 +91,22 @@ class PhoneTest {
                 dojo.close()
             }
         }
+        compare(sorobans)
         tor.stop()
         assertTrue("None of the listed testnet Dojos worked", working > 0)
+    }
+
+    /** Leaves a note on each Soroban and looks for it on all of them. */
+    private suspend fun compare(sorobans: List<Soroban>) = sorobans.forEachIndexed { from, soroban ->
+        val board = UUID.randomUUID().toString()
+        try {
+            soroban.post(board, "note")
+            delay(20.seconds)
+            val found = sorobans.map { runCatching { "note" in it.read(board) }.getOrNull() }
+            Log.i(TAG, "A note left on Soroban ${from + 1} is on: $found")
+        } catch (e: DojoException) {
+            Log.i(TAG, "Soroban ${from + 1} didn't take a note: ${e.problem.text}")
+        }
     }
 
     private companion object {

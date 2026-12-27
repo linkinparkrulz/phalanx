@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - android/core/dojo/src/main/**
+      - android/dojotest/src/androidTest/**
       - .github/workflows/dojo-live.yml
 
 permissions:
