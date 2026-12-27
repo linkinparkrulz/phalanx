@@ -70,3 +70,7 @@ jobs:
           arch: x86_64
           working-directory: android
           script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest
+      # Gradle's own output only says that a test failed.
+      - name: Show what failed on the emulators
+        if: failure()
+        run: grep -rhA 25 '<failure' --include='TEST-*.xml' */build/outputs/androidTest-results core/*/build/outputs/androidTest-results || true
