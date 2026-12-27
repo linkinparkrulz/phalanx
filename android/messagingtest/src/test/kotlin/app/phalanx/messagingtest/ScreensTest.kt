@@ -1,0 +1,170 @@
+package app.phalanx.messagingtest
+
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import app.phalanx.collaboration.CollaborationSession
+import app.phalanx.collaboration.CollaborationSessionType
+import app.phalanx.collaboration.CollaborationState
+import app.phalanx.collaboration.ParticipantId
+import app.phalanx.collaboration.SessionId
+import app.phalanx.collaboration.TransportState
+import app.phalanx.collaboration.WalletTerms
+import app.phalanx.designsystem.PhalanxTheme
+import app.phalanx.dojo.TorState
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.net.InetSocketAddress
+import javax.crypto.spec.SecretKeySpec
+
+/** Robolectric has no Keystore. */
+fun testKey() = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w390dp-h1100dp-xhdpi")
+class ScreensTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val taps = mutableListOf<String>()
+    private val actions = Actions(
+        open = { taps += "open $it" },
+        chooseName = { taps += "name $it" },
+        addPerson = { taps += "add $it" },
+        useRelay = { taps += "relay $it" },
+        findRelays = { taps += "find" },
+        listen = { taps += "listen $it" },
+        createWallet = { name, threshold, people -> taps += "create $name $threshold ${people.map { it.take(5) }}" },
+        accept = { taps += "accept" },
+        decline = { taps += "decline" },
+        cancel = { taps += "cancel" },
+        dismiss = { taps += "dismiss" },
+        share = { taps += "share $it" },
+    )
+    private val relay = ThreePhonesTest.RELAY
+    private val alice = Card("Alice", "PM8T" + "A".repeat(112), relay)
+    private val bob = Card("Bob", "PM8TB" + "J".repeat(111), relay)
+    private val charlie = Card("Charlie", "PM8TC" + "K".repeat(111), relay)
+    private val home = Screen(
+        Page.Home, alice, listOf(bob, charlie), isListening = true, tor = TorState.On(InetSocketAddress(0)), relay = TransportState.CONNECTED,
+    )
+
+    private fun session(state: CollaborationState, self: Card, vararg accepted: Card): CollaborationSession {
+        val now = System.currentTimeMillis()
+        val people = listOf(alice, bob, charlie).map { ParticipantId(it.code) }
+        val terms = WalletTerms("Family Vault", 2, people, "testnet4", now, now + 29 * 60_000 + 30_000)
+        val ids = accepted.map { ParticipantId(it.code) }.toSet()
+        return CollaborationSession(
+            SessionId("ab".repeat(32)), CollaborationSessionType.WALLET_CREATION, state, ParticipantId(self.code), terms, ids,
+            ready = if (state == CollaborationState.COMPLETED) ids else emptySet(),
+        )
+    }
+
+    private fun Screen.showing(session: CollaborationSession) = copy(page = Page.Session(session.id), sessions = listOf(session))
+
+    private fun show(name: String, screen: Screen) {
+        compose.setContent { PhalanxTheme(notice = NOTICE) { TestApp(screen, actions) } }
+        compose.onRoot().captureRoboImage("build/screens/$name.png")
+    }
+
+    private fun tap(text: String) = compose.onAllNodesWithText(text).onLast().performScrollTo().performClick()
+
+    private fun type(field: String, text: String) = compose.onNode(hasSetTextAction() and hasText(field)).performScrollTo().performTextInput(text)
+
+    @Test fun name() {
+        show("1-name", Screen(Page.Name))
+        type("Your name", "Alice")
+        tap("Create test identity")
+        assertEquals(listOf("name Alice"), taps)
+    }
+
+    @Test fun homePage() {
+        show("2-home", home.copy(sessions = listOf(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob))))
+        compose.onNodeWithText("2 of 3 accepted").assertExists()
+        compose.onNodeWithText("Listening. Keep the app open").assertExists()
+        tap("Listen for invitations")
+        tap("Create collaborative wallet")
+        assertEquals(listOf("listen false", "open NewWallet"), taps)
+    }
+
+    @Test fun anotherRelay() {
+        val other = relay.replace("/rpc", "/other/rpc")
+        show("home-another-soroban", home.copy(people = listOf(bob.copy(relay = other)), relay = TransportState.ERROR))
+        compose.onNodeWithText("The Soroban doesn't answer. Trying again").assertExists()
+        tap("Bob")
+        assertEquals(listOf("relay $other"), taps)
+    }
+
+    @Test fun myCard() {
+        show("3-my-card", home.copy(page = Page.MyCard))
+        tap("Share my card")
+        assertEquals(listOf("share ${alice.write()}"), taps)
+    }
+
+    @Test fun addPerson() {
+        show("4-add-person", home.copy(page = Page.AddPerson))
+        type("Card", "x")
+        tap("Add")
+        assertEquals(listOf("add x"), taps)
+    }
+
+    @Test fun relays() {
+        show("5-soroban", home.copy(page = Page.Relay, offers = listOf(Offer("Test Dojo", relay))))
+        tap("Find testnet Sorobans")
+        tap("Test Dojo")
+        assertEquals(listOf("find", "relay $relay"), taps)
+    }
+
+    @Test fun newWallet() {
+        show("6-new-wallet", home.copy(page = Page.NewWallet))
+        type("Wallet name", "Family Vault")
+        tap("Bob")
+        compose.onNodeWithText("Create collaborative wallet").assertIsNotEnabled()
+        tap("Charlie")
+        tap("Create collaborative wallet")
+        assertEquals(listOf("create Family Vault 2 [PM8TB, PM8TC]"), taps)
+    }
+
+    @Test fun invited() {
+        show("7-invited", home.copy(me = bob, people = listOf(alice)).showing(session(CollaborationState.AWAITING_REVIEW, bob, alice)))
+        compose.onNodeWithText("Alice invites you").assertExists()
+        // Bob hasn't got Charlie's card.
+        compose.onNodeWithText("Someone unknown").assertExists()
+        tap("Accept")
+        tap("Decline")
+        assertEquals(listOf("accept", "decline"), taps)
+    }
+
+    @Test fun invitedByAStranger() {
+        show("invited-by-a-stranger", home.copy(me = bob, people = emptyList()).showing(session(CollaborationState.AWAITING_REVIEW, bob, alice)))
+        compose.onNodeWithText("You don't have this person's card").assertExists()
+    }
+
+    @Test fun waiting() {
+        show("8-waiting", home.copy(isListening = false).showing(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob)))
+        compose.onNodeWithText("Waiting for an answer").assertExists()
+        tap("Listen")
+        tap("Cancel for everyone")
+        assertEquals(listOf("listen true", "cancel"), taps)
+    }
+
+    @Test fun ready() {
+        show("9-ready", home.showing(session(CollaborationState.COMPLETED, alice, alice, bob, charlie)))
+        compose.onNodeWithText("All 3 are ready").assertExists()
+        assertEquals(3, compose.onAllNodesWithText("Ready").fetchSemanticsNodes().size)
+        tap("Remove from the list")
+        assertEquals(listOf("dismiss"), taps)
+    }
+}

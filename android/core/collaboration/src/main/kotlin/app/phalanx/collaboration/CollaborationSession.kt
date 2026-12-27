@@ -1,0 +1,66 @@
+package app.phalanx.collaboration
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class CollaborationSessionType { WALLET_CREATION }
+
+/**
+ * How far a session is on this phone. It describes the app, not cryptography: it never says whether a signing step is
+ * safe to repeat.
+ */
+@Serializable
+enum class CollaborationState {
+    /** I invited people, and the relay hasn't taken all invitations yet. */
+    INVITING,
+
+    /** I was invited and haven't answered. */
+    AWAITING_REVIEW,
+
+    /** I agreed, and others still have to. */
+    AWAITING_PARTICIPANTS,
+
+    /** Everybody agreed to the same terms. Now everybody confirms having seen that. */
+    IN_PROGRESS,
+
+    /** Everybody confirmed. */
+    COMPLETED,
+    CANCELLED,
+    DECLINED,
+    EXPIRED,
+    FAILED,
+    ;
+
+    val isOver get() = this in setOf(COMPLETED, CANCELLED, DECLINED, EXPIRED, FAILED)
+}
+
+@Serializable
+enum class CollaborationError {
+    /** Two people were shown different terms. */
+    INCONSISTENT_TERMS,
+}
+
+@Serializable
+data class CollaborationSession(
+    val id: SessionId,
+    val type: CollaborationSessionType,
+    val state: CollaborationState,
+    val self: ParticipantId,
+    val terms: WalletTerms,
+    /** Who agreed to exactly these terms. */
+    val accepted: Set<ParticipantId> = emptySet(),
+    /** Who has seen that everybody agreed. */
+    val ready: Set<ParticipantId> = emptySet(),
+    /** Who declined, cancelled or reported the error. */
+    val endedBy: ParticipantId? = null,
+    val error: CollaborationError? = null,
+    /** Hidden here, but kept until it expires, so that a late copy of the invitation can't bring it back. */
+    val isDismissed: Boolean = false,
+) {
+    val initiator get() = terms.participants.first()
+    val others get() = terms.participants.filter { it != self }
+    val fingerprint get() = terms.fingerprint(id)
+
+    /** Once this phone has confirmed, others may already count on it, so it can't take that back. */
+    val canCancel get() = state == CollaborationState.INVITING || state == CollaborationState.AWAITING_PARTICIPANTS
+}
