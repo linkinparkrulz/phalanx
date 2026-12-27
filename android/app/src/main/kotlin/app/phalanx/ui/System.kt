@@ -123,7 +123,7 @@ fun SettingsScreen(ui: Ui) = TopScreen(ui, "Settings") {
         }
     }
     Section("Security") {
-        SwitchRow("App lock", "The demo saves this choice but doesn't lock", settings.appLock) {
+        SwitchRow("App lock", "The switch works, but the demo doesn't lock", settings.appLock) {
             ui.act(DemoAction.SetAppLock(it))
         }
     }

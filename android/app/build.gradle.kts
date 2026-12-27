@@ -7,7 +7,11 @@ plugins {
 
 android {
     namespace = "app.phalanx"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
     defaultConfig {
         // Separate from any future release, so the demo can never update into a real wallet.
         applicationId = "app.phalanx.demo"

@@ -1,6 +1,8 @@
 package app.phalanx.designsystem
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -18,6 +22,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -33,11 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -112,6 +116,21 @@ private fun OutlineButton(
     ),
 ) { ButtonLabel(text, icon) }
 
+/** Two buttons side by side, or stacked when large type would break their words. */
+@Composable
+fun ButtonPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) =
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            first(Modifier)
+            second(Modifier)
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            first(Modifier.weight(1f))
+            second(Modifier.weight(1f))
+        }
+    }
+
 @Composable
 fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
     TextButton(onClick, modifier.heightIn(min = 48.dp), shape = AppShapes.control) {
@@ -131,8 +150,6 @@ fun AppTextField(
     enabled: Boolean = true,
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
     val message = error ?: support
     val style: TextStyle = if (technical) AppType.amount else AppType.body
@@ -146,45 +163,45 @@ fun AppTextField(
         supportingText = message?.let { { Text(it, style = AppType.secondary) } },
         isError = error != null,
         suffix = unit?.let { { Text(it, style = AppType.secondary) } },
-        trailingIcon = trailing,
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        visualTransformation = visualTransformation,
         shape = AppShapes.control,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = AppColors.ArcticBlue,
-            unfocusedBorderColor = AppColors.MutedSteel,
-            disabledBorderColor = AppColors.Steel,
-            focusedLabelColor = AppColors.IceBlue,
-            unfocusedLabelColor = AppColors.TextSecondary,
-            focusedSupportingTextColor = AppColors.TextSecondary,
-            unfocusedSupportingTextColor = AppColors.TextSecondary,
-            disabledTextColor = AppColors.TextMuted,
-            disabledLabelColor = AppColors.TextMuted,
-            disabledSupportingTextColor = AppColors.TextSecondary,
-        ),
+        colors = fieldColors(),
     )
 }
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = AppColors.ArcticBlue,
+    unfocusedBorderColor = AppColors.MutedSteel,
+    disabledBorderColor = AppColors.Steel,
+    focusedLabelColor = AppColors.IceBlue,
+    unfocusedLabelColor = AppColors.TextSecondary,
+    focusedSupportingTextColor = AppColors.TextSecondary,
+    unfocusedSupportingTextColor = AppColors.TextSecondary,
+    disabledTextColor = AppColors.TextMuted,
+    disabledLabelColor = AppColors.TextMuted,
+    disabledSupportingTextColor = AppColors.TextSecondary,
+)
 
 /** For passphrases and credentials. The keyboard is told not to learn what's typed. */
 @Composable
 fun SecureTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
+    state: TextFieldState,
     label: String,
     modifier: Modifier = Modifier,
     support: String? = null,
     enabled: Boolean = true,
 ) {
     var isVisible by remember { mutableStateOf(false) }
-    AppTextField(
-        value, onValueChange, label, modifier,
-        support = support,
+    OutlinedSecureTextField(
+        state = state,
+        modifier = modifier.fillMaxWidth(),
         enabled = enabled,
-        technical = true,
-        keyboardType = KeyboardType.Password,
-        visualTransformation = if (isVisible) VisualTransformation.None else PasswordVisualTransformation(),
-        trailing = {
+        textStyle = AppType.amount,
+        label = { Text(label) },
+        supportingText = support?.let { { Text(it, style = AppType.secondary) } },
+        trailingIcon = {
             IconButton({ isVisible = !isVisible }, enabled = enabled) {
                 Icon(
                     if (isVisible) AppIcons.EyeOff else AppIcons.Eye,
@@ -192,6 +209,9 @@ fun SecureTextField(
                 )
             }
         },
+        textObfuscationMode = if (isVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
+        shape = AppShapes.control,
+        colors = fieldColors(),
     )
 }
 

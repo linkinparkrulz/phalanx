@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -91,7 +92,7 @@ fun ControlGallery() = Gallery {
     DestructiveButton("Reject", {})
     AppTextField("0.02500000", {}, "Amount", unit = "BTC", technical = true, support = "Available: 0.12840000 BTC")
     AppTextField("not an address", {}, "Recipient", error = "The demo accepts only its sample recipients")
-    SecureTextField("passphrase", {}, "Passphrase")
+    SecureTextField(rememberTextFieldState("passphrase"), "Passphrase")
     AppCard {
         SwitchRow("Hide balances", "Covers screen readers too", true, {})
         RowDivider()

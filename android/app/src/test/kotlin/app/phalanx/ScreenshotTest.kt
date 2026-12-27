@@ -1,7 +1,7 @@
 package app.phalanx
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.phalanx.designsystem.AmountDisplay
 import app.phalanx.designsystem.ControlGallery
@@ -27,8 +27,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 private const val PHONE = "w390dp-h844dp-xhdpi"
-private const val TALL = "w390dp-h1900dp-xhdpi"
-private const val SMALL = "w320dp-h2600dp-xhdpi"
+private const val GALLERY = "w390dp-h1900dp-xhdpi"
+
+/** Tall enough to show the whole screen without scrolling. */
+private fun phone(height: Int) = "w390dp-h${height}dp-xhdpi"
+private fun small(height: Int) = "w320dp-h${height}dp-xhdpi"
 
 class Shot(
     val name: String,
@@ -80,37 +83,37 @@ class ScreenshotTest(private val shot: Shot) {
             return listOf(
                 Shot("01-welcome", route = Route.Welcome, state = sample(Scenario.Start)),
                 Shot("02-wallets", route = Route.Wallets),
-                Shot("03-wallet", TALL, route = Route.WalletDetail(FAMILY)),
-                Shot("04-transaction", TALL, route = Route.TransactionDetail(FAMILY, transaction.id)),
-                Shot("05-receive", TALL, route = Route.Receive(FAMILY)),
-                Shot("06-send", TALL, route = Route.Send(FAMILY)),
+                Shot("03-wallet", phone(1060), route = Route.WalletDetail(FAMILY)),
+                Shot("04-transaction", phone(1200), route = Route.TransactionDetail(FAMILY, transaction.id)),
+                Shot("05-receive", phone(1050), route = Route.Receive(FAMILY)),
+                Shot("06-send", phone(1080), route = Route.Send(FAMILY)),
                 Shot("07-coins", route = Route.CoinControl(FAMILY)),
-                Shot("08-proposal", TALL, route = proposal),
-                Shot("09-inspect-transaction", TALL, route = Route.ProposalTransaction(SampleData.FAMILY_PROPOSAL)),
+                Shot("08-proposal", phone(1610), route = proposal),
+                Shot("09-inspect-transaction", phone(1010), route = Route.ProposalTransaction(SampleData.FAMILY_PROPOSAL)),
                 Shot("10-wallet-setup", route = Route.WalletSetup("wallet-1"), state = setup),
-                Shot("11-activity", TALL, route = Route.Activity, state = busy),
+                Shot("11-activity", phone(950), route = Route.Activity, state = busy),
                 Shot("12-paynyms", route = Route.PayNyms),
-                Shot("13-contact", TALL, route = Route.ContactDetail("erin")),
-                Shot("14-network", TALL, route = Route.Network),
-                Shot("15-settings", TALL, route = Route.Settings),
+                Shot("13-contact", phone(930), route = Route.ContactDetail("erin")),
+                Shot("14-network", phone(1100), route = Route.Network),
+                Shot("15-settings", phone(1040), route = Route.Settings),
                 Shot("16-identity-backup", route = Route.IdentityBackup(isOnboarding = true)),
                 Shot("20-wallets-hidden", route = Route.Wallets, state = hidden),
-                Shot("21-proposal-hidden", TALL, route = proposal, state = hidden),
+                Shot("21-proposal-hidden", phone(1610), route = proposal, state = hidden),
                 Shot("22-wallets-offline", route = Route.Wallets, state = offline),
                 Shot("23-wallets-empty", route = Route.Wallets, state = sample(Scenario.Empty)),
                 Shot("24-wallets-many-requests", route = Route.Wallets, state = busy),
-                Shot("30-wallets-large-type", SMALL, 2f, route = Route.Wallets),
-                Shot("31-wallet-large-type", "w320dp-h3600dp-xhdpi", 2f, route = Route.WalletDetail(FAMILY)),
-                Shot("32-proposal-large-type", "w320dp-h5200dp-xhdpi", 2f, route = proposal),
-                Shot("33-send-large-type", "w320dp-h3600dp-xhdpi", 2f, route = Route.Send(FAMILY)),
-                Shot("40-components-wallets", TALL) { WalletGallery() },
-                Shot("41-components-hidden", TALL) { HiddenWalletGallery() },
-                Shot("42-components-sats", TALL) { SatsWalletGallery() },
-                Shot("43-components-people", TALL) { PeopleGallery() },
-                Shot("44-components-controls", TALL) { ControlGallery() },
+                Shot("30-wallets-large-type", small(1320), 2f, route = Route.Wallets),
+                Shot("31-wallet-large-type", small(2320), 2f, route = Route.WalletDetail(FAMILY)),
+                Shot("32-proposal-large-type", small(2820), 2f, route = proposal),
+                Shot("33-send-large-type", small(2100), 2f, route = Route.Send(FAMILY)),
+                Shot("40-components-wallets", GALLERY) { WalletGallery() },
+                Shot("41-components-hidden", GALLERY) { HiddenWalletGallery() },
+                Shot("42-components-sats", GALLERY) { SatsWalletGallery() },
+                Shot("43-components-people", GALLERY) { PeopleGallery() },
+                Shot("44-components-controls", GALLERY) { ControlGallery() },
                 Shot("45-components-states") { StateGallery() },
-                Shot("46-components-wallets-large-type", SMALL, 2f) { WalletGallery() },
-                Shot("47-components-controls-large-type", SMALL, 2f) { ControlGallery() },
+                Shot("46-components-wallets-large-type", small(2700), 2f) { WalletGallery() },
+                Shot("47-components-controls-large-type", small(1900), 2f) { ControlGallery() },
             )
         }
     }

@@ -97,6 +97,8 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
             BalanceHeader(if (chosen.isEmpty()) "Available to spend" else "In the coins you chose", coins.map { it.amount }.total(), Sats.Zero)
             if (spendable.isEmpty()) {
                 StatusBanner("No coins to spend", "They may be held by a proposal, frozen or unconfirmed.", Tone.Warning)
+            } else if (ui.state.reservations(wallet.id).isNotEmpty()) {
+                StatusBanner("Some coins are held", "Open proposals already plan to spend them.", Tone.Info)
             }
             AppTextField(
                 recipient, { recipient = it }, "Recipient address", technical = true, singleLine = false,

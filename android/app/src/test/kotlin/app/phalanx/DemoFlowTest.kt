@@ -1,12 +1,16 @@
 package app.phalanx
 
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,9 +20,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** Walks through the running app the way a person would. */
+/** Walks through the running app the way a person would, on the oldest and newest Android tested. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [26, 36])
 class DemoFlowTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
@@ -94,8 +100,7 @@ class DemoFlowTest {
 
     private fun tap(text: String) {
         val node = compose.onNode(hasText(text) and hasClickAction())
-        // Dialogs and the menu don't scroll.
-        runCatching { node.performScrollTo() }
+        reveal(node, hasText(text) and hasClickAction())
         node.performClick()
         compose.waitForIdle()
     }
@@ -110,7 +115,13 @@ class DemoFlowTest {
 
     private fun see(text: String) {
         val node = compose.onNodeWithText(text, substring = true)
-        runCatching { node.performScrollTo() }
+        reveal(node, hasText(text, substring = true))
         node.assertIsDisplayed()
+    }
+
+    /** Scrolls to a node, unless it's in a dialog or the menu, which don't scroll. */
+    private fun reveal(node: SemanticsNodeInteraction, matcher: SemanticsMatcher) {
+        val isInScroll = compose.onAllNodes(matcher and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()
+        if (isInScroll) node.performScrollTo()
     }
 }

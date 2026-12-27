@@ -46,6 +46,7 @@ const val DEMO_NOTICE = "Demo — no real funds"
 
 enum class Tone(val color: Color, val icon: ImageVector) {
     Neutral(AppColors.TextSecondary, AppIcons.Clock),
+    Pending(AppColors.Warning, AppIcons.Clock),
     Info(AppColors.Information, AppIcons.Info),
     Success(AppColors.Success, AppIcons.Check),
     Warning(AppColors.Warning, AppIcons.Warning),
@@ -94,7 +95,7 @@ fun AppTopBar(
         Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 8.dp).semantics { heading() },
         style = AppType.screenTitle,
         color = AppColors.TextPrimary,
-        maxLines = 2,
+        maxLines = 3,
         overflow = TextOverflow.Ellipsis,
     )
     actions()
@@ -211,8 +212,8 @@ fun DetailRow(label: String, value: String, technical: Boolean = false) = Detail
 /** A status is always an icon with words. The colour only repeats what they say. */
 @Composable
 fun StatusLabel(text: String, tone: Tone, modifier: Modifier = Modifier) =
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(tone.icon, contentDescription = null, Modifier.size(16.dp), tint = tone.color)
+    Row(modifier, verticalAlignment = Alignment.Top) {
+        Icon(tone.icon, contentDescription = null, Modifier.padding(top = 2.dp).size(16.dp), tint = tone.color)
         Spacer(Modifier.width(6.dp))
         Text(text, style = AppType.secondary, color = AppColors.TextSecondary)
     }

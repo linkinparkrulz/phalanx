@@ -8,7 +8,7 @@ keys, no signing and no network permission. Never type real recovery words or cr
 
 ## Try it
 
-You need JDK 21 and the Android SDK (platform 37).
+You need JDK 21 and the Android SDK (platform 37.1).
 
 ```sh
 cd android

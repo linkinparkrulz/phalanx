@@ -94,10 +94,11 @@ fun BalanceHeader(label: String, balance: Sats, pending: Sats, modifier: Modifie
 }
 
 @Composable
-fun PendingAmount(pending: Sats) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Icon(AppIcons.Clock, contentDescription = null, Modifier.size(16.dp), tint = AppColors.Warning)
-    Spacer(Modifier.width(6.dp))
-    Text("Pending ", style = AppType.secondary, color = AppColors.TextSecondary)
+fun PendingAmount(pending: Sats) = FlowRow(
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    itemVerticalAlignment = Alignment.CenterVertically,
+) {
+    StatusLabel("Pending", Tone.Pending)
     BitcoinAmount(pending, style = AppType.technical, color = AppColors.TextSecondary, showPlus = true)
 }
 
@@ -133,9 +134,13 @@ fun WalletCard(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.weight(1f), style = AppType.walletName, color = AppColors.TextPrimary)
-            Spacer(Modifier.width(8.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, Modifier.padding(end = 8.dp), style = AppType.walletName, color = AppColors.TextPrimary)
             ThresholdBadge(threshold)
         }
         BitcoinAmount(balance, style = AppType.walletBalance)

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import app.phalanx.designsystem.AppTextField
 import app.phalanx.designsystem.AppType
 import app.phalanx.designsystem.BalanceHeader
 import app.phalanx.designsystem.BitcoinAddress
+import app.phalanx.designsystem.ButtonPair
 import app.phalanx.designsystem.BitcoinAmount
 import app.phalanx.designsystem.BodyText
 import app.phalanx.designsystem.CheckRow
@@ -119,18 +119,18 @@ private fun OrderRow(wallet: Wallet, index: Int, last: Int, onMove: (Int) -> Uni
 fun WalletDetailScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name, showsAmounts = true) {
     val open = ui.state.proposalsFor(wallet.id).filter { it.stage.isOpen }
     OfflineBanner(ui)
-    BalanceHeader("Available balance", wallet.confirmed, wallet.pending)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    BalanceHeader("Confirmed balance", wallet.confirmed, wallet.pending)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         ThresholdBadge(wallet.threshold)
         Text(
             "${wallet.threshold.required} of ${wallet.threshold.total} people must approve",
             style = AppType.secondary, color = AppColors.TextSecondary,
         )
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SecondaryButton("Receive", { ui.go(Route.Receive(wallet.id)) }, Modifier.weight(1f), icon = AppIcons.Receive)
-        PrimaryButton("Send", { ui.go(Route.Send(wallet.id)) }, Modifier.weight(1f), icon = AppIcons.Send)
-    }
+    ButtonPair(
+        { SecondaryButton("Receive", { ui.go(Route.Receive(wallet.id)) }, it, icon = AppIcons.Receive) },
+        { PrimaryButton("Send", { ui.go(Route.Send(wallet.id)) }, it, icon = AppIcons.Send) },
+    )
     if (open.isNotEmpty()) {
         Section("Open proposals") {
             DividedRows(open) { proposal ->
@@ -278,12 +278,14 @@ fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Receive") {
             "Another participant sees the same address ${wallet.receiveIndex}", isVerified, { isVerified = it },
         )
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SecondaryButton("Copy", { copyText(context, "Sample address", wallet.receiveAddress) }, Modifier.weight(1f), icon = AppIcons.Copy)
-        SecondaryButton("Share", {
-            shareText(context, "Sample address from a demo app. It can't receive Bitcoin: ${wallet.receiveAddress}")
-        }, Modifier.weight(1f), icon = AppIcons.Share)
-    }
+    ButtonPair(
+        { SecondaryButton("Copy", { copyText(context, "Sample address", wallet.receiveAddress) }, it, icon = AppIcons.Copy) },
+        {
+            SecondaryButton("Share", {
+                shareText(context, "Sample address from a demo app. It can't receive Bitcoin: ${wallet.receiveAddress}")
+            }, it, icon = AppIcons.Share)
+        },
+    )
     AppTextField(
         amount, { amount = it }, "Amount (optional)", unit = denomination.unit, technical = true,
         keyboardType = amountKeyboard(denomination),

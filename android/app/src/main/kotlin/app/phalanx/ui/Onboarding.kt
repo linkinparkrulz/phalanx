@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,7 +82,7 @@ fun CreateIdentityScreen(ui: Ui) = DetailScreen(ui, "Create identity") {
 fun LockSwitch(ui: Ui) = AppCard {
     SwitchRow(
         "App lock",
-        "Ask for your fingerprint or PIN. The demo saves this choice but doesn't lock.",
+        "Ask for your fingerprint or PIN. The switch works, but the demo doesn't lock.",
         ui.state.settings.appLock,
     ) { ui.act(DemoAction.SetAppLock(it)) }
 }
@@ -93,7 +94,7 @@ fun IdentityBackupScreen(ui: Ui, isOnboarding: Boolean) = DetailScreen(ui, "Iden
     BodyText("A finished app shows 12 recovery words here. The demo shows placeholders, because it has no real key.")
     AppCard(Modifier, AppColors.DarkGunmetal) {
         Text(
-            (1..12).joinToString("   ") { "$it. sample" },
+            (1..12).chunked(2).joinToString("\n") { row -> row.joinToString("   ") { "${it.toString().padStart(2)}. sample" } },
             Modifier.padding(16.dp), style = AppType.amount, color = AppColors.TextPrimary,
         )
     }
@@ -117,7 +118,7 @@ fun IdentityBackupScreen(ui: Ui, isOnboarding: Boolean) = DetailScreen(ui, "Iden
 fun RestoreIdentityScreen(ui: Ui) = DetailScreen(ui, "Restore identity") {
     BodyText("Brings back your PayNym, name and contacts. It doesn't bring back wallet shares.")
     NeverTypeRealWords()
-    SecureTextField("", {}, "Recovery words", enabled = false, support = "Typing is turned off in the demo")
+    SecureTextField(rememberTextFieldState(), "Recovery words", enabled = false, support = "Typing is turned off in the demo")
     PrimaryButton("Restore the sample identity", {
         ui.act(DemoAction.LoadScenario(Scenario.Empty))
         ui.restart(Route.Wallets)
@@ -128,7 +129,7 @@ fun RestoreIdentityScreen(ui: Ui) = DetailScreen(ui, "Restore identity") {
 fun RestoreShareScreen(ui: Ui) = DetailScreen(ui, "Restore a wallet share") {
     BodyText("Brings back your part of a shared wallet from its encrypted backup file and passphrase. One share can't spend alone.")
     NeverTypeRealWords()
-    SecureTextField("", {}, "Backup passphrase", enabled = false, support = "Typing is turned off in the demo")
+    SecureTextField(rememberTextFieldState(), "Backup passphrase", enabled = false, support = "Typing is turned off in the demo")
     PrimaryButton("Restore the sample wallets", {
         ui.act(DemoAction.LoadScenario(Scenario.Standard))
         ui.restart(Route.Wallets)
