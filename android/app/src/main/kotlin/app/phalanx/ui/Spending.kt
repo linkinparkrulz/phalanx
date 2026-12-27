@@ -1,9 +1,23 @@
 package app.phalanx.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,22 +26,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.phalanx.Route
 import app.phalanx.designsystem.AppCard
+import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.AppTextField
+import app.phalanx.designsystem.AppType
 import app.phalanx.designsystem.BalanceHeader
 import app.phalanx.designsystem.BitcoinAddress
 import app.phalanx.designsystem.BitcoinAmount
 import app.phalanx.designsystem.BodyText
-import app.phalanx.designsystem.ChoiceRow
 import app.phalanx.designsystem.ConfirmationDialog
 import app.phalanx.designsystem.DestructiveButton
 import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.DividedRows
 import app.phalanx.designsystem.EmptyState
+import app.phalanx.designsystem.LinkButton
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.ParticipantRow
 import app.phalanx.designsystem.PrimaryButton
@@ -36,8 +55,9 @@ import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.StatusLabel
-import app.phalanx.designsystem.SwitchRow
 import app.phalanx.designsystem.TextEntryDialog
+import app.phalanx.designsystem.TitleRow
+import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.Tone
 import app.phalanx.designsystem.UtxoRow
 import app.phalanx.model.AmountFormat
@@ -57,14 +77,25 @@ import app.phalanx.model.SpendPlanner
 import app.phalanx.model.TxPart
 import app.phalanx.model.Wallet
 import app.phalanx.model.total
+import kotlin.math.roundToInt
 
 private enum class SendStep { Details, Coins, Review }
 
-private enum class FeeChoice(val title: String, val detail: String, val rate: Long?) {
-    Slow("Slow, 3 sat/vB", "Sample estimate: about 2 hours", 3),
-    Normal("Normal, 8 sat/vB", "Sample estimate: about 30 minutes", 8),
-    Fast("Fast, 15 sat/vB", "Sample estimate: next block", 15),
-    Custom("Custom", "Set your own rate", null),
+/** The slider's range. A custom rate can go beyond it. */
+private const val SLOWEST = 1
+private const val FASTEST = 20
+
+private fun priority(rate: Long) = when {
+    rate < 5 -> "Low"
+    rate < 12 -> "Normal"
+    else -> "High"
+}
+
+/** Made-up figures. A finished app gets them from the Dojo. */
+private fun sampleWait(rate: Long) = when {
+    rate < 5 -> "About 12 blocks"
+    rate < 12 -> "About 3 blocks"
+    else -> "Next block"
 }
 
 @Composable
@@ -74,7 +105,8 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
     var amountText by rememberSaveable { mutableStateOf("") }
     var isSendingAll by rememberSaveable { mutableStateOf(false) }
     var label by rememberSaveable { mutableStateOf("") }
-    var feeChoice by rememberSaveable { mutableStateOf(FeeChoice.Normal) }
+    var sliderRate by rememberSaveable { mutableStateOf(8) }
+    var isRateCustom by rememberSaveable { mutableStateOf(false) }
     var customRate by rememberSaveable { mutableStateOf("") }
     var chosenIds by rememberSaveable { mutableStateOf(listOf<String>()) }
 
@@ -85,7 +117,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
     val chosen = spendable.filter { it.id in chosenIds }
     val coins = chosen.ifEmpty { spendable }
     val amount = AmountFormat.parse(amountText, denomination)
-    val feeRate = feeChoice.rate ?: customRate.toLongOrNull() ?: 0
+    val feeRate = if (isRateCustom) customRate.toLongOrNull() ?: 0 else sliderRate.toLong()
     val result = SpendPlanner.plan(coins, if (isSendingAll) null else amount ?: Sats.Zero, feeRate, chosen.isNotEmpty())
     val plan = (result as? PlanResult.Ready)?.plan
     val isRecipientValid = DemoText.isDemoAddress(recipient.trim())
@@ -93,19 +125,19 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
 
     BackHandler(step != SendStep.Details, goBack)
     when (step) {
-        SendStep.Details -> DetailScreen(ui, "Send from ${wallet.name}", showsAmounts = true) {
+        SendStep.Details -> DetailScreen(
+            ui, "Send", showsAmounts = true,
+            bottomBar = { WalletBar(ui, wallet, WalletPage.Send) },
+            mainAction = { PrimaryButton("Review", { step = SendStep.Review }, enabled = plan != null && isRecipientValid) },
+        ) {
             OfflineBanner(ui)
-            BalanceHeader(if (chosen.isEmpty()) "Available to spend" else "In the coins you chose", coins.map { it.amount }.total(), Sats.Zero)
-            if (spendable.isEmpty()) {
-                StatusBanner("No coins to spend", "They may be held by a proposal, frozen or unconfirmed.", Tone.Warning)
-            } else if (ui.state.reservations(wallet.id).isNotEmpty()) {
-                StatusBanner("Some coins are held", "Open proposals already plan to spend them.", Tone.Info)
-            }
             AppTextField(
-                recipient, { recipient = it }, "Recipient address", technical = true, singleLine = false,
+                recipient, { recipient = it }, "To", technical = true, singleLine = false,
                 error = if (recipient.isBlank() || isRecipientValid) null else "The demo accepts only its sample recipient, never a real address",
             )
-            SecondaryButton("Use the sample recipient", { recipient = DemoText.address("sample-recipient") }, icon = AppIcons.Qr)
+            if (!isRecipientValid) {
+                LinkButton("Use the sample recipient", { recipient = DemoText.address("sample-recipient") })
+            }
             if (!isSendingAll) {
                 AppTextField(
                     amountText, { amountText = it }, "Amount", unit = unit, technical = true,
@@ -113,31 +145,53 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
                     error = amountError(amountText, amount, unit, result),
                 )
             }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                BodyText(if (chosen.isEmpty()) "Available in ${wallet.name}" else "In the coins you chose")
+                BitcoinAmount(coins.map { it.amount }.total(), style = AppType.rowBalance)
+            }
+            if (spendable.isEmpty()) {
+                StatusBanner("No coins to spend", "They may be held by a proposal, frozen or unconfirmed.", Tone.Warning)
+            } else if (ui.state.reservations(wallet.id).isNotEmpty()) {
+                StatusBanner("Some coins are held", "Open proposals already plan to spend them.", Tone.Info)
+            }
             AppCard {
-                SwitchRow("Send everything", "Empties the coins being used, minus the fee", isSendingAll) { isSendingAll = it }
+                ToggleRow("Send everything", "Empties the coins being used, minus the fee", isSendingAll) { isSendingAll = it }
                 RowDivider()
-                NavigationRow(
-                    "Coins",
-                    if (chosen.isEmpty()) "Chosen for you" else "${plural(chosen.size, "coin")} chosen by you",
-                    AppIcons.Coins,
-                ) { step = SendStep.Coins }
+                NavigationRow("Coins", if (chosen.isEmpty()) "Chosen for you" else "${plural(chosen.size, "coin")} chosen by you") {
+                    step = SendStep.Coins
+                }
             }
-            Section("Miner fee") {
-                DividedRows(FeeChoice.entries) { ChoiceRow(it.title, it.detail, feeChoice == it) { feeChoice = it } }
+            TitleRow("Transaction priority", if (isRateCustom) "Use slider" else "Custom") {
+                if (!isRateCustom) customRate = sliderRate.toString()
+                isRateCustom = !isRateCustom
             }
-            if (feeChoice == FeeChoice.Custom) {
+            if (isRateCustom) {
                 AppTextField(
                     customRate, { customRate = it.filter(Char::isDigit).take(4) }, "Fee rate", unit = "sat/vB", technical = true,
                     keyboardType = KeyboardType.Number,
                     error = if (customRate.isEmpty() || feeRate in SpendPlanner.feeRates) null else "Use a rate from 1 to 1000",
                 )
+            } else {
+                RateSlider(sliderRate, "${priority(feeRate)}, $feeRate sat/vB") { sliderRate = it }
+            }
+            AppCard {
+                DetailRow("Total miner fee") {
+                    if (plan == null) BodyText("Enter an amount") else BitcoinAmount(plan.fee)
+                }
+                RowDivider()
+                DetailRow("Wait (sample)", if (feeRate == 0L) "Set a rate" else sampleWait(feeRate))
             }
             AppTextField(label, { label = it.take(60) }, "Label", support = "Everyone who reviews the proposal sees this")
-            PrimaryButton("Review", { step = SendStep.Review }, enabled = plan != null && isRecipientValid)
         }
-        SendStep.Coins -> DetailScreen(ui, "Choose coins", showsAmounts = true, onBack = goBack) {
+        SendStep.Coins -> DetailScreen(
+            ui, "Choose coins", showsAmounts = true, onBack = goBack,
+            header = {
+                val total = wallet.coins.filter { it.id in chosenIds }.map { it.amount }.total()
+                BalanceHeader("Total chosen", total, Sats.Zero)
+            },
+            mainAction = { PrimaryButton(if (chosenIds.isEmpty()) "Let the app choose" else "Use these coins", goBack) },
+        ) {
             CoinPicker(ui.state, wallet, chosenIds, onChange = { chosenIds = it })
-            PrimaryButton(if (chosenIds.isEmpty()) "Let the app choose" else "Use these coins", goBack)
         }
         SendStep.Review -> DetailScreen(ui, "Review proposal", showsAmounts = true, onBack = goBack) {
             if (plan == null) {
@@ -156,6 +210,27 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RateSlider(rate: Int, description: String, onChange: (Int) -> Unit) = Column {
+    val colors = SliderDefaults.colors(activeTrackColor = AppColors.ArcticBlue, inactiveTrackColor = AppColors.MutedSteel)
+    Text(description, style = AppType.body, color = AppColors.TextPrimary)
+    val state = remember { SliderState(rate.toFloat(), trackRange = SLOWEST.toFloat()..FASTEST.toFloat()) }
+    SideEffect { state.value = rate.toFloat() }
+    Slider(
+        state = state,
+        onValueChange = { onChange(it.roundToInt()) },
+        modifier = Modifier.semantics {
+            contentDescription = "Transaction priority"
+            stateDescription = description
+        },
+        thumb = { Box(Modifier.size(20.dp).background(AppColors.ArcticBlue, CircleShape)) },
+        track = {
+            SliderDefaults.Track(it, Modifier.height(4.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp)
+        },
+    )
 }
 
 private fun amountError(text: String, amount: Sats?, unit: String, result: PlanResult): String? {
@@ -212,10 +287,10 @@ private enum class CoinFilter(val title: String, val matches: (Coin) -> Boolean)
 }
 
 @Composable
-fun CoinControlScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Coins", showsAmounts = true) {
+fun ColumnScope.WalletCoins(ui: Ui, wallet: Wallet) {
     var filter by rememberSaveable { mutableStateOf(CoinFilter.All) }
     val coins = wallet.coins.filter(filter.matches).sortedByDescending { it.amount }
-    BodyText("Each payment you receive is a separate coin. Freezing one keeps this phone from choosing it.")
+    BodyText("Each payment you receive is a separate coin. Freezing one keeps this phone from choosing it.", Modifier.padding(top = 16.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         StatusLabel("Showing: ${filter.title}", Tone.Info, Modifier.weight(1f).align(Alignment.CenterVertically))
         OverflowMenu("Filter coins", CoinFilter.entries.map { it.title to { filter = it } })
@@ -234,8 +309,7 @@ fun CoinControlScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Coins", showsA
 @Composable
 private fun CoinPicker(state: DemoState, wallet: Wallet, chosenIds: List<String>, onChange: (List<String>) -> Unit) {
     val spendable = state.spendableCoins(wallet.id).map { it.id }.toSet()
-    BalanceHeader("Total chosen", wallet.coins.filter { it.id in chosenIds }.map { it.amount }.total(), Sats.Zero)
-    BodyText("Every coin you choose is spent, and what's left comes back as change. Choose none to let the app decide.")
+    BodyText("Every coin you choose is spent, and what's left comes back as change. Choose none to let the app decide.", Modifier.padding(top = 16.dp))
     AppCard {
         DividedRows(wallet.coins.sortedByDescending { it.amount }) { coin ->
             val (status, tone) = coinStatus(state, wallet, coin)
@@ -250,14 +324,17 @@ private fun CoinPicker(state: DemoState, wallet: Wallet, chosenIds: List<String>
 }
 
 @Composable
-fun CoinDetailScreen(ui: Ui, wallet: Wallet, coin: Coin) = DetailScreen(ui, "Coin", showsAmounts = true) {
+fun CoinDetailScreen(ui: Ui, wallet: Wallet, coin: Coin) = DetailScreen(
+    ui, "Coin", showsAmounts = true,
+    header = { BalanceHeader(if (coin.isChange) "Change from an earlier payment" else "Received", coin.amount, Sats.Zero) },
+) {
     var isLabelling by remember { mutableStateOf(false) }
     val origin = coin.id.substringBefore(':')
     val holder = ui.state.reservations(wallet.id)[coin.id]
     val (status, tone) = coinStatus(ui.state, wallet, coin)
-    BalanceHeader(if (coin.isChange) "Change from an earlier payment" else "Received", coin.amount, Sats.Zero)
-    StatusLabel(status, tone)
     AppCard {
+        DetailRow("Status") { StatusLabel(status, tone) }
+        RowDivider()
         NavigationRow("Label", coin.label.ifEmpty { "Add a label" }, AppIcons.Edit) { isLabelling = true }
         RowDivider()
         DetailRow("Address") { BitcoinAddress(coin.address) }
@@ -268,7 +345,7 @@ fun CoinDetailScreen(ui: Ui, wallet: Wallet, coin: Coin) = DetailScreen(ui, "Coi
             NavigationRow("Held by a proposal", holder.label, AppIcons.Document) { ui.go(Route.ProposalReview(holder.id)) }
         }
         RowDivider()
-        SwitchRow("Freeze on this phone", "Other participants can still propose spending it", coin.isFrozen) {
+        ToggleRow("Freeze on this phone", "Other participants can still propose spending it", coin.isFrozen) {
             ui.act(DemoAction.ToggleFreeze(wallet.id, coin.id))
         }
     }
@@ -289,7 +366,10 @@ fun CoinDetailScreen(ui: Ui, wallet: Wallet, coin: Coin) = DetailScreen(ui, "Coi
 private enum class ProposalQuestion { Approve, Reject, Cancel }
 
 @Composable
-fun ProposalScreen(ui: Ui, proposal: Proposal, wallet: Wallet) = DetailScreen(ui, "Proposal", showsAmounts = true) {
+fun ProposalScreen(ui: Ui, proposal: Proposal, wallet: Wallet) = DetailScreen(
+    ui, "Proposal", showsAmounts = true,
+    header = { BalanceHeader("Leaves ${wallet.name}, fee included", -proposal.plan.leaving, Sats.Zero) },
+) {
     var question by remember { mutableStateOf<ProposalQuestion?>(null) }
     val (status, tone) = proposalStatus(proposal, wallet)
     val isOnline = ui.state.network.isOnline

@@ -8,7 +8,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import app.phalanx.Route
 import app.phalanx.designsystem.AmountDisplay
@@ -62,7 +61,7 @@ fun Screen(ui: Ui, route: Route) = when (route) {
     Route.PayNyms -> PayNymsScreen(ui)
     Route.Network -> NetworkScreen(ui)
     Route.Settings -> SettingsScreen(ui)
-    is Route.WalletDetail -> WithWallet(ui, route.id) { WalletDetailScreen(ui, it) }
+    is Route.WalletDetail -> WithWallet(ui, route.id) { WalletDetailScreen(ui, it, route.tab) }
     is Route.WalletMembers -> WithWallet(ui, route.id) { WalletMembersScreen(ui, it) }
     is Route.WalletInfo -> WithWallet(ui, route.id) { WalletInfoScreen(ui, it) }
     is Route.WalletBackup -> WithWallet(ui, route.id) { WalletBackupScreen(ui, it) }
@@ -73,7 +72,6 @@ fun Screen(ui: Ui, route: Route) = when (route) {
     }
     is Route.Receive -> WithWallet(ui, route.walletId) { ReceiveScreen(ui, it) }
     is Route.Send -> WithWallet(ui, route.walletId) { SendScreen(ui, it) }
-    is Route.CoinControl -> WithWallet(ui, route.walletId) { CoinControlScreen(ui, it) }
     is Route.CoinDetail -> WithWallet(ui, route.walletId) { wallet ->
         val coin = wallet.coins.find { it.id == route.coinId }
         if (coin == null) Missing(ui) else CoinDetailScreen(ui, wallet, coin)
@@ -122,12 +120,16 @@ private fun Missing(ui: Ui) = DetailScreen(ui, "Not found") {
 fun TopScreen(
     ui: Ui,
     title: String,
-    actions: @Composable RowScope.() -> Unit = {},
+    showLogo: Boolean = false,
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    mainAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = AppScaffold(
     title, AppIcons.Menu, "Open menu", ui.openMenu,
+    showLogo = showLogo,
+    header = header,
+    mainAction = mainAction,
     actions = {
-        actions()
         BalanceToggle(ui)
         NetworkIndicator(ui.state.network.isOnline) { ui.go(Route.Network) }
     },
@@ -142,10 +144,16 @@ fun DetailScreen(
     title: String,
     showsAmounts: Boolean = false,
     onBack: () -> Unit = ui.back,
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
+    mainAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = AppScaffold(
     title, AppIcons.Back, "Back", onBack,
     actions = { if (showsAmounts) BalanceToggle(ui) },
+    header = header,
+    bottomBar = bottomBar,
+    mainAction = mainAction,
     content = content,
 )
 
@@ -171,6 +179,12 @@ fun OfflineBanner(ui: Ui) {
 
 fun dateTime(millis: Long): String =
     DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(millis))
+
+fun date(millis: Long): String =
+    DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(millis))
+
+fun time(millis: Long): String =
+    DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(millis))
 
 fun ago(millis: Long, now: Long): String {
     val minutes = (now - millis).coerceAtLeast(0) / 60_000

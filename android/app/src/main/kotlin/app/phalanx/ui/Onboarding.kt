@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.phalanx.Route
-import app.phalanx.designsystem.R as DesignR
 import app.phalanx.designsystem.AppCard
 import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
@@ -30,12 +29,13 @@ import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.DividedRows
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.PrimaryButton
+import app.phalanx.designsystem.R as DesignR
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.SecureTextField
 import app.phalanx.designsystem.StatusBanner
-import app.phalanx.designsystem.SwitchRow
+import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.Tone
 import app.phalanx.model.Backend
 import app.phalanx.model.BitcoinNetwork
@@ -51,7 +51,7 @@ fun WelcomeScreen(ui: Ui) = AppScaffold(
         Text(
             "Hold Bitcoin together",
             Modifier.padding(top = 16.dp, bottom = 8.dp),
-            style = AppType.walletBalance.copy(fontFamily = AppType.screenTitle.fontFamily),
+            style = AppType.mainBalance,
             color = AppColors.TextPrimary,
         )
         BodyText("Share a wallet with people you trust. Spending takes several of you, and no company holds the keys.")
@@ -84,9 +84,9 @@ fun CreateIdentityScreen(ui: Ui) = DetailScreen(ui, "Create identity") {
 
 @Composable
 fun LockSwitch(ui: Ui) = AppCard {
-    SwitchRow(
+    ToggleRow(
         "App lock",
-        "Ask for your fingerprint or PIN. The switch works, but the demo doesn't lock.",
+        "Ask for your fingerprint or PIN. The demo doesn't lock yet.",
         ui.state.settings.appLock,
     ) { ui.act(DemoAction.SetAppLock(it)) }
 }
@@ -96,7 +96,7 @@ fun IdentityBackupScreen(ui: Ui, isOnboarding: Boolean) = DetailScreen(ui, "Iden
     var hasWritten by rememberSaveable { mutableStateOf(false) }
     var knowsLimit by rememberSaveable { mutableStateOf(false) }
     BodyText("A finished app shows 12 recovery words here. The demo shows placeholders, because it has no real key.")
-    AppCard(Modifier, AppColors.DarkGunmetal) {
+    AppCard {
         Text(
             (1..12).chunked(2).joinToString("\n") { row -> row.joinToString("   ") { "${it.toString().padStart(2)}. sample" } },
             Modifier.padding(16.dp), style = AppType.amount, color = AppColors.TextPrimary,

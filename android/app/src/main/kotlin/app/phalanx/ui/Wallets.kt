@@ -3,7 +3,9 @@ package app.phalanx.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -17,18 +19,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.phalanx.Route
+import app.phalanx.WalletTab
+import app.phalanx.designsystem.AppBottomBar
 import app.phalanx.designsystem.AppCard
 import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
+import app.phalanx.designsystem.AppTabs
 import app.phalanx.designsystem.AppTextField
 import app.phalanx.designsystem.AppType
 import app.phalanx.designsystem.BalanceHeader
+import app.phalanx.designsystem.BarItem
 import app.phalanx.designsystem.BitcoinAddress
-import app.phalanx.designsystem.ButtonPair
 import app.phalanx.designsystem.BitcoinAmount
 import app.phalanx.designsystem.BodyText
+import app.phalanx.designsystem.ButtonPair
 import app.phalanx.designsystem.CheckRow
 import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.DividedRows
@@ -45,15 +52,15 @@ import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.StatusLabel
+import app.phalanx.designsystem.TabItem
 import app.phalanx.designsystem.TextEntryDialog
-import app.phalanx.designsystem.ThresholdBadge
 import app.phalanx.designsystem.Tone
 import app.phalanx.designsystem.TransactionRow
 import app.phalanx.designsystem.WalletCard
 import app.phalanx.model.AmountFormat
 import app.phalanx.model.BACKUP_REMINDER_MILLIS
-import app.phalanx.model.DemoAction
 import app.phalanx.model.BitcoinNetwork
+import app.phalanx.model.DemoAction
 import app.phalanx.model.Denomination
 import app.phalanx.model.MemberState
 import app.phalanx.model.Sats
@@ -68,28 +75,33 @@ import app.phalanx.model.total
 fun WalletsScreen(ui: Ui) {
     var isOrdering by rememberSaveable { mutableStateOf(false) }
     val wallets = ui.state.visibleWallets
-    TopScreen(ui, if (isOrdering) "Reorder wallets" else "Wallets") {
+    val total = if (ui.state.network.bitcoin == BitcoinNetwork.Testnet) "Total test coins, worth nothing" else "Total balance"
+    TopScreen(
+        ui, "Wallets", showLogo = true,
+        header = if (wallets.isEmpty()) null else ({
+            BalanceHeader(total, wallets.map { it.confirmed }.total(), wallets.map { it.pending }.total())
+        }),
+        mainAction = {
+            if (isOrdering) PrimaryButton("Done", { isOrdering = false })
+            else PrimaryButton("Create wallet", { ui.go(Route.CreateWallet) }, icon = AppIcons.Add)
+        },
+    ) {
         when {
             wallets.isEmpty() -> EmptyState(
                 AppIcons.Wallet, "No wallets yet", "Create one with people you trust, or join one they started.",
             )
-            isOrdering -> {
-                AppCard {
-                    DividedRows(wallets) { wallet ->
-                        OrderRow(wallet, wallets.indexOf(wallet), wallets.lastIndex) {
-                            ui.act(DemoAction.MoveWallet(wallet.id, it))
-                        }
+            isOrdering -> AppCard {
+                DividedRows(wallets) { wallet ->
+                    OrderRow(wallet, wallets.indexOf(wallet), wallets.lastIndex) {
+                        ui.act(DemoAction.MoveWallet(wallet.id, it))
                     }
                 }
-                PrimaryButton("Done", { isOrdering = false })
             }
-            else -> {
-                BalanceHeader(if (ui.state.network.bitcoin == BitcoinNetwork.Testnet) "Total test coins, worth nothing" else "Total balance", wallets.map { it.confirmed }.total(), wallets.map { it.pending }.total())
-                wallets.forEach { wallet ->
+            else -> AppCard {
+                DividedRows(wallets) { wallet ->
                     val (status, tone) = walletStatus(ui.state, wallet)
                     WalletCard(
-                        wallet.name, wallet.confirmed, wallet.pending, wallet.threshold,
-                        "${wallet.members.size} people · $status", tone,
+                        wallet.name, wallet.confirmed, wallet.pending, wallet.threshold, status, tone,
                         onClick = {
                             val isUsable = wallet.stage == WalletStage.Ready
                             ui.go(if (isUsable) Route.WalletDetail(wallet.id) else Route.WalletSetup(wallet.id))
@@ -99,11 +111,12 @@ fun WalletsScreen(ui: Ui) {
             }
         }
         if (!isOrdering) {
-            PrimaryButton("Create wallet", { ui.go(Route.CreateWallet) }, icon = AppIcons.Add)
-            SecondaryButton("Join a wallet", { ui.go(Route.JoinWallet) })
-            if (wallets.size > 1) LinkButton("Reorder wallets", { isOrdering = true })
-            if (wallets.isEmpty()) {
-                LinkButton("Load the sample wallets", { ui.act(DemoAction.LoadScenario(Scenario.Standard)) })
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                LinkButton("Join a wallet", { ui.go(Route.JoinWallet) })
+                if (wallets.size > 1) LinkButton("Reorder wallets", { isOrdering = true })
+                if (wallets.isEmpty()) {
+                    LinkButton("Load the sample wallets", { ui.act(DemoAction.LoadScenario(Scenario.Standard)) })
+                }
             }
         }
     }
@@ -111,29 +124,62 @@ fun WalletsScreen(ui: Ui) {
 
 @Composable
 private fun OrderRow(wallet: Wallet, index: Int, last: Int, onMove: (Int) -> Unit) = Row {
-    Box(Modifier.weight(1f)) { DetailRow(wallet.threshold.label, wallet.name) }
+    Box(Modifier.weight(1f)) { DetailRow(wallet.name, wallet.threshold.label) }
     if (index > 0) IconAction(AppIcons.Send, "Move ${wallet.name} up", { onMove(-1) })
     if (index < last) IconAction(AppIcons.Receive, "Move ${wallet.name} down", { onMove(1) })
 }
 
+enum class WalletPage { Receive, History, Send }
+
+/** Moves between a wallet's three pages. History stays underneath, so Back always returns to it. */
 @Composable
-fun WalletDetailScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name, showsAmounts = true) {
-    val open = ui.state.proposalsFor(wallet.id).filter { it.stage.isOpen }
-    OfflineBanner(ui)
-    BalanceHeader("Confirmed balance", wallet.confirmed, wallet.pending)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        ThresholdBadge(wallet.threshold)
-        Text(
-            "${wallet.threshold.required} of ${wallet.threshold.total} people must approve",
-            style = AppType.secondary, color = AppColors.TextSecondary,
-        )
-    }
-    ButtonPair(
-        { SecondaryButton("Receive", { ui.go(Route.Receive(wallet.id)) }, it, icon = AppIcons.Receive) },
-        { PrimaryButton("Send", { ui.go(Route.Send(wallet.id)) }, it, icon = AppIcons.Send) },
+fun WalletBar(ui: Ui, wallet: Wallet, page: WalletPage) {
+    fun open(route: Route) = if (page == WalletPage.History) ui.go(route) else ui.replace(route)
+    AppBottomBar(
+        listOf(
+            BarItem("Receive", AppIcons.Receive) { if (page != WalletPage.Receive) open(Route.Receive(wallet.id)) },
+            BarItem("History", AppIcons.List) { if (page != WalletPage.History) ui.back() },
+            BarItem("Send", AppIcons.Send) { if (page != WalletPage.Send) open(Route.Send(wallet.id)) },
+        ),
+        page.ordinal,
     )
+}
+
+@Composable
+fun WalletDetailScreen(ui: Ui, wallet: Wallet, initialTab: WalletTab) {
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    DetailScreen(
+        ui, wallet.name, showsAmounts = true,
+        header = {
+            BalanceHeader(
+                "${wallet.threshold.required} of ${wallet.threshold.total} people must approve", wallet.confirmed, wallet.pending,
+            )
+            AppTabs(WalletTab.entries.map { TabItem(it.title) { tab = it } }, tab.ordinal)
+        },
+        bottomBar = { WalletBar(ui, wallet, WalletPage.History) },
+    ) {
+        OfflineBanner(ui)
+        when (tab) {
+            WalletTab.History -> WalletHistory(ui, wallet)
+            WalletTab.Coins -> WalletCoins(ui, wallet)
+            WalletTab.Manage -> AppCard {
+                NavigationRow("Participants", memberSummary(wallet), AppIcons.People) { ui.go(Route.WalletMembers(wallet.id)) }
+                RowDivider()
+                NavigationRow("Backup", backupSummary(wallet, ui.now), AppIcons.Shield) { ui.go(Route.WalletBackup(wallet.id)) }
+                RowDivider()
+                NavigationRow("Wallet details", "Name, public details and network", AppIcons.Document) { ui.go(Route.WalletInfo(wallet.id)) }
+            }
+        }
+    }
+}
+
+/** What still needs something to happen comes first, then finished payments by day. */
+@Composable
+private fun WalletHistory(ui: Ui, wallet: Wallet) = Column {
+    val open = ui.state.proposalsFor(wallet.id).filter { it.stage.isOpen }
+    val (confirmed, pending) = wallet.transactions.partition { it.isConfirmed }
     if (open.isNotEmpty()) {
-        Section("Open proposals") {
+        Section("Open proposals", color = AppColors.Warning) {
             DividedRows(open) { proposal ->
                 val (status, tone) = proposalStatus(proposal, wallet)
                 ProposalCard(
@@ -143,25 +189,22 @@ fun WalletDetailScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name, s
             }
         }
     }
-    Section("History") {
-        if (wallet.transactions.isEmpty()) {
-            EmptyState(AppIcons.Clock, "No transactions yet", "Payments to and from this wallet appear here.")
-        }
-        DividedRows(wallet.transactions) { transaction ->
-            val (status, tone) = transactionStatus(transaction)
-            TransactionRow(transaction.label, transaction.net, dateTime(transaction.timestamp), status, tone) {
-                ui.go(Route.TransactionDetail(wallet.id, transaction.id))
-            }
-        }
+    if (pending.isNotEmpty()) {
+        Section("Pending", color = AppColors.Warning) { DividedRows(pending) { HistoryRow(ui, wallet, it) } }
     }
-    Section("Manage") {
-        NavigationRow("Coins", plural(wallet.coins.size, "coin"), AppIcons.Coins) { ui.go(Route.CoinControl(wallet.id)) }
-        RowDivider()
-        NavigationRow("Participants", memberSummary(wallet), AppIcons.People) { ui.go(Route.WalletMembers(wallet.id)) }
-        RowDivider()
-        NavigationRow("Backup", backupSummary(wallet, ui.now), AppIcons.Shield) { ui.go(Route.WalletBackup(wallet.id)) }
-        RowDivider()
-        NavigationRow("Wallet details", "Name, public details and network", AppIcons.Document) { ui.go(Route.WalletInfo(wallet.id)) }
+    confirmed.groupBy { date(it.timestamp) }.forEach { (day, transactions) ->
+        Section(day, color = AppColors.TextSecondary) { DividedRows(transactions) { HistoryRow(ui, wallet, it) } }
+    }
+    if (wallet.transactions.isEmpty()) {
+        EmptyState(AppIcons.Clock, "No transactions yet", "Payments to and from this wallet appear here.")
+    }
+}
+
+@Composable
+private fun HistoryRow(ui: Ui, wallet: Wallet, transaction: Transaction) {
+    val (status, tone) = transactionStatus(transaction)
+    TransactionRow(transaction.label, transaction.net, time(transaction.timestamp), status, tone) {
+        ui.go(Route.TransactionDetail(wallet.id, transaction.id))
     }
 }
 
@@ -256,33 +299,22 @@ fun WalletBackupScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Wallet backup
 }
 
 @Composable
-fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Receive") {
+fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(
+    ui, wallet.name, bottomBar = { WalletBar(ui, wallet, WalletPage.Receive) },
+) {
     if (!wallet.canReceive) {
         EmptyState(AppIcons.Shield, "Not ready to receive", "Finish setup and check your backup first.")
         PrimaryButton("Open setup", { ui.go(Route.WalletSetup(wallet.id)) })
         return@DetailScreen
     }
     val context = LocalContext.current
-    var label by rememberSaveable { mutableStateOf("") }
-    var amount by rememberSaveable { mutableStateOf("") }
+    var isAdvanced by rememberSaveable { mutableStateOf(false) }
     var isVerified by rememberSaveable(wallet.receiveIndex) { mutableStateOf(false) }
-    val denomination = ui.state.settings.denomination
-    val unit = denomination.unit(wallet.network)
-    val isAmountValid = amount.isEmpty() || AmountFormat.parse(amount, denomination) != null
 
-    StatusBanner("Sample address", "Nothing can be sent to it. The QR code can't be scanned.", Tone.Warning)
-    QrCodeView(wallet.receiveAddress, Modifier.align(Alignment.CenterHorizontally))
-    AppCard {
-        DetailRow("Wallet", wallet.name)
-        RowDivider()
-        DetailRow("Network", wallet.network.title)
-        RowDivider()
-        DetailRow("Address ${wallet.receiveIndex}") { BitcoinAddress(wallet.receiveAddress) }
-        RowDivider()
-        CheckRow(
-            "I compared this address",
-            "Another participant sees the same address ${wallet.receiveIndex}", isVerified, { isVerified = it },
-        )
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        QrCodeView(wallet.receiveAddress)
+        BitcoinAddress(wallet.receiveAddress, textAlign = TextAlign.Center)
+        StatusLabel("Sample address. Nothing can be sent to it.", Tone.Warning)
     }
     ButtonPair(
         { SecondaryButton("Copy", { copyText(context, "Sample address", wallet.receiveAddress) }, it, icon = AppIcons.Copy) },
@@ -292,6 +324,25 @@ fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Receive") {
             }, it, icon = AppIcons.Share)
         },
     )
+    AppCard {
+        CheckRow(
+            "I compared this address",
+            "Another participant sees the same address ${wallet.receiveIndex} on ${wallet.network.title}",
+            isVerified, { isVerified = it },
+        )
+        RowDivider()
+        NavigationRow("Advanced", "Amount, label and a new address", AppIcons.Settings, isOpen = isAdvanced) { isAdvanced = !isAdvanced }
+    }
+    if (isAdvanced) ReceiveOptions(ui, wallet)
+}
+
+@Composable
+private fun ReceiveOptions(ui: Ui, wallet: Wallet) {
+    var label by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    val denomination = ui.state.settings.denomination
+    val unit = denomination.unit(wallet.network)
+    val isAmountValid = amount.isEmpty() || AmountFormat.parse(amount, denomination) != null
     AppTextField(
         amount, { amount = it }, "Amount (optional)", unit = unit, technical = true,
         keyboardType = amountKeyboard(denomination),
@@ -308,15 +359,20 @@ fun amountKeyboard(denomination: Denomination) =
 
 @Composable
 fun TransactionScreen(ui: Ui, wallet: Wallet, transaction: Transaction) =
-    DetailScreen(ui, if (transaction.isIncoming) "Received" else "Sent", showsAmounts = true) {
+    DetailScreen(
+        ui, if (transaction.isIncoming) "Received" else "Sent", showsAmounts = true,
+        header = {
+            BalanceHeader(
+                if (transaction.isIncoming) "Added to ${wallet.name}" else "Left ${wallet.name}, fee included",
+                transaction.net, Sats.Zero,
+            )
+        },
+    ) {
         var isLabelling by remember { mutableStateOf(false) }
         val (status, tone) = transactionStatus(transaction)
-        BalanceHeader(
-            if (transaction.isIncoming) "Added to ${wallet.name}" else "Left ${wallet.name}, fee included",
-            transaction.net, Sats.Zero,
-        )
-        StatusLabel(status, tone)
         AppCard {
+            DetailRow("Status") { StatusLabel(status, tone) }
+            RowDivider()
             NavigationRow("Label", transaction.label.ifEmpty { "Add a label" }, AppIcons.Edit) { isLabelling = true }
             RowDivider()
             DetailRow("Network", wallet.network.title)

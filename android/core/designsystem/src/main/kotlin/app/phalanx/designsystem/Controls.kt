@@ -22,13 +22,12 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SecureTextField as SecureTextFieldBase
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +66,7 @@ fun PrimaryButton(
     onClick = onClick,
     modifier = modifier.fillMaxWidth().heightIn(min = 50.dp),
     enabled = enabled,
-    shape = AppShapes.control,
+    shape = AppShapes.mainAction,
     contentPadding = buttonPadding,
     colors = ButtonDefaults.buttonColors(
         containerColor = AppColors.DeepBlue,
@@ -92,7 +91,7 @@ fun DestructiveButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-) = OutlineButton(text, onClick, modifier, enabled, null, AppColors.Error, AppColors.Error)
+) = OutlineButton(text, onClick, modifier, enabled, null, AppColors.TextPrimary, AppColors.Error)
 
 @Composable
 private fun OutlineButton(
@@ -153,7 +152,7 @@ fun AppTextField(
 ) {
     val message = error ?: support
     val style: TextStyle = if (technical) AppType.amount else AppType.body
-    OutlinedTextField(
+    TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
@@ -162,23 +161,30 @@ fun AppTextField(
         label = { Text(label) },
         supportingText = message?.let { { Text(it, style = AppType.secondary) } },
         isError = error != null,
+        trailingIcon = if (error == null) null else ({ Icon(AppIcons.Warning, contentDescription = "Error") }),
         suffix = unit?.let { { Text(it, style = AppType.secondary) } },
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = AppShapes.control,
         colors = fieldColors(),
     )
 }
 
+/** Fields are a line under the text, with no box around it. */
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AppColors.ArcticBlue,
-    unfocusedBorderColor = AppColors.MutedSteel,
-    disabledBorderColor = AppColors.Steel,
+private fun fieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    disabledContainerColor = Color.Transparent,
+    errorContainerColor = Color.Transparent,
+    focusedIndicatorColor = AppColors.ArcticBlue,
+    unfocusedIndicatorColor = AppColors.TextMuted,
+    disabledIndicatorColor = AppColors.MutedSteel,
     focusedLabelColor = AppColors.IceBlue,
     unfocusedLabelColor = AppColors.TextSecondary,
+    errorLabelColor = AppColors.TextPrimary,
     focusedSupportingTextColor = AppColors.TextSecondary,
     unfocusedSupportingTextColor = AppColors.TextSecondary,
+    errorSupportingTextColor = AppColors.TextPrimary,
     disabledTextColor = AppColors.TextMuted,
     disabledLabelColor = AppColors.TextMuted,
     disabledSupportingTextColor = AppColors.TextSecondary,
@@ -194,7 +200,7 @@ fun SecureTextField(
     enabled: Boolean = true,
 ) {
     var isVisible by remember { mutableStateOf(false) }
-    OutlinedSecureTextField(
+    SecureTextFieldBase(
         state = state,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
@@ -210,7 +216,6 @@ fun SecureTextField(
             }
         },
         textObfuscationMode = if (isVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
-        shape = AppShapes.control,
         colors = fieldColors(),
     )
 }
@@ -267,14 +272,15 @@ fun TextEntryDialog(
     )
 }
 
+/** A setting that is on or off, with its box at the far side. */
 @Composable
-fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).rowPadding(),
+fun ToggleRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     RowText(title, detail, Modifier.weight(1f))
-    Spacer(Modifier.width(12.dp))
-    Switch(checked, onCheckedChange = null)
+    Spacer(Modifier.width(16.dp))
+    Checkbox(checked, onCheckedChange = null)
 }
 
 @Composable

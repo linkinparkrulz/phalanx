@@ -25,7 +25,7 @@ fun allRoutes(state: DemoState): List<Route> {
         Route.WalletDetail(wallet.id), Route.WalletMembers(wallet.id), Route.WalletInfo(wallet.id),
         Route.WalletBackup(wallet.id), Route.WalletSetup(wallet.id),
         Route.TransactionDetail(wallet.id, wallet.transactions.first().id),
-        Route.Receive(wallet.id), Route.Send(wallet.id), Route.CoinControl(wallet.id),
+        Route.Receive(wallet.id), Route.Send(wallet.id), Route.WalletDetail(wallet.id, WalletTab.Coins), Route.WalletDetail(wallet.id, WalletTab.Manage),
         Route.CoinDetail(wallet.id, wallet.coins.first().id),
         Route.ProposalReview(SampleData.FAMILY_PROPOSAL), Route.ProposalTransaction(SampleData.FAMILY_PROPOSAL),
         Route.CreateWallet, Route.JoinWallet, Route.InvitationReview("invite-club"),

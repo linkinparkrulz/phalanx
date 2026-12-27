@@ -24,9 +24,9 @@ import app.phalanx.designsystem.PrimaryButton
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
+import app.phalanx.designsystem.ServiceRow
 import app.phalanx.designsystem.StatusBanner
-import app.phalanx.designsystem.StatusLabel
-import app.phalanx.designsystem.SwitchRow
+import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.Tone
 import app.phalanx.model.DemoAction
 import app.phalanx.model.Denomination
@@ -55,15 +55,16 @@ fun NetworkScreen(ui: Ui) = TopScreen(ui, "Network") {
     }
 
     BitcoinNetworkChoice(ui)
+    val state = if (network.isOnline) "Connected" else "Not connected"
     BodyText("The demo never connects to anything. These are sample readings.")
-    AppCard {
-        ServiceRow("Tor", network.isOnline)
+    Section("Connections") {
+        ServiceRow("Tor", state, network.isOnline)
         RowDivider()
-        ServiceRow(network.backend.title, network.isOnline)
+        ServiceRow(network.backend.title, state, network.isOnline)
         RowDivider()
-        ServiceRow("Soroban messages", network.isOnline)
+        ServiceRow("Soroban messages", state, network.isOnline)
         RowDivider()
-        ServiceRow("PayNym directory", network.isOnline)
+        ServiceRow("PayNym directory", state, network.isOnline)
         RowDivider()
         DetailRow("Block height", network.blockHeight.toString(), technical = true)
         RowDivider()
@@ -80,7 +81,7 @@ fun NetworkScreen(ui: Ui) = TopScreen(ui, "Network") {
     PrimaryButton("Test connection", { running = NetworkTest.Connection }, enabled = running == null)
     SecondaryButton("Restart Tor", { running = NetworkTest.RestartTor }, enabled = running == null)
     Section("Demo controls") {
-        SwitchRow("Pretend to be offline", "See how each screen behaves without a connection", !network.isOnline) {
+        ToggleRow("Pretend to be offline", "See how each screen behaves without a connection", !network.isOnline) {
             finished = null
             ui.act(DemoAction.SetOnline(!it))
         }
@@ -99,19 +100,14 @@ private fun diagnostics(network: NetworkState) = """
 """.trimIndent()
 
 @Composable
-private fun ServiceRow(name: String, isOnline: Boolean) = DetailRow(name) {
-    StatusLabel(if (isOnline) "Connected" else "Not connected", if (isOnline) Tone.Success else Tone.Warning)
-}
-
-@Composable
 fun SettingsScreen(ui: Ui) = TopScreen(ui, "Settings") {
     val settings = ui.state.settings
     Section("Privacy") {
-        SwitchRow("Hide balances", "Hides every amount, including from screen readers", settings.hideBalances) {
+        ToggleRow("Hide balances", "Hides every amount, including from screen readers", settings.hideBalances) {
             ui.act(DemoAction.ToggleBalances)
         }
         RowDivider()
-        SwitchRow("Block screenshots", "Backup screens are always blocked", settings.blockScreenshots) {
+        ToggleRow("Block screenshots", "Backup screens are always blocked", settings.blockScreenshots) {
             ui.act(DemoAction.SetBlockScreenshots(it))
         }
     }
@@ -125,7 +121,7 @@ fun SettingsScreen(ui: Ui) = TopScreen(ui, "Settings") {
         }
     }
     Section("Security") {
-        SwitchRow("App lock", "The switch works, but the demo doesn't lock", settings.appLock) {
+        ToggleRow("App lock", "The demo doesn't lock yet", settings.appLock) {
             ui.act(DemoAction.SetAppLock(it))
         }
     }

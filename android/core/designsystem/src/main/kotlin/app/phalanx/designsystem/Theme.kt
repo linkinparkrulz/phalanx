@@ -35,10 +35,11 @@ private fun inter(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) 
 private fun mono(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = PlexMono, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
 
-/** Text styles from the design document. Everything a person compares digit by digit is monospace. */
+/** Text styles from the design document. Transaction amounts, addresses and ids are monospace. */
 object AppType {
-    val mainBalance = mono(34, 42, FontWeight.Medium)
-    val walletBalance = mono(24, 30, FontWeight.Medium)
+    /** Balances use even-width digits, so they line up without the wider monospace letters. */
+    val mainBalance = inter(32, 40, FontWeight.Medium).copy(fontFeatureSettings = "tnum")
+    val rowBalance = inter(16, 22, FontWeight.Medium).copy(fontFeatureSettings = "tnum")
     val amount = mono(16, 22, FontWeight.Medium)
     val technical = mono(13, 20)
     val screenTitle = inter(20, 26, FontWeight.Medium)
@@ -53,6 +54,9 @@ object AppType {
 object AppShapes {
     val card = RoundedCornerShape(8.dp)
     val control = RoundedCornerShape(6.dp)
+
+    /** Only for a screen's one main action. */
+    val mainAction = RoundedCornerShape(percent = 50)
     val dialog = RoundedCornerShape(10.dp)
 }
 
@@ -77,9 +81,9 @@ private val colors = darkColorScheme(
     onSecondary = AppColors.Midnight,
     secondaryContainer = AppColors.SlateBlue,
     onSecondaryContainer = AppColors.TextPrimary,
-    background = AppColors.Midnight,
+    background = AppColors.Gunmetal,
     onBackground = AppColors.TextPrimary,
-    surface = AppColors.Midnight,
+    surface = AppColors.Gunmetal,
     onSurface = AppColors.TextPrimary,
     surfaceVariant = AppColors.Gunmetal,
     onSurfaceVariant = AppColors.TextSecondary,

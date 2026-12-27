@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -85,11 +86,12 @@ fun BitcoinAmount(
 
 @Composable
 fun BalanceHeader(label: String, balance: Sats, pending: Sats, modifier: Modifier = Modifier) = Column(
-    modifier.fillMaxWidth().padding(vertical = 8.dp),
+    modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(4.dp),
 ) {
-    Text(label, style = AppType.secondary, color = AppColors.TextSecondary)
     BitcoinAmount(balance, style = AppType.mainBalance)
+    Text(label, style = AppType.secondary, color = AppColors.TextSecondary, textAlign = TextAlign.Center)
     if (pending > Sats.Zero) PendingAmount(pending)
 }
 
@@ -104,19 +106,12 @@ fun PendingAmount(pending: Sats) = FlowRow(
 
 /** A full address in groups of four, which is how people compare them. Never shortened. */
 @Composable
-fun BitcoinAddress(address: String, modifier: Modifier = Modifier, color: Color = AppColors.TextPrimary) = Text(
+fun BitcoinAddress(address: String, modifier: Modifier = Modifier, textAlign: TextAlign? = null) = Text(
     remember(address) { address.chunked(4).joinToString(" ") },
     modifier.clearAndSetSemantics { contentDescription = address },
     style = AppType.technical,
-    color = color,
-)
-
-@Composable
-fun ThresholdBadge(threshold: Threshold, modifier: Modifier = Modifier) = Text(
-    threshold.label,
-    modifier.background(AppColors.SlateBlue, AppShapes.control).padding(horizontal = 8.dp, vertical = 2.dp),
-    style = AppType.technical,
     color = AppColors.TextPrimary,
+    textAlign = textAlign,
 )
 
 @Composable
@@ -128,26 +123,17 @@ fun WalletCard(
     status: String,
     tone: Tone,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) = AppCard(modifier) {
-    Column(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, Modifier.padding(end = 8.dp), style = AppType.walletName, color = AppColors.TextPrimary)
-            ThresholdBadge(threshold)
-        }
-        BitcoinAmount(balance, style = AppType.walletBalance)
+) = AmountRow(
+    icon = AppIcons.Wallet,
+    iconColor = AppColors.TextPrimary,
+    title = name,
+    amount = { BitcoinAmount(balance, style = AppType.rowBalance) },
+    details = {
         if (pending > Sats.Zero) PendingAmount(pending)
-        StatusLabel(status, tone)
-    }
-}
+        StatusLabel("${threshold.label} · $status", tone)
+    },
+    modifier = Modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
+)
 
 /** A row that leads with an icon and ends in an amount, or drops the amount below when it's tight. */
 @Composable
@@ -177,19 +163,26 @@ private fun AmountRow(
 @Composable
 fun TransactionRow(label: String, net: Sats, time: String, status: String, tone: Tone, onClick: () -> Unit) {
     val isIncoming = net > Sats.Zero
-    AmountRow(
-        icon = if (isIncoming) AppIcons.Receive else AppIcons.Send,
-        iconColor = if (isIncoming) AppColors.Success else AppColors.TextSecondary,
-        title = label.ifEmpty { if (isIncoming) "Received" else "Sent" },
-        amount = {
-            BitcoinAmount(net, color = if (isIncoming) AppColors.Success else AppColors.TextPrimary, showPlus = true)
-        },
-        details = {
+    val color = if (isIncoming) AppColors.Success else AppColors.TextPrimary
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                if (isIncoming) AppIcons.Incoming else AppIcons.Outgoing,
+                contentDescription = if (isIncoming) "Received" else "Sent",
+                tint = color,
+            )
             Text(time, style = AppType.secondary, color = AppColors.TextSecondary)
+        }
+        Spacer(Modifier.width(24.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BitcoinAmount(net, color = color, showPlus = true)
+            if (label.isNotEmpty()) Text(label, style = AppType.body, color = AppColors.TextPrimary)
             StatusLabel(status, tone)
-        },
-        modifier = Modifier.clickable(onClick = onClick),
-    )
+        }
+    }
 }
 
 /** With [onSelect] the row is a checkbox. Without it, tapping opens the coin. */
@@ -217,7 +210,7 @@ fun UtxoRow(
     }
     AmountRow(
         icon = AppIcons.Coins,
-        iconColor = AppColors.ArcticBlue,
+        iconColor = AppColors.TextPrimary,
         title = label.ifEmpty { "No label" },
         amount = { BitcoinAmount(amount) },
         details = {
@@ -242,7 +235,7 @@ fun ProposalCard(
     onClick: () -> Unit,
 ) = AmountRow(
     icon = AppIcons.Document,
-    iconColor = AppColors.ArcticBlue,
+    iconColor = AppColors.TextPrimary,
     title = label,
     amount = { BitcoinAmount(-leaving) },
     details = {
@@ -257,7 +250,7 @@ fun ParticipantRow(name: String, detail: String?, status: String, tone: Tone, on
     (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).fillMaxWidth().rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(AppIcons.Person, contentDescription = null, Modifier.size(24.dp), tint = AppColors.ArcticBlue)
+    Icon(AppIcons.Person, contentDescription = null, Modifier.size(24.dp), tint = AppColors.TextPrimary)
     Spacer(Modifier.width(12.dp))
     Column(Modifier.weight(1f)) {
         RowText(name, detail)
@@ -285,8 +278,8 @@ fun PayNymRow(name: String, isVerified: Boolean, relation: String, onClick: () -
 fun QrCodeView(seed: String, modifier: Modifier = Modifier) {
     val qr = remember(seed) { MockQr(seed) }
     Box(
-        modifier.widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1f)
-            .background(AppColors.White, AppShapes.card).padding(16.dp)
+        modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f)
+            .background(AppColors.White).padding(16.dp)
             .clearAndSetSemantics { contentDescription = "Sample QR code. It can't be scanned." },
         contentAlignment = Alignment.Center,
     ) {
@@ -302,7 +295,7 @@ fun QrCodeView(seed: String, modifier: Modifier = Modifier) {
         Text(
             "DEMO",
             Modifier.background(AppColors.White).padding(horizontal = 10.dp, vertical = 4.dp),
-            style = AppType.walletBalance,
+            style = AppType.mainBalance,
             color = AppColors.DeepBlue,
         )
     }

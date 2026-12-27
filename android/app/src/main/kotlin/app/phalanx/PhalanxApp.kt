@@ -201,7 +201,6 @@ private fun NavGraphBuilder.screens(ui: State<Ui>) {
     screen<Route.TransactionDetail>(ui)
     screen<Route.Receive>(ui)
     screen<Route.Send>(ui)
-    screen<Route.CoinControl>(ui)
     screen<Route.CoinDetail>(ui)
     screen<Route.ProposalReview>(ui)
     screen<Route.ProposalTransaction>(ui)

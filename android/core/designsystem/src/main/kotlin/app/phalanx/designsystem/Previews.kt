@@ -29,7 +29,7 @@ annotation class ComponentPreviews
 @Composable
 private fun Gallery(amounts: AmountDisplay = AmountDisplay(), content: @Composable ColumnScope.() -> Unit) =
     PhalanxTheme(amounts) {
-        Surface(color = AppColors.Midnight) {
+        Surface(color = AppColors.Gunmetal) {
             Column(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -57,12 +57,15 @@ fun TestnetWalletGallery() = Gallery(AmountDisplay(network = BitcoinNetwork.Test
 @Composable
 private fun Wallets() {
     BalanceHeader("Total balance", Sats(60_300_000), Sats(750_000))
-    WalletCard("Family Savings", Sats(12_840_000), Sats.Zero, Threshold(2, 3), "Up to date", Tone.Success, {})
-    WalletCard(LONG_NAME, Sats.Max, Sats(750_000), Threshold(3, 5), "1 proposal needs you", Tone.Warning, {})
     AppCard {
-        TransactionRow("Monthly savings", Sats(5_290_000), "21 Dec, 14:17", "865 confirmations", Tone.Success) {}
+        WalletCard("Family Savings", Sats(12_840_000), Sats.Zero, Threshold(2, 3), "Up to date", Tone.Success, {})
         RowDivider()
-        TransactionRow(LONG_NAME, Sats(-850_000), "16 Nov, 14:17", "Waiting for a block", Tone.Warning) {}
+        WalletCard(LONG_NAME, Sats.Max, Sats(750_000), Threshold(3, 5), "1 proposal needs you", Tone.Warning, {})
+    }
+    AppCard {
+        TransactionRow("Monthly savings", Sats(5_290_000), "14:17", "865 confirmations", Tone.Success) {}
+        RowDivider()
+        TransactionRow(LONG_NAME, Sats(-850_000), "14:17", "Waiting for a block", Tone.Warning) {}
         RowDivider()
         UtxoRow("Tax refund", Sats(2_400_000), DemoText.address("a"), "Confirmed", Tone.Success, true, {})
         RowDivider()
@@ -99,7 +102,7 @@ fun ControlGallery() = Gallery {
     AppTextField("not an address", {}, "Recipient", error = "The demo accepts only its sample recipients")
     SecureTextField(rememberTextFieldState("passphrase"), "Passphrase")
     AppCard {
-        SwitchRow("Hide balances", "Covers screen readers too", true, {})
+        ToggleRow("Hide balances", "Covers screen readers too", true, {})
         RowDivider()
         ChoiceRow("2-of-3", "Any two of three people approve", true, {})
         RowDivider()

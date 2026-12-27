@@ -2,6 +2,8 @@ package app.phalanx
 
 import kotlinx.serialization.Serializable
 
+enum class WalletTab(val title: String) { History("History"), Coins("Coins"), Manage("Manage") }
+
 sealed interface Route {
     /** Reached before there is an identity. */
     sealed interface Onboarding : Route
@@ -25,7 +27,7 @@ sealed interface Route {
     @Serializable data object Settings : TopLevel
 
     @Serializable data class IdentityBackup(val isOnboarding: Boolean) : Route, Sensitive
-    @Serializable data class WalletDetail(val id: String) : Route
+    @Serializable data class WalletDetail(val id: String, val tab: WalletTab = WalletTab.History) : Route
     @Serializable data class WalletMembers(val id: String) : Route
     @Serializable data class WalletInfo(val id: String) : Route
     @Serializable data class WalletBackup(val id: String) : Route, Sensitive
@@ -33,7 +35,6 @@ sealed interface Route {
     @Serializable data class TransactionDetail(val walletId: String, val id: String) : Route
     @Serializable data class Receive(val walletId: String) : Route
     @Serializable data class Send(val walletId: String) : Route
-    @Serializable data class CoinControl(val walletId: String) : Route
     @Serializable data class CoinDetail(val walletId: String, val coinId: String) : Route
     @Serializable data class ProposalReview(val id: String) : Route
     @Serializable data class ProposalTransaction(val id: String) : Route

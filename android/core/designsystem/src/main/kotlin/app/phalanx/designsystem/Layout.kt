@@ -1,12 +1,14 @@
 package app.phalanx.designsystem
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -14,14 +16,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -32,12 +36,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +67,15 @@ enum class Tone(val color: Color, val icon: ImageVector) {
     Error(AppColors.Error, AppIcons.Warning),
 }
 
-/** The frame around every screen. The demo notice is part of it, so no screen can leave it out. */
+private val gutter = 16.dp
+
+/**
+ * The frame around every screen: a dark header over a lighter body of full-width rows. The demo
+ * notice is part of it, so no screen can leave it out.
+ *
+ * [mainAction] stays in reach below the scrolling part, except at large type, where it would leave
+ * too little room and moves to the end of the content.
+ */
 @Composable
 fun AppScaffold(
     title: String,
@@ -62,20 +83,39 @@ fun AppScaffold(
     navigationLabel: String,
     onNavigation: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
+    showLogo: Boolean = false,
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    bottomBar: (@Composable () -> Unit)? = null,
+    mainAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = Surface(Modifier.fillMaxSize(), color = AppColors.Midnight) {
-    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-        AppTopBar(title, navigationIcon, navigationLabel, onNavigation, actions)
+    val isMainActionPinned = LocalDensity.current.fontScale <= 1.3f
+    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
         DemoNotice()
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = 600.dp).fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                content = content,
-            )
+        AppTopBar(title, navigationIcon, navigationLabel, onNavigation, actions, showLogo)
+        Column(Modifier.weight(1f).fillMaxWidth().background(AppColors.Gunmetal), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (header != null) {
+                    Column(
+                        Modifier.fillMaxWidth().background(AppColors.Midnight),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        content = header,
+                    )
+                }
+                Column(
+                    Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                        .padding(start = gutter, end = gutter, top = if (header == null) 16.dp else 0.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    content()
+                    if (!isMainActionPinned) mainAction?.invoke()
+                }
+            }
+            if (mainAction != null && isMainActionPinned) {
+                Box(Modifier.widthIn(max = 600.dp).padding(horizontal = gutter, vertical = 12.dp)) { mainAction() }
+            }
         }
+        bottomBar?.invoke()
     }
 }
 
@@ -86,27 +126,34 @@ fun AppTopBar(
     navigationLabel: String,
     onNavigation: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
+    showLogo: Boolean = false,
 ) = Row(
-    Modifier.fillMaxWidth().background(AppColors.DarkGunmetal).heightIn(min = 56.dp).padding(horizontal = 4.dp),
+    Modifier.fillMaxWidth().background(AppColors.Midnight).heightIn(min = 56.dp).padding(horizontal = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     IconAction(navigationIcon, navigationLabel, onNavigation)
-    Text(
-        title,
-        Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 8.dp).semantics { heading() },
-        style = AppType.screenTitle,
-        color = AppColors.TextPrimary,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
-    )
+    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp)) {
+        if (showLogo) {
+            Image(painterResource(R.drawable.logo), title, Modifier.size(32.dp).semantics { heading() })
+        } else {
+            Text(
+                title,
+                Modifier.semantics { heading() },
+                style = AppType.screenTitle,
+                color = AppColors.TextPrimary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
     actions()
 }
 
 @Composable
 private fun DemoNotice() = Text(
     if (LocalAmountDisplay.current.network == BitcoinNetwork.Testnet) "$DEMO_NOTICE · Testnet" else DEMO_NOTICE,
-    Modifier.fillMaxWidth().background(AppColors.SlateBlue).padding(horizontal = 16.dp, vertical = 4.dp),
-    style = AppType.section,
+    Modifier.fillMaxWidth().background(AppColors.SlateBlue).padding(horizontal = 16.dp, vertical = 2.dp),
+    style = AppType.secondary,
     color = AppColors.TextPrimary,
     textAlign = TextAlign.Center,
 )
@@ -117,45 +164,100 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Colo
         Icon(icon, contentDescription = label, tint = tint)
     }
 
+/** The icon changes along with the dot, so the colour isn't the only sign. */
 @Composable
-fun NetworkIndicator(isOnline: Boolean, onClick: () -> Unit) = IconAction(
-    if (isOnline) AppIcons.Network else AppIcons.Offline,
-    if (isOnline) "Network: connected" else "Network: offline",
-    onClick,
-    if (isOnline) AppColors.Success else AppColors.Warning,
-)
+fun NetworkIndicator(isOnline: Boolean, onClick: () -> Unit) = Box {
+    IconAction(
+        if (isOnline) AppIcons.Network else AppIcons.Offline,
+        if (isOnline) "Network: connected" else "Network: offline",
+        onClick,
+    )
+    StatusDot(isOnline, Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 9.dp).size(9.dp))
+}
 
+@Composable
+private fun StatusDot(isOn: Boolean, modifier: Modifier) =
+    Box(modifier.background(if (isOn) AppColors.Success else AppColors.Warning, CircleShape))
+
+class TabItem(val title: String, val onSelect: () -> Unit)
+
+@Composable
+fun AppTabs(items: List<TabItem>, selectedIndex: Int) = Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp).selectableGroup(),
+) {
+    items.forEachIndexed { index, item ->
+        val isSelected = index == selectedIndex
+        Box(
+            Modifier.selectable(isSelected, role = Role.Tab, onClick = item.onSelect).heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp).edgeLine(isSelected, AppColors.ArcticBlue, atTop = false),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(item.title, style = AppType.bodyMedium, color = if (isSelected) AppColors.IceBlue else AppColors.TextPrimary)
+        }
+    }
+}
+
+class BarItem(val title: String, val icon: ImageVector, val onSelect: () -> Unit)
+
+@Composable
+fun AppBottomBar(items: List<BarItem>, selectedIndex: Int) =
+    Row(Modifier.fillMaxWidth().background(AppColors.Midnight).selectableGroup()) {
+        items.forEachIndexed { index, item ->
+            val isSelected = index == selectedIndex
+            val color = if (isSelected) AppColors.TextPrimary else AppColors.TextMuted
+            Column(
+                Modifier.weight(1f).selectable(isSelected, role = Role.Tab, onClick = item.onSelect)
+                    .edgeLine(isSelected, AppColors.IceBlue, atTop = true).padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(item.icon, contentDescription = null, tint = color)
+                Text(item.title, style = AppType.secondary, color = color)
+            }
+        }
+    }
+
+private fun Modifier.edgeLine(isVisible: Boolean, color: Color, atTop: Boolean) = drawBehind {
+    if (isVisible) {
+        val thickness = 2.dp.toPx()
+        drawRect(color, Offset(0f, if (atTop) 0f else size.height - thickness), Size(size.width, thickness))
+    }
+}
+
+/** A titled group of rows. */
 @Composable
 fun Section(
     title: String,
     modifier: Modifier = Modifier,
-    action: (@Composable () -> Unit)? = null,
+    color: Color = AppColors.ArcticBlue,
     content: @Composable ColumnScope.() -> Unit,
-) = Column(modifier.fillMaxWidth().padding(top = 8.dp)) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            title,
-            Modifier.weight(1f).semantics { heading() },
-            style = AppType.section,
-            color = AppColors.TextSecondary,
-        )
-        action?.invoke()
-    }
+) = Column(modifier.fillMaxWidth()) {
+    Text(
+        title,
+        Modifier.padding(top = 16.dp, bottom = 10.dp).semantics { heading() },
+        style = AppType.section,
+        color = color,
+    )
     AppCard(content = content)
 }
 
+/** Rows that reach both edges of the screen, closed off by a line above and below. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
-    color: Color = AppColors.Gunmetal,
     content: @Composable ColumnScope.() -> Unit,
-) = Surface(
-    modifier.fillMaxWidth(),
-    shape = AppShapes.card,
-    color = color,
-    contentColor = AppColors.TextPrimary,
-    border = BorderStroke(1.dp, AppColors.Steel),
-) { Column(content = content) }
+) = Column(modifier.fullBleed()) {
+    RowDivider()
+    content()
+    RowDivider()
+}
+
+/** Cancels the page's side margins. */
+private fun Modifier.fullBleed() = layout { measurable, constraints ->
+    val margin = gutter.roundToPx()
+    val width = constraints.maxWidth + 2 * margin
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
+}
 
 @Composable
 fun RowDivider() = HorizontalDivider(thickness = 1.dp, color = AppColors.Steel)
@@ -165,6 +267,17 @@ fun RowDivider() = HorizontalDivider(thickness = 1.dp, color = AppColors.Steel)
 fun <T> DividedRows(items: List<T>, row: @Composable (T) -> Unit) = items.forEachIndexed { index, item ->
     if (index > 0) RowDivider()
     row(item)
+}
+
+/** A heading with one action at its far side. */
+@Composable
+fun TitleRow(title: String, action: String, onAction: () -> Unit) = FlowRow(
+    Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    itemVerticalAlignment = Alignment.CenterVertically,
+) {
+    Text(title, Modifier.semantics { heading() }, style = AppType.bodyMedium, color = AppColors.TextPrimary)
+    LinkButton(action, onAction)
 }
 
 internal fun Modifier.rowPadding() = heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp)
@@ -182,32 +295,54 @@ fun NavigationRow(
     title: String,
     detail: String? = null,
     icon: ImageVector? = null,
+    /** Set for a row that opens more below it, instead of another screen. */
+    isOpen: Boolean? = null,
     onClick: () -> Unit,
 ) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).rowPadding(),
+    Modifier.fillMaxWidth()
+        .semantics { if (isOpen != null) stateDescription = if (isOpen) "Open" else "Closed" }
+        .clickable(onClick = onClick).rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (icon != null) {
-        Icon(icon, contentDescription = null, Modifier.size(24.dp), tint = AppColors.ArcticBlue)
+        Icon(icon, contentDescription = null, Modifier.size(24.dp), tint = AppColors.TextPrimary)
         Spacer(Modifier.width(12.dp))
     }
     RowText(title, detail, Modifier.weight(1f))
-    Icon(AppIcons.Forward, contentDescription = null, Modifier.size(20.dp), tint = AppColors.TextMuted)
+    Icon(
+        if (isOpen == null) AppIcons.Forward else AppIcons.Down,
+        contentDescription = null,
+        Modifier.size(20.dp).rotate(if (isOpen == true) 180f else 0f),
+        tint = AppColors.TextMuted,
+    )
 }
 
-/** A label above its value. Stacking them keeps long values readable at large text sizes. */
+/** A label with its value at the far side, or below it when both don't fit on one line. */
 @Composable
-fun DetailRow(label: String, content: @Composable () -> Unit) = Column(
-    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 10.dp),
-    verticalArrangement = Arrangement.spacedBy(2.dp),
+fun DetailRow(label: String, content: @Composable () -> Unit) = FlowRow(
+    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 14.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+    itemVerticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(label, style = AppType.secondary, color = AppColors.TextSecondary)
+    Text(label, Modifier.padding(end = 16.dp), style = AppType.body, color = AppColors.TextPrimary)
     content()
 }
 
 @Composable
 fun DetailRow(label: String, value: String, technical: Boolean = false) = DetailRow(label) {
-    Text(value, style = if (technical) AppType.technical else AppType.body, color = AppColors.TextPrimary)
+    Text(value, style = if (technical) AppType.technical else AppType.body, color = AppColors.TextSecondary)
+}
+
+/** A service with a dot for its state. The words say the same as the dot. */
+@Composable
+fun ServiceRow(name: String, detail: String, isOn: Boolean) = Row(
+    Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.rowPadding(),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    StatusDot(isOn, Modifier.size(16.dp))
+    Spacer(Modifier.width(16.dp))
+    RowText(name, detail, Modifier.weight(1f))
 }
 
 /** A status is always an icon with words. The colour only repeats what they say. */
@@ -227,22 +362,18 @@ fun StatusBanner(
     modifier: Modifier = Modifier,
     action: String? = null,
     onAction: () -> Unit = {},
-) = Surface(
-    modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-    shape = AppShapes.card,
-    color = AppColors.DarkGunmetal,
-    border = BorderStroke(1.dp, tone.color),
+) = Row(
+    modifier.fullBleed().background(AppColors.LightGunmetal).semantics { liveRegion = LiveRegionMode.Polite }
+        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (action == null) 12.dp else 0.dp),
 ) {
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (action == null) 12.dp else 0.dp)) {
-        Icon(tone.icon, contentDescription = null, Modifier.size(20.dp), tint = tone.color)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = AppType.bodyMedium, color = AppColors.TextPrimary)
-            if (text != null) Text(text, style = AppType.secondary, color = AppColors.TextSecondary)
-            if (action != null) {
-                Box(Modifier.heightIn(min = 48.dp).clickable(onClick = onAction), Alignment.CenterStart) {
-                    Text(action, style = AppType.button, color = AppColors.IceBlue)
-                }
+    Icon(tone.icon, contentDescription = null, Modifier.size(20.dp), tint = tone.color)
+    Spacer(Modifier.width(16.dp))
+    Column(Modifier.weight(1f)) {
+        Text(title, style = AppType.bodyMedium, color = AppColors.TextPrimary)
+        if (text != null) Text(text, style = AppType.secondary, color = AppColors.TextSecondary)
+        if (action != null) {
+            Box(Modifier.heightIn(min = 48.dp).clickable(onClick = onAction), Alignment.CenterStart) {
+                Text(action, style = AppType.button, color = AppColors.IceBlue)
             }
         }
     }
