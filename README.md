@@ -1,7 +1,7 @@
 # Phalanx
 
-A planned Android wallet for holding Bitcoin together: 2-of-2, 2-of-3 or 3-of-5, using FROST and
-Taproot. The plan is in [docs/collaborative-wallet](docs/collaborative-wallet/README.md).
+A planned Android Bitcoin wallet: a personal wallet and PayNym, with shared 2-of-2, 2-of-3 or 3-of-5
+accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-wallet](docs/collaborative-wallet/README.md).
 
 **Nothing here can hold Bitcoin yet.** There are two separate apps:
 
