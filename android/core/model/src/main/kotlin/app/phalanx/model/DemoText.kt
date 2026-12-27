@@ -9,17 +9,12 @@ import java.security.MessageDigest
  * them: the prefixes belong to no network, and the text uses letters that bech32 leaves out.
  */
 object DemoText {
-    const val ADDRESS_PREFIX = "demo1p"
-    const val ADDRESS_LENGTH = 62
     private const val PAYMENT_CODE_LENGTH = 116
 
-    /** Bech32 never contains b, i or o, so an address holding all three can't be valid. */
-    private const val INVALID_MARK = "bio"
     private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz023456789"
 
-    fun address(seed: String): String =
-        ADDRESS_PREFIX + INVALID_MARK +
-            text(seed, ADDRESS_LENGTH - ADDRESS_PREFIX.length - INVALID_MARK.length)
+    fun address(seed: String, script: ScriptType = ScriptType.Taproot): String =
+        script.addressPrefix + text(seed, script.addressLength - script.addressPrefix.length)
 
     fun paymentCode(seed: String): String =
         "demoPM" + text("payment-code-$seed", PAYMENT_CODE_LENGTH - 6)
@@ -28,7 +23,7 @@ object DemoText {
         bytes(seed).take((length + 1) / 2).joinToString("") { "%02x".format(it) }.take(length)
 
     fun isDemoAddress(text: String): Boolean =
-        text.length == ADDRESS_LENGTH && text.startsWith(ADDRESS_PREFIX + INVALID_MARK)
+        ScriptType.entries.any { text.length == it.addressLength && text.startsWith(it.addressPrefix) }
 
     internal fun bytes(seed: String): Sequence<Byte> = sequence {
         var block = 0
