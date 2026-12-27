@@ -12,8 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.phalanx.Route
 import app.phalanx.designsystem.AppCard
@@ -49,15 +51,21 @@ fun WelcomeScreen(ui: Ui) = AppScaffold(
     navigation = null,
     actions = { IconAction(AppIcons.Network, "Network settings", { ui.go(Route.OnboardingNetwork) }) },
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(painterResource(DesignR.drawable.logo), contentDescription = null, Modifier.size(96.dp))
         Text(
             "Hold Bitcoin together",
             Modifier.padding(top = 16.dp, bottom = 8.dp),
             style = AppType.mainBalance,
             color = AppColors.TextPrimary,
+            textAlign = TextAlign.Center,
         )
-        BodyText("Share a wallet with people you trust. Spending takes several of you, and no company holds the keys.")
+        Text(
+            "Share a wallet with people you trust. Spending takes several of you, and no company holds the keys.",
+            style = AppType.body,
+            color = AppColors.TextSecondary,
+            textAlign = TextAlign.Center,
+        )
     }
     PrimaryButton("Create identity", { ui.go(Route.CreateIdentity) })
     SecondaryButton("Explore with sample wallets", {

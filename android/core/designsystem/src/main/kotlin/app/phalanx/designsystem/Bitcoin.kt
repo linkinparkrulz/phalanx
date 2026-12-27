@@ -120,32 +120,36 @@ fun WalletCard(
     balance: Sats,
     pending: Sats,
     threshold: Threshold,
+    paymentCodes: List<String>,
     status: String,
     tone: Tone,
     onClick: () -> Unit,
 ) = AmountRow(
-    icon = AppIcons.Wallet,
-    iconColor = AppColors.TextPrimary,
+    leading = { RowIcon(AppIcons.Wallet) },
     title = name,
     amount = { BitcoinAmount(balance, style = AppType.rowBalance) },
     details = {
         if (pending > Sats.Zero) PendingAmount(pending)
         StatusLabel("${threshold.label} · $status", tone)
+        PepehashGroup(paymentCodes, 28.dp, Modifier.padding(top = 4.dp))
     },
     modifier = Modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
 )
 
-/** A row that leads with an icon and ends in an amount, or drops the amount below when it's tight. */
+@Composable
+private fun RowIcon(icon: ImageVector) =
+    Icon(icon, contentDescription = null, Modifier.padding(top = 1.dp).size(20.dp), tint = AppColors.TextPrimary)
+
+/** A row that leads with a picture and ends in an amount, or drops the amount below when it's tight. */
 @Composable
 private fun AmountRow(
-    icon: ImageVector,
-    iconColor: Color,
+    leading: @Composable () -> Unit,
     title: String,
     amount: @Composable () -> Unit,
     details: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) = Row(modifier.fillMaxWidth().rowPadding(), verticalAlignment = Alignment.Top) {
-    Icon(icon, contentDescription = null, Modifier.padding(top = 1.dp).size(20.dp), tint = iconColor)
+    leading()
     Spacer(Modifier.width(12.dp))
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         FlowRow(
@@ -209,8 +213,7 @@ fun UtxoRow(
         Checkbox(isSelected, onCheckedChange = null, Modifier.padding(start = 16.dp), enabled = isEnabled)
     }
     AmountRow(
-        icon = AppIcons.Coins,
-        iconColor = AppColors.TextPrimary,
+        leading = { RowIcon(AppIcons.Coins) },
         title = label.ifEmpty { "No label" },
         amount = { BitcoinAmount(amount) },
         details = {
@@ -228,29 +231,36 @@ fun UtxoRow(
 @Composable
 fun ProposalCard(
     label: String,
-    walletName: String,
+    initiator: String,
+    initiatorCode: String,
     leaving: Sats,
     status: String,
     tone: Tone,
     onClick: () -> Unit,
 ) = AmountRow(
-    icon = AppIcons.Document,
-    iconColor = AppColors.TextPrimary,
+    leading = { Pepehash(initiatorCode, 40.dp) },
     title = label,
     amount = { BitcoinAmount(-leaving) },
     details = {
-        Text(walletName, style = AppType.secondary, color = AppColors.TextSecondary)
+        Text("Started by $initiator", style = AppType.secondary, color = AppColors.TextSecondary)
         StatusLabel(status, tone)
     },
     modifier = Modifier.clickable(onClick = onClick),
 )
 
 @Composable
-fun ParticipantRow(name: String, detail: String?, status: String, tone: Tone, onClick: (() -> Unit)? = null) = Row(
+fun ParticipantRow(
+    name: String,
+    paymentCode: String,
+    detail: String?,
+    status: String,
+    tone: Tone,
+    onClick: (() -> Unit)? = null,
+) = Row(
     (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).fillMaxWidth().rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Icon(AppIcons.Person, contentDescription = null, Modifier.size(24.dp), tint = AppColors.TextPrimary)
+    Pepehash(paymentCode, 40.dp)
     Spacer(Modifier.width(12.dp))
     Column(Modifier.weight(1f)) {
         RowText(name, detail)
@@ -265,8 +275,9 @@ fun ParticipantRow(name: String, detail: String?, status: String, tone: Tone, on
 fun ParticipantStatus(status: String, tone: Tone) = StatusLabel(status, tone, Modifier.padding(top = 2.dp))
 
 @Composable
-fun PayNymRow(name: String, isVerified: Boolean, relation: String, onClick: () -> Unit) = ParticipantRow(
+fun PayNymRow(name: String, paymentCode: String, isVerified: Boolean, relation: String?, onClick: (() -> Unit)? = null) = ParticipantRow(
     name = name,
+    paymentCode = paymentCode,
     detail = relation,
     status = if (isVerified) "Identity verified" else "Not verified",
     tone = if (isVerified) Tone.Success else Tone.Warning,

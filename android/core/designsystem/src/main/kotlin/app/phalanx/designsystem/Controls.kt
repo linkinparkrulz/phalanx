@@ -300,6 +300,8 @@ fun CheckRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    /** Shows a person beside the box. */
+    paymentCode: String? = null,
 ) = Row(
     Modifier.fillMaxWidth()
         .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange).rowPadding(),
@@ -307,5 +309,9 @@ fun CheckRow(
 ) {
     Checkbox(checked, onCheckedChange = null, enabled = enabled)
     Spacer(Modifier.width(12.dp))
+    if (paymentCode != null) {
+        Pepehash(paymentCode, 40.dp)
+        Spacer(Modifier.width(12.dp))
+    }
     RowText(title, detail, Modifier.weight(1f))
 }

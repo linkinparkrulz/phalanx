@@ -1,5 +1,7 @@
 package app.phalanx.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import app.phalanx.Route
 import app.phalanx.designsystem.AppCard
 import app.phalanx.designsystem.AppIcons
@@ -19,6 +22,7 @@ import app.phalanx.designsystem.DividedRows
 import app.phalanx.designsystem.EmptyState
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.PayNymRow
+import app.phalanx.designsystem.Pepehash
 import app.phalanx.designsystem.PrimaryButton
 import app.phalanx.designsystem.QrCodeView
 import app.phalanx.designsystem.RowDivider
@@ -57,11 +61,19 @@ fun ActivityScreen(ui: Ui) = TopScreen(ui, "Activity") {
                             is ActivityTarget.OpenSetup -> AppIcons.Wallet
                             is ActivityTarget.OpenBackup -> AppIcons.Shield
                         },
+                        paymentCode = starter(ui, item.target)?.let(ui.state::paymentCode),
                     ) { ui.go(item.target.route()) }
                 }
             }
         }
     }
+}
+
+/** The person who began what an activity is about, if someone did. */
+private fun starter(ui: Ui, target: ActivityTarget): String? = when (target) {
+    is ActivityTarget.OpenProposal -> ui.state.proposal(target.id)?.initiatorId
+    is ActivityTarget.OpenInvitation -> ui.state.invitations.find { it.id == target.id }?.fromId
+    is ActivityTarget.OpenSetup, is ActivityTarget.OpenBackup -> null
 }
 
 private fun ActivityTarget.route(): Route = when (this) {
@@ -76,14 +88,14 @@ fun PayNymsScreen(ui: Ui) = TopScreen(ui, "PayNyms") {
     var isAdding by remember { mutableStateOf(false) }
     val contacts = ui.state.contacts.filter { it.youFollow }
     AppCard {
-        NavigationRow(ui.state.identity?.name ?: "Your PayNym", "Your payment code and QR", AppIcons.Qr) { ui.go(Route.MyPayNym) }
+        NavigationRow(ui.state.identity?.name ?: "Your PayNym", "Your payment code and QR", AppIcons.Person, ui.state.identity?.paymentCode) { ui.go(Route.MyPayNym) }
     }
     Section("Contacts") {
         if (contacts.isEmpty()) {
             EmptyState(AppIcons.People, "No contacts yet", "Add the people you want to share a wallet with.")
         }
         DividedRows(contacts) { contact ->
-            PayNymRow(contact.name, contact.isVerified, relation(contact)) { ui.go(Route.ContactDetail(contact.id)) }
+            PayNymRow(contact.name, contact.paymentCode, contact.isVerified, relation(contact)) { ui.go(Route.ContactDetail(contact.id)) }
         }
     }
     PrimaryButton("Add contact", { isAdding = true }, icon = AppIcons.Add)
@@ -114,12 +126,13 @@ private fun PaymentCode(code: String) {
 }
 
 @Composable
-fun MyPayNymScreen(ui: Ui) = DetailScreen(ui, "My PayNym") {
+fun MyPayNymScreen(ui: Ui) = DetailScreen(ui, "My PayNym", header = ui.state.identity?.let { { Portrait(it.paymentCode) } }) {
     val identity = ui.state.identity
     if (identity == null) {
         EmptyState(AppIcons.Person, "No identity yet", "Create one to share wallets.")
         return@DetailScreen
     }
+    Spacer(Modifier) // Sets the text apart from the header.
     BodyText("Others use this to invite you and check who you are. It can't spend your Bitcoin.")
     QrCodeView(identity.paymentCode, Modifier.align(Alignment.CenterHorizontally))
     AppCard {
@@ -130,10 +143,14 @@ fun MyPayNymScreen(ui: Ui) = DetailScreen(ui, "My PayNym") {
         ) { ui.go(Route.IdentityBackup(isOnboarding = false)) }
     }
     PaymentCode(identity.paymentCode)
+    BodyText("Your pepehash is made from your payment code, so everyone sees the same one. The demo draws its own frogs. A finished app gets the real ones from the PayNym directory.")
 }
 
 @Composable
-fun ContactScreen(ui: Ui, contact: Contact) = DetailScreen(ui, contact.name) {
+private fun Portrait(paymentCode: String) = Pepehash(paymentCode, 112.dp, Modifier.padding(top = 8.dp, bottom = 24.dp))
+
+@Composable
+fun ContactScreen(ui: Ui, contact: Contact) = DetailScreen(ui, contact.name, header = { Portrait(contact.paymentCode) }) {
     var isVerifying by remember { mutableStateOf(false) }
     var isRemoving by remember { mutableStateOf(false) }
     val shared = ui.state.visibleWallets.filter { wallet -> wallet.members.any { it.id == contact.id } }

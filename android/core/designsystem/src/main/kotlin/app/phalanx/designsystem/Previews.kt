@@ -3,6 +3,7 @@ package app.phalanx.designsystem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -38,6 +39,8 @@ private fun Gallery(amounts: AmountDisplay = AmountDisplay(), content: @Composab
         }
     }
 
+private val people = List(24) { DemoText.paymentCode("person-$it") }
+
 @ComponentPreviews
 @Composable
 fun WalletGallery() = Gallery { Wallets() }
@@ -58,9 +61,9 @@ fun TestnetWalletGallery() = Gallery(AmountDisplay(network = BitcoinNetwork.Test
 private fun Wallets() {
     BalanceHeader("Total balance", Sats(60_300_000), Sats(750_000))
     AppCard {
-        WalletCard("Family Savings", Sats(12_840_000), Sats.Zero, Threshold(2, 3), "Up to date", Tone.Success, {})
+        WalletCard("Family Savings", Sats(12_840_000), Sats.Zero, Threshold(2, 3), people.take(3), "Up to date", Tone.Success, {})
         RowDivider()
-        WalletCard(LONG_NAME, Sats.Max, Sats(750_000), Threshold(3, 5), "1 proposal needs you", Tone.Warning, {})
+        WalletCard(LONG_NAME, Sats.Max, Sats(750_000), Threshold(3, 5), people.take(5), "1 proposal needs you", Tone.Warning, {})
     }
     AppCard {
         TransactionRow("Monthly savings", Sats(5_290_000), "14:17", "865 confirmations", Tone.Success) {}
@@ -71,7 +74,7 @@ private fun Wallets() {
         RowDivider()
         UtxoRow("Held", Sats(2_400_000), DemoText.address("b"), "Held by a proposal", Tone.Warning, false, {}, false)
         RowDivider()
-        ProposalCard("Roof repair", "Family Savings", Sats(2_500_924), "Needs your review", Tone.Warning) {}
+        ProposalCard("Roof repair", "Bob", people[1], Sats(2_500_924), "Needs your review", Tone.Warning) {}
     }
 }
 
@@ -79,16 +82,25 @@ private fun Wallets() {
 @Composable
 fun PeopleGallery() = Gallery {
     AppCard {
-        ParticipantRow("You", null, "Ready", Tone.Success)
+        ParticipantRow("You", people[0], null, "Ready", Tone.Success)
         RowDivider()
-        ParticipantRow("Bob", "Started this proposal", "Offline", Tone.Warning)
+        ParticipantRow("Bob", people[1], "Started this proposal", "Offline", Tone.Warning)
         RowDivider()
-        ParticipantRow("Charlie", null, "Declined", Tone.Error)
+        ParticipantRow("Charlie", people[2], null, "Declined", Tone.Error)
         RowDivider()
-        PayNymRow(LONG_NAME, isVerified = false, relation = "You follow each other") {}
+        PayNymRow(LONG_NAME, people[3], isVerified = false, relation = "You follow each other") {}
     }
     DetailRow("Address") { BitcoinAddress(DemoText.address("preview")) }
     QrCodeView("preview")
+}
+
+@Preview(name = "Pepehashes", widthDp = 360)
+@Composable
+fun PepehashGallery() = Gallery {
+    people.chunked(4).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { Pepehash(it, 76.dp) } }
+    }
+    PepehashGroup(people.take(5), 40.dp)
 }
 
 @ComponentPreviews

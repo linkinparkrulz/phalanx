@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import app.phalanx.designsystem.ControlGallery
 import app.phalanx.designsystem.HiddenWalletGallery
 import app.phalanx.designsystem.PeopleGallery
+import app.phalanx.designsystem.PepehashGallery
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.designsystem.SatsWalletGallery
 import app.phalanx.designsystem.StateGallery
@@ -115,6 +116,8 @@ class ScreenshotTest(private val shot: Shot) {
                 Shot("17-create-wallet", route = Route.CreateWallet),
                 Shot("10-wallet-setup", route = Route.WalletSetup("wallet-1"), state = setup),
                 Shot("11-activity", phone(1090), route = Route.Activity, state = busy),
+                Shot("18-invitation", phone(1200), route = Route.InvitationReview("invite-club"), state = busy),
+                Shot("19-my-paynym", phone(1240), route = Route.MyPayNym),
                 Shot("12-paynyms", route = Route.PayNyms),
                 Shot("13-contact", phone(1000), route = Route.ContactDetail("erin")),
                 Shot("14-network", phone(1480), route = Route.Network),
@@ -136,6 +139,7 @@ class ScreenshotTest(private val shot: Shot) {
                 Shot("42-components-sats", GALLERY) { SatsWalletGallery() },
                 Shot("43-components-people", GALLERY) { PeopleGallery() },
                 Shot("44-components-controls", GALLERY) { ControlGallery() },
+                Shot("49-components-pepehashes") { PepehashGallery() },
                 Shot("48-app-icon") { AppIcon() },
                 Shot("45-components-states") { StateGallery() },
                 Shot("46-components-wallets-large-type", small(2700), 2f) { WalletGallery() },

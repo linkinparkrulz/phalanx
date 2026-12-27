@@ -395,7 +395,7 @@ fun ProposalScreen(ui: Ui, proposal: Proposal, wallet: Wallet) = DetailScreen(
         RowDivider()
         DividedRows(wallet.members) { member ->
             val (decision, decisionTone) = decisionStatus(proposal.decisions.getValue(member.id))
-            ParticipantRow(ui.state.memberName(member.id), null, decision, decisionTone)
+            ParticipantRow(ui.state.memberName(member.id), ui.state.paymentCode(member.id), null, decision, decisionTone)
         }
     }
     SecondaryButton("Inspect transaction", { ui.go(Route.ProposalTransaction(proposal.id)) }, icon = AppIcons.Document)

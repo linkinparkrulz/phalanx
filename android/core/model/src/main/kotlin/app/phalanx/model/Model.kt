@@ -204,6 +204,9 @@ data class DemoState(
     fun memberName(id: String): String =
         if (id == Member.YOU) "You" else contact(id)?.name ?: "Unknown participant"
 
+    fun paymentCode(memberId: String): String =
+        identity?.paymentCode.takeIf { memberId == Member.YOU } ?: DemoText.paymentCode(memberId)
+
     /** Coins held by an open proposal, mapped to that proposal. */
     fun reservations(walletId: String): Map<String, Proposal> =
         proposalsFor(walletId).filter { it.stage.isOpen }

@@ -299,6 +299,8 @@ fun NavigationRow(
     title: String,
     detail: String? = null,
     icon: ImageVector? = null,
+    /** Shows a person in place of the icon. */
+    paymentCode: String? = null,
     /** Set for a row that opens more below it, instead of another screen. */
     isOpen: Boolean? = null,
     onClick: () -> Unit,
@@ -308,7 +310,10 @@ fun NavigationRow(
         .clickable(onClick = onClick).rowPadding(),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (icon != null) {
+    if (paymentCode != null) {
+        Pepehash(paymentCode, 40.dp)
+        Spacer(Modifier.width(12.dp))
+    } else if (icon != null) {
         Icon(icon, contentDescription = null, Modifier.size(24.dp), tint = AppColors.TextPrimary)
         Spacer(Modifier.width(12.dp))
     }

@@ -58,6 +58,8 @@ Group by Action required, In progress and Completed. Include invitations, setup 
 
 Personal identity, public payment code and QR, contacts, following/followers where supported, verification and shared wallets. Contact actions: verify, create or join setup, view shared wallets, copy code, show QR, remove contact. Contact removal does not revoke wallet membership.
 
+Show each person's pepehash beside their name wherever people appear in a shared wallet: participants, invitations, setup, proposals and activity. The directory supplies it for the payment code. It helps people recognise each other, but only comparing the payment code verifies them.
+
 ## 12. Network and settings
 
 Show Tor, selected Dojo, chain sync, block height, last sync, Soroban and directory availability. Allow pairing, switching, network tests, Tor restart, refresh and sanitized diagnostics. Expose security, recovery, privacy, denominations, network and licenses in Settings. No device-management UI.

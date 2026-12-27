@@ -74,3 +74,29 @@ class MockQr(seed: String) {
         private const val MARKER = 7
     }
 }
+
+/**
+ * The features of a stand-in for a pepehash, the picture that a PayNym directory makes from a
+ * payment code. The same code always gives the same picture. The real ones come from the directory,
+ * which the demo never contacts, so these are drawn on the phone and look different.
+ */
+class MockPepehash(paymentCode: String) {
+    private val picks = DemoText.bytes("pepehash-$paymentCode").take(6).map { it.toUByte().toInt() }.toList()
+
+    val background = picks[0] % BACKGROUNDS
+    val skin = picks[1] % SKINS
+    val armour = picks[2] % ARMOURS
+    val headwear = Headwear.entries[picks[3] % Headwear.entries.size]
+    val eyes = Eyes.entries[picks[4] % Eyes.entries.size]
+    val mouth = Mouth.entries[picks[5] % Mouth.entries.size]
+
+    enum class Headwear { Jingasa, Kabuto, Headband, Topknot }
+    enum class Eyes { Open, Sleepy, Aside, Patch }
+    enum class Mouth { Smile, Flat, Smirk, Open }
+
+    companion object {
+        const val BACKGROUNDS = 8
+        const val SKINS = 6
+        const val ARMOURS = 5
+    }
+}

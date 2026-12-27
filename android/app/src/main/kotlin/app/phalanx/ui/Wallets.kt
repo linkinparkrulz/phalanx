@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -44,6 +45,7 @@ import app.phalanx.designsystem.IconAction
 import app.phalanx.designsystem.LinkButton
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.ParticipantRow
+import app.phalanx.designsystem.PepehashGroup
 import app.phalanx.designsystem.PrimaryButton
 import app.phalanx.designsystem.ProposalCard
 import app.phalanx.designsystem.QrCodeView
@@ -101,7 +103,8 @@ fun WalletsScreen(ui: Ui) {
                 DividedRows(wallets) { wallet ->
                     val (status, tone) = walletStatus(ui.state, wallet)
                     WalletCard(
-                        wallet.name, wallet.confirmed, wallet.pending, wallet.threshold, status, tone,
+                        wallet.name, wallet.confirmed, wallet.pending, wallet.threshold,
+                        wallet.members.map { ui.state.paymentCode(it.id) }, status, tone,
                         onClick = {
                             val isUsable = wallet.stage == WalletStage.Ready
                             ui.go(if (isUsable) Route.WalletDetail(wallet.id) else Route.WalletSetup(wallet.id))
@@ -154,6 +157,7 @@ fun WalletDetailScreen(ui: Ui, wallet: Wallet, initialTab: WalletTab) {
             BalanceHeader(
                 "${wallet.threshold.required} of ${wallet.threshold.total} people must approve", wallet.confirmed, wallet.pending,
             )
+            PepehashGroup(wallet.members.map { ui.state.paymentCode(it.id) }, 40.dp, Modifier.padding(bottom = 12.dp))
             AppTabs(WalletTab.entries.map { TabItem(it.title) { tab = it } }, tab.ordinal)
         },
         bottomBar = { WalletBar(ui, wallet, WalletPage.History) },
@@ -183,7 +187,7 @@ private fun WalletHistory(ui: Ui, wallet: Wallet) = Column {
             DividedRows(open) { proposal ->
                 val (status, tone) = proposalStatus(proposal, wallet)
                 ProposalCard(
-                    proposal.label, "Started by ${ui.state.memberName(proposal.initiatorId)}",
+                    proposal.label, ui.state.memberName(proposal.initiatorId), ui.state.paymentCode(proposal.initiatorId),
                     proposal.plan.leaving, status, tone,
                 ) { ui.go(Route.ProposalReview(proposal.id)) }
             }
@@ -227,7 +231,7 @@ fun WalletMembersScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Participants
         DividedRows(wallet.members) { member ->
             val (status, tone) = memberStatus(member.state)
             ParticipantRow(
-                ui.state.memberName(member.id),
+                ui.state.memberName(member.id), ui.state.paymentCode(member.id),
                 if (member.isYou) "This phone" else null, status, tone,
                 onClick = if (member.isYou) null else ({ ui.go(Route.ContactDetail(member.id)) }),
             )

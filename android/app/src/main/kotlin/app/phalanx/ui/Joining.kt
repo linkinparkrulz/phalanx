@@ -21,6 +21,7 @@ import app.phalanx.designsystem.DividedRows
 import app.phalanx.designsystem.EmptyState
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.ParticipantRow
+import app.phalanx.designsystem.PayNymRow
 import app.phalanx.designsystem.PrimaryButton
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
@@ -85,6 +86,7 @@ fun CreateWalletScreen(ui: Ui) {
                             contact.id in picked,
                             { picked = if (it) picked + contact.id else picked - contact.id },
                             enabled = contact.isVerified && (contact.id in picked || picked.size < needed),
+                            paymentCode = contact.paymentCode,
                         )
                     }
                 }
@@ -96,12 +98,9 @@ fun CreateWalletScreen(ui: Ui) {
                     RowDivider()
                     DetailRow("Approval", "${threshold.label}. ${explain(threshold)}")
                     RowDivider()
-                    DetailRow("People", (listOf("You") + picked.map(ui.state::memberName)).joinToString(", "))
-                    RowDivider()
-                    DetailRow("Identities", "All verified")
-                    RowDivider()
                     DetailRow("Network", ui.state.network.bitcoin.title)
                 }
+                People(ui, picked)
                 AppCard {
                     CheckRow(
                         "I know how recovery works",
@@ -142,7 +141,7 @@ fun WalletSetupScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name) {
     Section("Participants") {
         DividedRows(wallet.members) { member ->
             val (status, tone) = memberStatus(member.state)
-            ParticipantRow(ui.state.memberName(member.id), null, status, tone)
+            ParticipantRow(ui.state.memberName(member.id), ui.state.paymentCode(member.id), null, status, tone)
         }
     }
     Section("Steps") {
@@ -192,6 +191,12 @@ private fun ParticipantRowLike(title: String, status: Pair<String, Tone>) = Deta
     StatusLabel(status.first, status.second)
 }
 
+/** Who else will hold a share, before you commit to a wallet with them. */
+@Composable
+private fun People(ui: Ui, ids: List<String>) = Section("With you in this wallet") {
+    DividedRows(ids) { PayNymRow(ui.state.memberName(it), ui.state.paymentCode(it), ui.state.contact(it)?.isVerified == true, relation = null) }
+}
+
 @Composable
 fun JoinWalletScreen(ui: Ui) = DetailScreen(ui, "Join a wallet") {
     BodyText("Invitations arrive from people you've exchanged PayNyms with.")
@@ -200,7 +205,7 @@ fun JoinWalletScreen(ui: Ui) = DetailScreen(ui, "Join a wallet") {
     } else {
         AppCard {
             DividedRows(ui.state.visibleInvitations) {
-                NavigationRow(it.walletName, "${it.threshold.label}, from ${ui.state.memberName(it.fromId)}", AppIcons.Wallet) {
+                NavigationRow(it.walletName, "${it.threshold.label}, from ${ui.state.memberName(it.fromId)}", paymentCode = ui.state.paymentCode(it.fromId)) {
                     ui.go(Route.InvitationReview(it.id))
                 }
             }
@@ -211,7 +216,6 @@ fun JoinWalletScreen(ui: Ui) = DetailScreen(ui, "Join a wallet") {
 
 @Composable
 fun InvitationScreen(ui: Ui, invitation: Invitation) = DetailScreen(ui, "Invitation") {
-    val people = invitation.memberIds.map(ui.state::memberName)
     AppCard {
         DetailRow("Wallet", invitation.walletName)
         RowDivider()
@@ -220,11 +224,8 @@ fun InvitationScreen(ui: Ui, invitation: Invitation) = DetailScreen(ui, "Invitat
         DetailRow("From", "${ui.state.memberName(invitation.fromId)}, ${dateTime(invitation.receivedAt)}")
         RowDivider()
         DetailRow("Approval", "${invitation.threshold.label}. ${explain(invitation.threshold)}")
-        RowDivider()
-        DetailRow("People", (people + "You").joinToString(", "))
-        RowDivider()
-        DetailRow("Identities", if (invitation.memberIds.all { ui.state.contact(it)?.isVerified == true }) "All verified" else "Some aren't verified")
     }
+    People(ui, invitation.memberIds)
     BodyText("Joining means keeping a share safe and backing it up. You can't be replaced later.")
     PrimaryButton("Accept", {
         val id = "wallet-${ui.state.sequence}"
