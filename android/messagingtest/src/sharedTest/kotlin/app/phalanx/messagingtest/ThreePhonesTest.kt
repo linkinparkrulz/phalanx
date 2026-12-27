@@ -8,10 +8,12 @@ import app.phalanx.soroban.FakeSoroban
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -90,7 +92,7 @@ class ThreePhonesTest {
 
         // Bob's app is closed and opened again. His identity and his answer are still there.
         val code = bob.screen.value.me!!.code
-        bobScope.cancel()
+        bobScope.coroutineContext.job.cancelAndJoin()
         val bobAgain = phone("bob").first
         val reopened = bobAgain.until { it.sessions.isNotEmpty() }
         assertEquals(code, reopened.me!!.code)
@@ -105,6 +107,8 @@ class ThreePhonesTest {
             assertEquals(invitation.fingerprint, session.fingerprint)
         }
         assertFalse(soroban.history.any { "Family" in it.second })
+        // They may still be saving their last confirmations, and a file that is being replaced can't be read.
+        scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
         val files = folder.walk().filter { it.isFile }.toList()
         assertTrue(files.size >= 6)
         assertFalse(files.any { file -> file.readBytes().decodeToString().let { "Family" in it || "Alice" in it || code in it } })
