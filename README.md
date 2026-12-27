@@ -22,7 +22,10 @@ cd android
 ./gradlew :signingtest:installDebug   # the signing test
 ```
 
-On the demo's first screen, choose **Explore with sample wallets**. **Network** switches between mainnet and
+The demo's first screen has the real choices: create a wallet, restore one, or restore your part in a shared
+account. All of them end in sample accounts, and nothing accepts real words, passphrases or files. To skip
+setup, choose **Explore with sample wallets**. Drag the handle beside an account to move it, as in
+[Sentinel](https://github.com/tetragrammalol/sentinel-android-dojobay). **Network** switches between mainnet and
 testnet, which keep separate wallets and totals. Both are simulated. **Settings > Demo data** switches to
 other situations, such as no connection or many pending requests.
 

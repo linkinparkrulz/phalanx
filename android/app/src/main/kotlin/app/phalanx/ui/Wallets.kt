@@ -3,8 +3,6 @@ package app.phalanx.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
@@ -42,13 +40,13 @@ import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.DividedRows
 import app.phalanx.designsystem.EmptyState
 import app.phalanx.designsystem.IconAction
-import app.phalanx.designsystem.LinkButton
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.ParticipantRow
 import app.phalanx.designsystem.PepehashGroup
 import app.phalanx.designsystem.PrimaryButton
 import app.phalanx.designsystem.ProposalCard
 import app.phalanx.designsystem.QrCodeView
+import app.phalanx.designsystem.ReorderableRows
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
@@ -58,78 +56,112 @@ import app.phalanx.designsystem.TabItem
 import app.phalanx.designsystem.TextEntryDialog
 import app.phalanx.designsystem.Tone
 import app.phalanx.designsystem.TransactionRow
+import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.WalletCard
 import app.phalanx.model.AmountFormat
-import app.phalanx.model.BACKUP_REMINDER_MILLIS
 import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.DemoAction
 import app.phalanx.model.Denomination
 import app.phalanx.model.MemberState
+import app.phalanx.model.PersonalAccount
 import app.phalanx.model.Sats
-import app.phalanx.model.Scenario
+import app.phalanx.model.SetupPath
 import app.phalanx.model.Transaction
 import app.phalanx.model.TxPart
 import app.phalanx.model.Wallet
 import app.phalanx.model.WalletStage
 import app.phalanx.model.total
 
+/** The accounts on one network. What you can spend alone and what you share are never added up. */
 @Composable
 fun WalletsScreen(ui: Ui) {
-    var isOrdering by rememberSaveable { mutableStateOf(false) }
-    val wallets = ui.state.visibleWallets
-    val total = if (ui.state.network.bitcoin == BitcoinNetwork.Testnet) "Total test coins, worth nothing" else "Total balance"
+    val state = ui.state
+    val personal = state.spendableAccounts
+    val shared = state.sharedAccounts
+    val isTestnet = state.network.bitcoin == BitcoinNetwork.Testnet
     TopScreen(
-        ui, "Wallets", isTitleShown = false,
-        header = if (wallets.isEmpty()) null else ({
-            BalanceHeader(total, wallets.map { it.confirmed }.total(), wallets.map { it.pending }.total())
-        }),
-        mainAction = {
-            if (isOrdering) PrimaryButton("Done", { isOrdering = false })
-            else PrimaryButton("Create wallet", { ui.go(Route.CreateWallet) }, icon = AppIcons.Add)
-        },
-    ) {
-        when {
-            wallets.isEmpty() -> EmptyState(
-                AppIcons.Wallet, "No wallets yet", "Create one with people you trust, or join one they started.",
+        ui, "Accounts", isTitleShown = false,
+        header = if (state.personalAccounts.isEmpty()) null else ({
+            BalanceHeader(
+                if (isTestnet) "Personal test coins, worth nothing" else "Personal balance",
+                personal.map { it.confirmed }.total(), personal.map { it.pending }.total(),
             )
-            isOrdering -> AppCard {
-                DividedRows(wallets) { wallet ->
-                    OrderRow(wallet, wallets.indexOf(wallet), wallets.lastIndex) {
-                        ui.act(DemoAction.MoveWallet(wallet.id, it))
+        }),
+        mainAction = { PrimaryButton("Add account", { ui.go(Route.AddAccount) }, icon = AppIcons.Add) },
+    ) {
+        BackupNotice(ui)
+        Column {
+            if (state.personalAccounts.isEmpty()) {
+                Section("Personal") {
+                    NavigationRow("Create a wallet", "To hold Bitcoin of your own and claim a PayNym", AppIcons.Add) {
+                        ui.go(startOf(ui, SetupPath.Create))
+                    }
+                    RowDivider()
+                    NavigationRow("Restore a wallet", "From recovery words or an encrypted backup", AppIcons.Receive) {
+                        ui.go(Route.RestoreWallet)
                     }
                 }
+            } else {
+                Section("Personal") { AccountRows(ui, state.personalAccounts) }
             }
-            else -> AppCard {
-                DividedRows(wallets) { wallet ->
-                    val (status, tone) = walletStatus(ui.state, wallet)
-                    WalletCard(
-                        wallet.name, wallet.confirmed, wallet.pending, wallet.threshold,
-                        wallet.members.map { ui.state.paymentCode(it.id) }, status, tone,
-                        onClick = {
-                            val isUsable = wallet.stage == WalletStage.Ready
-                            ui.go(if (isUsable) Route.WalletDetail(wallet.id) else Route.WalletSetup(wallet.id))
-                        },
-                    )
+            if (shared.isEmpty()) {
+                Section("Collaborative") {
+                    EmptyState(AppIcons.People, "No shared accounts yet", "Create one with people you trust, or join one they started.")
                 }
-            }
-        }
-        if (!isOrdering) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                LinkButton("Join a wallet", { ui.go(Route.JoinWallet) })
-                if (wallets.size > 1) LinkButton("Reorder wallets", { isOrdering = true })
-                if (wallets.isEmpty()) {
-                    LinkButton("Load the sample wallets", { ui.act(DemoAction.LoadScenario(Scenario.Standard)) })
-                }
+            } else {
+                Section(
+                    "Collaborative",
+                    trailing = { BitcoinAmount(shared.map { it.confirmed }.total(), color = AppColors.TextSecondary) },
+                ) { AccountRows(ui, shared) }
             }
         }
     }
 }
 
 @Composable
-private fun OrderRow(wallet: Wallet, index: Int, last: Int, onMove: (Int) -> Unit) = Row {
-    Box(Modifier.weight(1f)) { DetailRow(wallet.name, wallet.threshold.label) }
-    if (index > 0) IconAction(AppIcons.Send, "Move ${wallet.name} up", { onMove(-1) })
-    if (index < last) IconAction(AppIcons.Receive, "Move ${wallet.name} down", { onMove(1) })
+private fun AccountRows(ui: Ui, accounts: List<Wallet>) = ReorderableRows(
+    accounts, { it.id }, onMove = { id, by -> ui.act(DemoAction.MoveWallet(id, by)) },
+) { account, modifier ->
+    val (status, tone) = walletStatus(ui.state, account)
+    WalletCard(
+        account.name, account.confirmed, account.pending, account.personal?.policy ?: account.threshold.label,
+        account.members.map { ui.state.paymentCode(it.id) }, status, tone,
+        onClick = {
+            val isUsable = account.stage == WalletStage.Ready
+            ui.go(if (isUsable) Route.WalletDetail(account.id) else Route.WalletSetup(account.id))
+        },
+        modifier,
+    )
+}
+
+@Composable
+fun AddAccountScreen(ui: Ui) = DetailScreen(ui, "Add account") {
+    Section("Collaborative") {
+        NavigationRow("Create a shared account", "2-of-2, 2-of-3 or 3-of-5, with people you trust", AppIcons.Add) { ui.go(Route.CreateWallet) }
+        RowDivider()
+        NavigationRow("Join a shared account", "One that someone invited you to", AppIcons.People) { ui.go(Route.JoinWallet) }
+        RowDivider()
+        NavigationRow("Restore participation", "From the recovery material of a shared account", AppIcons.Shield) { ui.go(startOf(ui, SetupPath.Share)) }
+    }
+    Section("Personal") {
+        if (ui.state.hasPersonalWallet) {
+            val taproot = ui.state.personalAccounts.find { it.personal == PersonalAccount.Taproot }
+            if (taproot != null && taproot.transactions.isNotEmpty()) {
+                DetailRow("Taproot account", "Shown because it has been used")
+            } else {
+                ToggleRow(
+                    "Show the Taproot account", "Mainly for coins you received in another wallet. Deposit is the account to receive with.",
+                    taproot != null,
+                ) { ui.act(DemoAction.ShowTaproot(it)) }
+            }
+            RowDivider()
+            DetailRow("Legacy and Nested SegWit", "Appear only when they hold coins")
+        } else {
+            NavigationRow("Create a wallet", "New recovery words, and a passphrase rolled with dice", AppIcons.Add) { ui.go(startOf(ui, SetupPath.Create)) }
+            RowDivider()
+            NavigationRow("Restore a wallet", "From recovery words or an encrypted backup", AppIcons.Receive) { ui.go(Route.RestoreWallet) }
+        }
+    }
 }
 
 enum class WalletPage { Receive, History, Send }
@@ -154,24 +186,45 @@ fun WalletDetailScreen(ui: Ui, wallet: Wallet, initialTab: WalletTab) {
     DetailScreen(
         ui, wallet.name,
         header = {
-            BalanceHeader(
-                "${wallet.threshold.required} of ${wallet.threshold.total} people must approve", wallet.confirmed, wallet.pending,
-            )
-            PepehashGroup(wallet.members.map { ui.state.paymentCode(it.id) }, 40.dp, Modifier.padding(bottom = 12.dp))
+            val rule = when (wallet.personal) {
+                null -> "${wallet.threshold.required} of ${wallet.threshold.total} people must approve"
+                else -> if (wallet.isSpendable) "${wallet.script.title.substringBefore(" (")}, only you can spend" else "Kept, but Phalanx can't spend it"
+            }
+            BalanceHeader(rule, wallet.confirmed, wallet.pending)
+            if (!wallet.isPersonal) {
+                PepehashGroup(wallet.members.map { ui.state.paymentCode(it.id) }, 40.dp, Modifier.padding(bottom = 12.dp))
+            }
             AppTabs(WalletTab.entries.map { TabItem(it.title) { tab = it } }, tab.ordinal)
         },
-        bottomBar = { WalletBar(ui, wallet, WalletPage.History) },
+        bottomBar = if (wallet.isSpendable) ({ WalletBar(ui, wallet, WalletPage.History) }) else null,
     ) {
         OfflineBanner(ui)
+        if (!wallet.isSpendable) {
+            StatusBanner(
+                "Made by another app",
+                "${wallet.name} coins come from Whirlpool. Phalanx keeps them apart from Deposit. To spend them, use the app they came from.",
+                Tone.Info,
+            )
+        }
         when (tab) {
             WalletTab.History -> WalletHistory(ui, wallet)
             WalletTab.Coins -> WalletCoins(ui, wallet)
             WalletTab.Manage -> AppCard {
-                NavigationRow("Participants", memberSummary(wallet), AppIcons.People) { ui.go(Route.WalletMembers(wallet.id)) }
+                if (!wallet.isPersonal) {
+                    NavigationRow("Participants", memberSummary(wallet), AppIcons.People) { ui.go(Route.WalletMembers(wallet.id)) }
+                    RowDivider()
+                }
+                NavigationRow(
+                    "Backup",
+                    when {
+                        wallet.id in ui.state.backup?.covers.orEmpty() -> "In your last backup"
+                        wallet.isPersonal -> "Your recovery words restore it"
+                        else -> "Not in your last backup"
+                    },
+                    AppIcons.Shield,
+                ) { ui.go(Route.Backup) }
                 RowDivider()
-                NavigationRow("Backup", backupSummary(wallet, ui.now), AppIcons.Shield) { ui.go(Route.WalletBackup(wallet.id)) }
-                RowDivider()
-                NavigationRow("Wallet details", "Name, public details and network", AppIcons.Document) { ui.go(Route.WalletInfo(wallet.id)) }
+                NavigationRow("Account details", "Name, public details and network", AppIcons.Document) { ui.go(Route.WalletInfo(wallet.id)) }
             }
         }
     }
@@ -200,7 +253,7 @@ private fun WalletHistory(ui: Ui, wallet: Wallet) = Column {
         Section(day, color = AppColors.TextSecondary) { DividedRows(transactions) { HistoryRow(ui, wallet, it) } }
     }
     if (wallet.transactions.isEmpty()) {
-        EmptyState(AppIcons.Clock, "No transactions yet", "Payments to and from this wallet appear here.")
+        EmptyState(AppIcons.Clock, "No transactions yet", "Payments to and from this account appear here.")
     }
 }
 
@@ -215,12 +268,6 @@ private fun HistoryRow(ui: Ui, wallet: Wallet, transaction: Transaction) {
 private fun memberSummary(wallet: Wallet): String {
     val offline = wallet.members.count { it.state == MemberState.Offline }
     return "${wallet.members.size} people" + if (offline > 0) ", $offline offline" else ""
-}
-
-private fun backupSummary(wallet: Wallet, now: Long): String {
-    val verifiedAt = wallet.backupVerifiedAt ?: return "Not verified"
-    val suffix = if (now - verifiedAt > BACKUP_REMINDER_MILLIS) ", time to check it again" else ""
-    return "Checked ${ago(verifiedAt, now)}$suffix"
 }
 
 @Composable
@@ -238,7 +285,7 @@ fun WalletMembersScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Participants
         }
     }
     StatusBanner(
-        "Losing people can lock the wallet",
+        "Losing people can lock the account",
         "If fewer than ${threshold.required} shares or backups survive, nobody can recover the Bitcoin. " +
             "Members can't be replaced yet.",
         Tone.Info,
@@ -246,16 +293,24 @@ fun WalletMembersScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Participants
 }
 
 @Composable
-fun WalletInfoScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Wallet details") {
+fun WalletInfoScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Account details") {
     var isRenaming by remember { mutableStateOf(false) }
     AppCard {
         NavigationRow("Name on this phone", wallet.name, AppIcons.Edit) { isRenaming = true }
         RowDivider()
-        DetailRow("Approval", "${wallet.threshold.label}, set when the wallet was created")
+        if (wallet.personal != null) {
+            DetailRow("Type", "Personal, from your recovery words")
+            RowDivider()
+            DetailRow("Path", wallet.personal!!.path(wallet.network), technical = true)
+            RowDivider()
+            DetailRow("Network", wallet.network.title)
+        } else {
+            DetailRow("Approval", "${wallet.threshold.label}, set when the account was created")
+            RowDivider()
+            DetailRow("Network", "${wallet.network.title}, set when the account was created")
+        }
         RowDivider()
-        DetailRow("Network", "${wallet.network.title}, set when the wallet was created")
-        RowDivider()
-        DetailRow("Address type", "Taproot (P2TR)")
+        DetailRow("Address type", wallet.script.title)
         RowDivider()
         DetailRow("Fingerprint", wallet.fingerprint, technical = true)
         RowDivider()
@@ -263,10 +318,14 @@ fun WalletInfoScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Wallet details"
         RowDivider()
         DetailRow("Dojo", ui.state.network.backend.title)
     }
-    BodyText("The fingerprint is a sample. In a finished wallet, everyone compares it to confirm that they share the same setup.")
+    if (wallet.isPersonal) {
+        BodyText("The fingerprint is a sample. In a finished wallet, it shows that you restored the right words and passphrase.")
+    } else {
+        BodyText("The fingerprint is a sample. In a finished wallet, everyone compares it to confirm that they share the same setup.")
+    }
     if (isRenaming) {
         TextEntryDialog(
-            "Rename wallet", "Name on this phone", wallet.name,
+            "Rename account", "Name on this phone", wallet.name,
             onSave = {
                 ui.act(DemoAction.RenameWallet(wallet.id, it))
                 isRenaming = false
@@ -277,38 +336,12 @@ fun WalletInfoScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Wallet details"
 }
 
 @Composable
-fun WalletBackupScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Wallet backup") {
-    var hasFile by rememberSaveable { mutableStateOf(false) }
-    var hasPassphrase by rememberSaveable { mutableStateOf(false) }
-    val isUsable = wallet.stage == WalletStage.Ready || wallet.stage == WalletStage.NeedsBackup
-    BodyText("This backup holds your share of ${wallet.name}. Your identity words can't restore it.")
-    AppCard {
-        DetailRow("Status", backupSummary(wallet, ui.now))
-        RowDivider()
-        DetailRow("To recover the wallet", "${wallet.threshold.required} of ${wallet.threshold.total} members need their share or its backup")
-    }
-    if (isUsable) {
-        AppCard {
-            CheckRow("I saved the backup file off this phone", "The demo doesn't create a file", hasFile, { hasFile = it })
-            RowDivider()
-            CheckRow("I can open it with my passphrase", "A finished app tests this for you", hasPassphrase, { hasPassphrase = it })
-        }
-        PrimaryButton("Mark backup as checked", {
-            ui.act(DemoAction.VerifyBackup(wallet.id))
-            ui.back()
-        }, enabled = hasFile && hasPassphrase)
-    } else {
-        StatusBanner("Finish setup first", "There's no share to back up until everyone has joined.", Tone.Info)
-    }
-}
-
-@Composable
 fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(
     ui, wallet.name, bottomBar = { WalletBar(ui, wallet, WalletPage.Receive) },
 ) {
     if (!wallet.canReceive) {
-        EmptyState(AppIcons.Shield, "Not ready to receive", "Finish setup and check your backup first.")
-        PrimaryButton("Open setup", { ui.go(Route.WalletSetup(wallet.id)) })
+        EmptyState(AppIcons.Shield, "Can't receive here", if (wallet.isSpendable) "Finish setup and make a backup first." else "Phalanx only keeps these coins. Receive in Deposit instead.")
+        if (wallet.isSpendable) PrimaryButton("Open setup", { ui.go(Route.WalletSetup(wallet.id)) })
         return@DetailScreen
     }
     val context = LocalContext.current
@@ -316,6 +349,7 @@ fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(
     var isVerified by rememberSaveable(wallet.receiveIndex) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        BodyText(if (wallet.isPersonal) "Personal account, ${wallet.script.title.substringBefore(" (")}" else "Shared account, ${wallet.threshold.label}")
         QrCodeView(wallet.receiveAddress)
         BitcoinAddress(wallet.receiveAddress, textAlign = TextAlign.Center)
         StatusLabel("Sample address. Nothing can be sent to it.", Tone.Warning)
@@ -331,7 +365,8 @@ fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(
     AppCard {
         CheckRow(
             "I compared this address",
-            "Another participant sees the same address ${wallet.receiveIndex} on ${wallet.network.title}",
+            if (wallet.isPersonal) "It's the same where I pasted it. Address ${wallet.receiveIndex} on ${wallet.network.title}"
+            else "Another participant sees the same address ${wallet.receiveIndex} on ${wallet.network.title}",
             isVerified, { isVerified = it },
         )
         RowDivider()
@@ -390,6 +425,13 @@ fun TransactionScreen(ui: Ui, wallet: Wallet, transaction: Transaction) =
         transaction.proposalId?.let { id ->
             AppCard { NavigationRow("Open the proposal", "Who approved and signed", AppIcons.Document) { ui.go(Route.ProposalReview(id)) } }
         }
+        if (!transaction.isConfirmed && transaction.proposalId == null) {
+            DemoControls("Play the part of the network.") {
+                SecondaryButton(
+                    "Mine a block", { ui.act(DemoAction.ConfirmTransaction(wallet.id, transaction.id)) }, enabled = ui.state.network.isOnline,
+                )
+            }
+        }
         TransactionParts("From", transaction.inputs)
         TransactionParts("To", transaction.outputs)
         FeeCard(transaction.fee, transaction.feeRate, transaction.vsize)
@@ -409,8 +451,8 @@ fun TransactionScreen(ui: Ui, wallet: Wallet, transaction: Transaction) =
 fun TransactionParts(title: String, parts: List<TxPart>) = Section(title) {
     DividedRows(parts) { part ->
         val owner = when {
-            part.isChange -> "Change, back to this wallet"
-            part.isOwned -> "This wallet"
+            part.isChange -> "Change, back to this account"
+            part.isOwned -> "This account"
             else -> "Someone else"
         }
         Column {

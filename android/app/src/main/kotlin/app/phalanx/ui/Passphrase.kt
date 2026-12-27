@@ -48,6 +48,7 @@ import app.phalanx.designsystem.SecureTextField
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.Tone
 import app.phalanx.model.Diceware
+import app.phalanx.model.SetupPath
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -135,7 +136,7 @@ class PassphraseModel : ViewModel() {
 @Composable
 fun PassphraseScreen(ui: Ui, isOnboarding: Boolean, model: PassphraseModel = viewModel()) {
     val back = { if (!model.back()) ui.back() }
-    val finish = { if (isOnboarding) ui.replace(Route.OnboardingNetwork) else ui.back() }
+    val finish = { if (isOnboarding) ui.replace(Route.ChooseDojo(SetupPath.Create)) else ui.back() }
     BackHandler(model.step != PassphraseStep.AskForDice) { back() }
     when (model.step) {
         PassphraseStep.AskForDice -> AskForDice(ui, model, back)

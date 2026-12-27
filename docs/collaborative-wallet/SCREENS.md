@@ -2,8 +2,6 @@
 
 Use a compact app bar: the logo opens the menu, the title gives the wallet context, and the connection icon opens Network. Avoid showing every indicator at once. Expose secondary destinations through the menu.
 
-The demo app predates this version. Its welcome, overview and backup screens still follow version 0.1.0.
-
 ## 1. Welcome and onboarding
 
 Show the logo, **PHALANX** and the line *Collective defence. Individual sovereignty.* No carousel. Offer three choices, with network configuration as a secondary action:

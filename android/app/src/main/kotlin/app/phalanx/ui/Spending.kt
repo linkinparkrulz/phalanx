@@ -71,6 +71,7 @@ import app.phalanx.model.PlanError
 import app.phalanx.model.PlanResult
 import app.phalanx.model.Proposal
 import app.phalanx.model.ProposalStage
+import app.phalanx.model.SampleData
 import app.phalanx.model.Sats
 import app.phalanx.model.SpendPlan
 import app.phalanx.model.SpendPlanner
@@ -118,7 +119,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
     val coins = chosen.ifEmpty { spendable }
     val amount = AmountFormat.parse(amountText, denomination)
     val feeRate = if (isRateCustom) customRate.toLongOrNull() ?: 0 else sliderRate.toLong()
-    val result = SpendPlanner.plan(coins, if (isSendingAll) null else amount ?: Sats.Zero, feeRate, chosen.isNotEmpty())
+    val result = SpendPlanner.plan(coins, if (isSendingAll) null else amount ?: Sats.Zero, feeRate, chosen.isNotEmpty(), wallet.script)
     val plan = (result as? PlanResult.Ready)?.plan
     val isRecipientValid = DemoText.isDemoAddress(recipient.trim())
     val goBack = { if (step == SendStep.Details) ui.back() else step = SendStep.Details }
@@ -128,7 +129,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
         SendStep.Details -> DetailScreen(
             ui, "Send",
             bottomBar = { WalletBar(ui, wallet, WalletPage.Send) },
-            mainAction = { PrimaryButton("Review", { step = SendStep.Review }, enabled = plan != null && isRecipientValid) },
+            mainAction = { PrimaryButton(if (wallet.isPersonal) "Review and send" else "Review", { step = SendStep.Review }, enabled = plan != null && isRecipientValid) },
         ) {
             OfflineBanner(ui)
             AppTextField(
@@ -181,7 +182,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
                 RowDivider()
                 DetailRow("Wait (sample)", if (feeRate == 0L) "Set a rate" else sampleWait(feeRate))
             }
-            AppTextField(label, { label = it.take(60) }, "Label", support = "Everyone who reviews the proposal sees this")
+            AppTextField(label, { label = it.take(60) }, "Label", support = if (wallet.isPersonal) "Only you see this" else "Everyone who reviews the proposal sees this")
         }
         SendStep.Coins -> DetailScreen(
             ui, "Choose coins", onBack = goBack,
@@ -193,13 +194,17 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
         ) {
             CoinPicker(ui.state, wallet, chosenIds, onChange = { chosenIds = it })
         }
-        SendStep.Review -> DetailScreen(ui, "Review proposal", onBack = goBack) {
+        SendStep.Review -> DetailScreen(ui, if (wallet.isPersonal) "Review payment" else "Review proposal", onBack = goBack) {
             if (plan == null) {
                 EmptyState(AppIcons.Coins, "These coins are no longer free", "Go back and check the amount.")
                 return@DetailScreen
             }
             PlanSummary(wallet, recipient.trim(), plan)
             FeeCard(plan.fee, plan.feeRate, plan.vsize)
+            if (wallet.isPersonal) {
+                SendNow(ui, wallet, recipient.trim(), label, plan)
+                return@DetailScreen
+            }
             BodyText("Creating a proposal doesn't send anything. ${wallet.threshold.required} people have to approve it, and that includes you if you want to take part.")
             AmountsGate(ui) {
                 PrimaryButton("Create proposal", {
@@ -209,6 +214,34 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
                 })
             }
         }
+    }
+}
+
+/** Nobody else checks a personal payment, so it takes one more yes to the exact transaction. */
+@Composable
+private fun SendNow(ui: Ui, wallet: Wallet, recipient: String, label: String, plan: SpendPlan) {
+    var isConfirming by remember { mutableStateOf(false) }
+    val display = ui.state.settings.denomination
+    fun text(amount: Sats) = "${AmountFormat.format(amount, display)} ${display.unit(wallet.network)}"
+    BodyText("Only you approve payments from ${wallet.name}. Once sent, a payment can't be called back.")
+    AmountsGate(ui) {
+        PrimaryButton("Send payment", { isConfirming = true }, enabled = ui.state.network.isOnline)
+    }
+    if (!ui.state.network.isOnline) BodyText("You're offline. Nothing can be sent until you reconnect.")
+    if (isConfirming && !ui.state.settings.hideBalances) {
+        ConfirmationDialog(
+            "Send this payment?",
+            "${text(plan.amount)} goes to the address ending ${recipient.takeLast(8)}. The miner fee is ${text(plan.fee)}, " +
+                "so ${text(plan.leaving)} leaves ${wallet.name}. In the demo nothing is signed or sent.",
+            "Send",
+            onConfirm = {
+                isConfirming = false
+                ui.act(DemoAction.SendPayment(wallet.id, recipient, label, plan))
+                // Back to the history, where the payment now waits for a block.
+                ui.back()
+            },
+            onDismiss = { isConfirming = false },
+        )
     }
 }
 
@@ -253,9 +286,9 @@ private fun PlanSummary(wallet: Wallet, recipient: String, plan: SpendPlan) = Ap
     RowDivider()
     DetailRow("They receive") { BitcoinAmount(plan.amount) }
     RowDivider()
-    DetailRow("Leaves the wallet, fee included") { BitcoinAmount(plan.leaving) }
+    DetailRow("Leaves the account, fee included") { BitcoinAmount(plan.leaving) }
     RowDivider()
-    DetailRow("Change, back to this wallet") { BitcoinAmount(plan.change) }
+    DetailRow("Change, back to this account") { BitcoinAmount(plan.change) }
 }
 
 /** Nobody should agree to amounts that they can't see, so hidden balances come first. */
@@ -345,7 +378,7 @@ fun CoinDetailScreen(ui: Ui, wallet: Wallet, coin: Coin) = DetailScreen(
             NavigationRow("Held by a proposal", holder.label, AppIcons.Document) { ui.go(Route.ProposalReview(holder.id)) }
         }
         RowDivider()
-        ToggleRow("Freeze on this phone", "Other participants can still propose spending it", coin.isFrozen) {
+        ToggleRow("Freeze on this phone", if (wallet.isPersonal) "The app won't choose it when you send" else "Other participants can still propose spending it", coin.isFrozen) {
             ui.act(DemoAction.ToggleFreeze(wallet.id, coin.id))
         }
     }
@@ -473,7 +506,7 @@ fun ProposalTransactionScreen(ui: Ui, proposal: Proposal, wallet: Wallet) =
         TransactionParts("Spends ${plural(plan.inputs.size, "coin")}", plan.inputs.map { TxPart(it.address, it.amount, isOwned = true) })
         TransactionParts("To", listOf(TxPart(proposal.recipient, plan.amount, isOwned = false)))
         if (plan.change > Sats.Zero) {
-            TransactionParts("Change", listOf(TxPart(DemoText.address("change-${proposal.id}"), plan.change, isOwned = true, isChange = true)))
+            TransactionParts("Change", listOf(TxPart(SampleData.changeAddress(proposal.id, wallet.script), plan.change, isOwned = true, isChange = true)))
         }
         FeeCard(plan.fee, plan.feeRate, plan.vsize)
         AppCard { DetailRow("Signatures needed", "${wallet.threshold.required} of ${wallet.threshold.total}") }

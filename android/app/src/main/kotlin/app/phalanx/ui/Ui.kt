@@ -52,12 +52,18 @@ fun amountDisplay(state: DemoState) =
 @Composable
 fun Screen(ui: Ui, route: Route) = when (route) {
     Route.Welcome -> WelcomeScreen(ui)
-    Route.CreateIdentity -> CreateIdentityScreen(ui)
-    Route.RestoreIdentity -> RestoreIdentityScreen(ui)
-    Route.RestoreShare -> RestoreShareScreen(ui)
     Route.OnboardingNetwork -> OnboardingNetworkScreen(ui)
-    is Route.IdentityBackup -> IdentityBackupScreen(ui, route.isOnboarding)
+    Route.RestoreWallet -> RestoreWalletScreen(ui)
+    is Route.SecureApp -> SecureAppScreen(ui, route.path)
+    is Route.EnterRecovery -> EnterRecoveryScreen(ui, route.path)
+    is Route.RestoreSummary -> RestoreSummaryScreen(ui, route.path)
+    is Route.RecoveryWords -> RecoveryWordsScreen(ui, route.isOnboarding)
     is Route.Passphrase -> PassphraseScreen(ui, route.isOnboarding)
+    is Route.ChooseDojo -> ChooseDojoScreen(ui, route.path)
+    is Route.AccountsFound -> AccountsFoundScreen(ui, route.path)
+    Route.ClaimPayNym -> ClaimPayNymScreen(ui)
+    Route.AddAccount -> AddAccountScreen(ui)
+    Route.Backup -> BackupScreen(ui)
     Route.Wallets -> WalletsScreen(ui)
     Route.Activity -> ActivityScreen(ui)
     Route.PayNyms -> PayNymsScreen(ui)
@@ -66,7 +72,6 @@ fun Screen(ui: Ui, route: Route) = when (route) {
     is Route.WalletDetail -> WithWallet(ui, route.id) { WalletDetailScreen(ui, it, route.tab) }
     is Route.WalletMembers -> WithWallet(ui, route.id) { WalletMembersScreen(ui, it) }
     is Route.WalletInfo -> WithWallet(ui, route.id) { WalletInfoScreen(ui, it) }
-    is Route.WalletBackup -> WithWallet(ui, route.id) { WalletBackupScreen(ui, it) }
     is Route.WalletSetup -> WithWallet(ui, route.id) { WalletSetupScreen(ui, it) }
     is Route.TransactionDetail -> WithWallet(ui, route.walletId) { wallet ->
         val transaction = wallet.transactions.find { it.id == route.id }
@@ -158,10 +163,10 @@ fun DetailScreen(
 
 @Composable
 fun OfflineBanner(ui: Ui) {
-    if (ui.state.network.isOnline || ui.state.identity == null) return
+    if (ui.state.network.isOnline || !ui.state.isSetUp) return
     StatusBanner(
         "You're offline",
-        "Balances are from ${ago(ui.state.network.lastSync, ui.now)}. Proposals wait until you reconnect.",
+        "Balances are from ${ago(ui.state.network.lastSync, ui.now)}. Payments and proposals wait until you reconnect.",
         Tone.Warning,
     )
 }
@@ -188,13 +193,14 @@ fun ago(millis: Long, now: Long): String {
 
 fun plural(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
 
-/** The most useful single thing to say about a wallet in a list. */
+/** The most useful single thing to say about an account in a list. */
 fun walletStatus(state: DemoState, wallet: Wallet): Pair<String, Tone> {
     val needsYou = state.proposalsFor(wallet.id).count { it.needsYou }
     val open = state.proposalsFor(wallet.id).count { it.stage.isOpen }
     return when {
         wallet.hasDecline && wallet.stage != WalletStage.Ready -> "Setup stopped" to Tone.Error
-        wallet.stage == WalletStage.NeedsBackup -> "Verify your backup" to Tone.Warning
+        !wallet.isSpendable -> "Kept, not spendable" to Tone.Info
+        wallet.stage == WalletStage.NeedsBackup -> "New backup required" to Tone.Warning
         wallet.stage != WalletStage.Ready -> "Setting up" to Tone.Neutral
         needsYou > 0 -> "${plural(needsYou, "proposal")} to review" to Tone.Warning
         !state.network.isOnline -> "Not synced" to Tone.Warning

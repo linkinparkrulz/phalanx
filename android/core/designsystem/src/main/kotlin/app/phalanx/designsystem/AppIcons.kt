@@ -27,6 +27,7 @@ object AppIcons {
     val Incoming = icon("M18 6L6 18M6 9V18H15")
     val Outgoing = icon("M6 18L18 6M9 6H18V15")
     val List = icon("M4 6.5H20M4 12H20M4 17.5H20M4 6.5V6.6", width = 2.4f)
+    val Drag = icon("M4 10H20M4 14H20")
     val Down = icon("M6 9L12 15L18 9")
     val Check = icon("M5 12.5L10 17.5L19.5 7")
     val Close = icon("M6 6L18 18M18 6L6 18")

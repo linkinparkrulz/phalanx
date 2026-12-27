@@ -236,14 +236,18 @@ fun Section(
     title: String,
     modifier: Modifier = Modifier,
     color: Color = AppColors.ArcticBlue,
+    /** Shown at the far side of the title, or below it when both don't fit. */
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(modifier.fillMaxWidth()) {
-    Text(
-        title,
-        Modifier.padding(top = 16.dp, bottom = 10.dp).semantics { heading() },
-        style = AppType.section,
-        color = color,
-    )
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.semantics { heading() }, style = AppType.section, color = color)
+        trailing?.invoke()
+    }
     AppCard(content = content)
 }
 

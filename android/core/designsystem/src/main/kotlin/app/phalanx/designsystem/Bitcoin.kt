@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import app.phalanx.model.AmountFormat
 import app.phalanx.model.MockQr
 import app.phalanx.model.Sats
-import app.phalanx.model.Threshold
 
 const val HIDDEN_AMOUNT = "••••••••"
 
@@ -119,21 +118,24 @@ fun WalletCard(
     name: String,
     balance: Sats,
     pending: Sats,
-    threshold: Threshold,
+    /** Who can spend: the approval rule of a shared account, or the type of a personal one. */
+    policy: String,
+    /** The people who share it. Empty for a personal account. */
     paymentCodes: List<String>,
     status: String,
     tone: Tone,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) = AmountRow(
-    leading = { RowIcon(AppIcons.Wallet) },
+    leading = { RowIcon(if (paymentCodes.isEmpty()) AppIcons.Wallet else AppIcons.People) },
     title = name,
     amount = { BitcoinAmount(balance, style = AppType.rowBalance) },
     details = {
         if (pending > Sats.Zero) PendingAmount(pending)
-        StatusLabel("${threshold.label} · $status", tone)
-        PepehashGroup(paymentCodes, 28.dp, Modifier.padding(top = 4.dp))
+        StatusLabel("$policy · $status", tone)
+        if (paymentCodes.isNotEmpty()) PepehashGroup(paymentCodes, 28.dp, Modifier.padding(top = 4.dp))
     },
-    modifier = Modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
+    modifier = modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
 )
 
 @Composable

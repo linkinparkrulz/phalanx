@@ -1,5 +1,7 @@
 package app.phalanx
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -10,15 +12,19 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,19 +64,23 @@ class DemoFlowTest {
     }
 
     @Test
-    fun `create an identity, then a wallet with friends`() {
-        tap("Create identity")
-        type("Your name", "Sam")
+    fun `create a wallet, then share an account with friends`() {
+        tap("Create a wallet")
         tap("Continue")
         tick("I wrote the words down")
-        tick("I know wallets need their own backup")
-        tap("Backup is done")
+        tap("Check them")
+        tap("They match")
         tap("No, I don't have dice")
         tap("Use a sample passphrase")
-        tap("Finish")
-        see("No wallets yet")
         tap("Create wallet")
-        type("Wallet name", "Trip fund")
+        tap("Not now")
+        see("No shared accounts yet")
+        tap("Add account")
+        tap("Create a shared account")
+        // Sharing needs a PayNym, which was put off above.
+        tap("Claim a PayNym")
+        tap("Claim sample PayNym")
+        type("Account name", "Trip fund")
         tap("Continue")
         tap("Continue")
         tick("Alice")
@@ -81,14 +91,100 @@ class DemoFlowTest {
         tap("Next person accepts")
         tap("Next person accepts")
         tap("Finish agreeing")
-        tap("Verify backup")
-        tick("I saved the backup file off this phone")
-        tick("I can open it with my passphrase")
-        tap("Mark backup as checked")
-        see("Wallet ready")
-        tap("Open wallet")
+        tap("Back up now")
+        tick("I'll keep the file off this phone")
+        tick("I know the passphrase that opens it")
+        tap("Make backup")
+        see("Account ready")
+        tap("Open account")
         see("No transactions yet")
     }
+
+    @Test
+    fun `restore an Ashigaru backup`() {
+        tap("Restore a wallet")
+        tap("Ashigaru backup")
+        tap("Continue")
+        // Nothing can be typed, so nobody can enter a real passphrase.
+        compose.onAllNodes(hasSetTextAction() and isEnabled()).assertCountEquals(0)
+        tap("Open the sample file")
+        see("Phalanx keeps them but can't spend from them.")
+        tick("This is what I want to restore")
+        tap("Continue")
+        tap("Find my accounts")
+        see("Kept, but not spendable")
+        tap("Later")
+        // Deposit and Legacy, without Postmix or Bad bank.
+        compose.onAllNodesWithContentDescription("0.01540000 BTC").assertCountEquals(1)
+        see("Postmix")
+    }
+
+    @Test
+    fun `restore participation without a personal wallet`() {
+        tap("Restore collaborative participation")
+        tap("Continue")
+        tap("Use sample words")
+        tick("This is what I want to restore")
+        tap("Continue")
+        tap("Find my accounts")
+        see("A lost phone's share still works")
+        tap("Later")
+        see("New backup required")
+        see("2-of-3")
+        see("To hold Bitcoin of your own and claim a PayNym")
+    }
+
+    @Test
+    fun `send from a personal account`() {
+        tap("Explore with sample wallets")
+        tap("Deposit")
+        tap("Send")
+        tap("Use the sample recipient")
+        type("Amount", "0.001")
+        type("Label", "Lunch")
+        tap("Review and send")
+        see("Only you approve payments from Deposit.")
+        tap("Send payment")
+        see("Send this payment?")
+        compose.onNode(hasText("Send") and hasClickAction()).performClick()
+        see("Waiting for a block")
+        tap("Lunch")
+        tap("Mine a block")
+        see("1 confirmation")
+    }
+
+    @Test
+    fun `drag an account to move it`() {
+        tap("Explore with sample wallets")
+        val family = compose.onNode(hasText("Family Vault") and hasClickAction()).performScrollTo()
+        val distance = family.fetchSemanticsNode().size.height
+        assertTrue(top("Family Vault") < top("Business Treasury"))
+        compose.onNodeWithTag("handle-family", useUnmergedTree = true).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, distance * 0.1f)) }
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue(top("Business Treasury") < top("Family Vault"))
+        assertTrue(top("Family Vault") < top("Joint Account"))
+        // A screen reader can do the same without dragging.
+        val actions = compose.onNode(hasText("Family Vault") and hasClickAction()).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.single { it.label == "Move up" }.action() }
+        compose.waitForIdle()
+        assertTrue(top("Family Vault") < top("Business Treasury"))
+        // Holding the row itself works too, and doesn't open it.
+        compose.onNode(hasText("Family Vault") and hasClickAction()).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(10) { moveBy(Offset(0f, distance * 0.1f)) }
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue(top("Business Treasury") < top("Family Vault"))
+    }
+
+    private fun top(account: String) =
+        compose.onNode(hasText(account) and hasClickAction()).fetchSemanticsNode().positionInRoot.y
 
     @Test
     fun `testnet has its own wallets and total`() {
@@ -97,9 +193,11 @@ class DemoFlowTest {
         compose.onNode(hasText("Testnet") and isSelectable()).performClick()
         see("Demo — no real funds · Testnet")
         compose.onNodeWithContentDescription("Open menu").performClick()
-        compose.onNode(hasText("Wallets") and hasClickAction()).performClick()
+        compose.onNode(hasText("Accounts") and hasClickAction()).performClick()
         see("Practice Wallet")
-        compose.onNodeWithText("Family Savings").assertDoesNotExist()
+        compose.onNodeWithText("Family Vault").assertDoesNotExist()
+        // The personal total, then the account itself. Shared coins are counted apart.
+        compose.onAllNodesWithContentDescription("0.02000000 tBTC").assertCountEquals(2)
         compose.onAllNodesWithContentDescription("1.50000000 tBTC").assertCountEquals(2)
     }
 
@@ -109,9 +207,9 @@ class DemoFlowTest {
         compose.onNodeWithContentDescription("Network: connected").performClick()
         tick("Pretend to be offline")
         compose.onNodeWithContentDescription("Open menu").performClick()
-        compose.onNode(hasText("Wallets") and hasClickAction()).performClick()
+        compose.onNode(hasText("Accounts") and hasClickAction()).performClick()
         see("You're offline")
-        tap("Family Savings")
+        tap("Family Vault")
         tap("Roof repair")
         compose.onNode(hasText("Approve and participate") and hasClickAction()).performScrollTo().assertIsNotEnabled()
     }
