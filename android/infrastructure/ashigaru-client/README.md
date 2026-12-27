@@ -29,6 +29,10 @@ included, and its logging setup. Ashigaru's PGP signature hasn't been checked.
 
 ## License
 
-Ashigaru Mobile and extlibj are GPLv3 (`LICENSE`). The original soroban-client-java is AGPLv3 on GitHub, and bitcoinj is Apache 2.0
-(`LICENSE-bitcoinj`). So an app that contains this code can only be given to others with its source, under a license that fits GPLv3
-and AGPLv3. Phalanx has no license yet. That decision is open.
+- Ashigaru Mobile and extlibj are GPLv3: `LICENSE`.
+- The 7 files in `com/samourai/soroban` are identical to the original soroban-client-java, which is AGPLv3 on GitHub, although Ashigaru
+  Mobile as a whole says GPLv3. To be safe they are treated as AGPLv3: `LICENSE-soroban-client`.
+- bitcoinj is Apache 2.0: `LICENSE-bitcoinj`.
+
+Phalanx itself is GPLv3. Section 13 of that license allows combining it with AGPLv3 code. Whoever gives an app with this code to others has to
+give them its whole source too. The AGPLv3 asks the same of someone who runs it as a service over a network, which a phone app doesn't do.
