@@ -17,8 +17,8 @@ android {
         applicationId = "app.phalanx.demo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7.0-demo"
+        versionCode = 8
+        versionName = "0.8.0-demo"
     }
     buildFeatures {
         compose = true
