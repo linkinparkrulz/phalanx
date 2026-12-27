@@ -1,11 +1,11 @@
 package app.phalanx.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,8 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.phalanx.Route
+import app.phalanx.designsystem.R as DesignR
 import app.phalanx.designsystem.AppCard
 import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
@@ -45,7 +47,7 @@ fun WelcomeScreen(ui: Ui) = AppScaffold(
     "Phalanx", AppIcons.Network, "Network settings", { ui.go(Route.OnboardingNetwork) },
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
-        Icon(AppIcons.Logo, contentDescription = null, Modifier.size(64.dp), tint = AppColors.ArcticBlue)
+        Image(painterResource(DesignR.drawable.logo), contentDescription = null, Modifier.size(96.dp))
         Text(
             "Hold Bitcoin together",
             Modifier.padding(top = 16.dp, bottom = 8.dp),

@@ -1,8 +1,20 @@
 package app.phalanx
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import app.phalanx.designsystem.ControlGallery
 import app.phalanx.designsystem.HiddenWalletGallery
 import app.phalanx.designsystem.PeopleGallery
@@ -43,6 +55,15 @@ class Shot(
     val content: (@Composable () -> Unit)? = null,
 ) {
     override fun toString() = name
+}
+
+/** The launcher icon as a round mask shows it: the middle 72 dp of a 108 dp canvas. */
+@Composable
+private fun AppIcon() = Box(
+    Modifier.size(72.dp).clip(CircleShape).background(colorResource(R.color.logo_blue)),
+    contentAlignment = Alignment.Center,
+) {
+    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(108.dp))
 }
 
 /** Writes the review pictures in android/screenshots when run with recordRoborazziDebug. */
@@ -114,6 +135,7 @@ class ScreenshotTest(private val shot: Shot) {
                 Shot("42-components-sats", GALLERY) { SatsWalletGallery() },
                 Shot("43-components-people", GALLERY) { PeopleGallery() },
                 Shot("44-components-controls", GALLERY) { ControlGallery() },
+                Shot("48-app-icon") { AppIcon() },
                 Shot("45-components-states") { StateGallery() },
                 Shot("46-components-wallets-large-type", small(2700), 2f) { WalletGallery() },
                 Shot("47-components-controls-large-type", small(1900), 2f) { ControlGallery() },

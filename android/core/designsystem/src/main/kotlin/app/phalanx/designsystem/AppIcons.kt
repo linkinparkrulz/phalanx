@@ -40,14 +40,6 @@ object AppIcons {
     val Qr = icon("M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H16V16H14ZM20 14V16M18 18V20H20M14 20V19")
     val Edit = icon("M4 20L5 15.5L16 4.5L19.5 8L8.5 19ZM13.5 7L17 10.5")
 
-    /** Three overlapping shields: many holders, one line. */
-    val Logo = icon(
-        "M12 3L16.5 4.8V9.5C16.5 12.5 14.8 14.6 12 15.8C9.2 14.6 7.5 12.5 7.5 9.5V4.8Z" +
-            "M7.5 8.2L3 10V14.2C3 17 4.7 19.2 7.5 20.5C9.6 19.6 11.1 18 11.7 16" +
-            "M16.5 8.2L21 10V14.2C21 17 19.3 19.2 16.5 20.5C14.4 19.6 12.9 18 12.3 16",
-        width = 1.4f,
-    )
-
     private fun circle(x: Float, y: Float, r: Float) =
         "M${x - r} ${y}A$r $r 0 1 1 ${x + r} ${y}A$r $r 0 1 1 ${x - r} ${y}Z"
 
