@@ -72,6 +72,8 @@ pub struct Status {
     pub is_backup_checked: bool,
     /// How many times signing has replaced the storage key, plus one.
     pub generation: u64,
+    /// The other members this phone can ask to sign. After a restore, those who accepted this phone.
+    pub linked: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -111,6 +113,17 @@ pub struct BackupWords {
     pub share_number: u32,
     /// 25 words.
     pub words: Vec<String>,
+}
+
+/// What a member needs besides the words to come back alone on a new phone. It can't spend, but it
+/// shows every address and who the members are.
+#[derive(Clone, Debug, PartialEq, Eq, bincode::Encode, bincode::Decode, uniffi::Record)]
+pub struct WalletRecord {
+    pub plan: Plan,
+    /// In the order of the plan's members.
+    pub share_numbers: Vec<u32>,
+    /// 33 bytes for each approval the wallet needs. Together with one share it identifies the wallet.
+    pub public_polynomial: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -313,10 +326,11 @@ impl Vault {
 
     /// Takes a letter that the messaging service has proven to be from `contact`.
     pub fn receive(&self, contact: String, bytes: Vec<u8>) -> Result<(), VaultError> {
-        for (seq, body) in self.act(|e| e.open_letter(&contact, &bytes))? {
+        let (from, items) = self.act(|e| e.open_letter(&contact, &bytes))?;
+        for (seq, body) in items {
             self.guard(Some((&contact, seq)), |engine| {
                 engine.db.begin()?;
-                let result = engine.take_item(&contact, seq, &body);
+                let result = engine.take_item(&contact, from, seq, &body);
                 engine.save().and(result)
             })?;
         }
@@ -372,6 +386,33 @@ impl Vault {
     /// Checks what the owner wrote down against this phone's share.
     pub fn check_backup(&self, typed: BackupWords) -> Result<bool, VaultError> {
         self.act(|e| e.check_backup(typed))
+    }
+
+    /// Belongs in every backup, next to the words. It changes when a member's phone is replaced.
+    pub fn wallet_record(&self) -> Result<WalletRecord, VaultError> {
+        self.act(|e| e.wallet_record())
+    }
+
+    /// Brings this member's share back on a new phone, in a vault that hasn't joined anything. The
+    /// others keep their phones. The wallet is ready once enough of them called
+    /// [`Vault::replace_phone`].
+    ///
+    /// It doesn't stop the lost phone's share from working. If someone may get into that phone, the
+    /// members should move their coins to a new wallet.
+    pub fn restore(&self, record: WalletRecord, words: BackupWords) -> Result<(), VaultError> {
+        self.act(|e| e.restore(record, words))
+    }
+
+    /// A code for a member's new phone. It's the same on the new phone and on any member's phone that
+    /// was told the right device. People should compare it before accepting the phone.
+    pub fn phone_code(&self, contact: String, device: String) -> Result<String, VaultError> {
+        self.act(|e| e.phone_code(&contact, &device))
+    }
+
+    /// The owner compared the code with that member. From now on only the new phone is listened to.
+    /// Open payments that involve the lost phone are cancelled.
+    pub fn replace_phone(&self, contact: String, device: String) -> Result<(), VaultError> {
+        self.act(|e| e.replace_phone(&contact, &device))
     }
 
     /// This member's words, during a recovery.

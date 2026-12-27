@@ -11,9 +11,17 @@ class SpendPlannerTest {
 
     @Test
     fun `sizes match a key path taproot spend`() {
-        assertEquals(111, SpendPlanner.vsize(1, 1))
-        assertEquals(154, SpendPlanner.vsize(1, 2))
-        assertEquals(212, SpendPlanner.vsize(2, 2))
+        assertEquals(111, SpendPlanner.vsize(1, hasChange = false))
+        assertEquals(154, SpendPlanner.vsize(1, hasChange = true))
+        assertEquals(212, SpendPlanner.vsize(2, hasChange = true))
+    }
+
+    @Test
+    fun `sizes follow the kind of account`() {
+        // One input, a Taproot recipient and change to the same kind of account.
+        assertEquals(153, SpendPlanner.vsize(1, hasChange = true, ScriptType.NativeSegwit))
+        assertEquals(177, SpendPlanner.vsize(1, hasChange = true, ScriptType.NestedSegwit))
+        assertEquals(236, SpendPlanner.vsize(1, hasChange = true, ScriptType.Legacy))
     }
 
     @Test

@@ -1,11 +1,12 @@
 package app.phalanx
 
+import app.phalanx.model.SetupPath
 import kotlinx.serialization.Serializable
 
 enum class WalletTab(val title: String) { History("History"), Coins("Coins"), Manage("Manage") }
 
 sealed interface Route {
-    /** Reached before there is an identity. */
+    /** Can be open before a wallet exists. */
     sealed interface Onboarding : Route
 
     /** Listed in the menu, and shown with a menu button instead of a back arrow. */
@@ -15,10 +16,14 @@ sealed interface Route {
     sealed interface Sensitive : Route
 
     @Serializable data object Welcome : Onboarding
-    @Serializable data object CreateIdentity : Onboarding
-    @Serializable data object RestoreIdentity : Onboarding, Sensitive
-    @Serializable data object RestoreShare : Onboarding, Sensitive
     @Serializable data object OnboardingNetwork : Onboarding
+    @Serializable data object RestoreWallet : Onboarding
+    @Serializable data class SecureApp(val path: SetupPath) : Onboarding
+    @Serializable data class EnterRecovery(val path: SetupPath) : Onboarding, Sensitive
+    @Serializable data class RestoreSummary(val path: SetupPath) : Onboarding
+    @Serializable data class RecoveryWords(val isOnboarding: Boolean) : Onboarding, Sensitive
+    @Serializable data class Passphrase(val isOnboarding: Boolean) : Onboarding, Sensitive
+    @Serializable data class ChooseDojo(val path: SetupPath) : Onboarding
 
     @Serializable data object Wallets : TopLevel
     @Serializable data object Activity : TopLevel
@@ -26,11 +31,13 @@ sealed interface Route {
     @Serializable data object Network : TopLevel
     @Serializable data object Settings : TopLevel
 
-    @Serializable data class IdentityBackup(val isOnboarding: Boolean) : Route, Sensitive
+    @Serializable data class AccountsFound(val path: SetupPath) : Route
+    @Serializable data object ClaimPayNym : Route
+    @Serializable data object AddAccount : Route
+    @Serializable data object Backup : Route, Sensitive
     @Serializable data class WalletDetail(val id: String, val tab: WalletTab = WalletTab.History) : Route
     @Serializable data class WalletMembers(val id: String) : Route
     @Serializable data class WalletInfo(val id: String) : Route
-    @Serializable data class WalletBackup(val id: String) : Route, Sensitive
     @Serializable data class WalletSetup(val id: String) : Route
     @Serializable data class TransactionDetail(val walletId: String, val id: String) : Route
     @Serializable data class Receive(val walletId: String) : Route

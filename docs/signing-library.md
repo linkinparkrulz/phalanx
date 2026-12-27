@@ -46,10 +46,24 @@ short code. A wallet is ready only after everyone saved a share and exchanged th
 A backup is 25 words and a share number. A threshold of members can rebuild the wallet from their words on
 new phones, with the same addresses. Restored app files are never used.
 
+One member who lost a phone can also come back alone, while the others keep theirs. That takes the words
+and the wallet record (`walletRecord`): the members, their share numbers and the wallet's public key
+material. The record can't spend, but it shows every address, so it belongs in an encrypted backup.
+
+1. The new phone restores the share from the words and the record. It makes a new device key and new
+   nonces, so nothing the lost phone used for signing is used again.
+2. The member sends the new device key to the others, who each compare a short code (`phoneCode`) with
+   that member and accept it (`replacePhone`). Whoever gets accepted this way sees payment requests, so the
+   comparison matters. Signing still needs the share.
+3. Each phone that accepted cancels open payments with the lost phone, erases the nonces it was
+   promised, and stops listening to it. The new phone works once enough members have accepted it.
+
+**This doesn't switch off the lost phone's share.** If someone may get into that phone, the members should
+move their coins to a new wallet.
+
 ## Not done yet
 
-- Replacing one lost phone while the others keep theirs. Today a recovery makes new vaults for everyone
-  who takes part.
+- Writing the words and the wallet record to an encrypted backup file.
 - Asking for the phone's PIN or fingerprint before signing.
 - Shrinking the saved history, which grows with every payment.
 - Payments with a lock time are refused.

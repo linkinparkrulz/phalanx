@@ -93,6 +93,22 @@ class PracticeTest {
         assertTrue(practice.load())
     }
 
+    @Test fun `one member comes back on a new phone`() {
+        ready(3, 5)
+        sign(listOf("alice", "bob", "erin"))
+        val names = store.names()
+        val before = practice.view().descriptor
+        val result = practice.replacePhone("erin")
+        assertTrue(result.isSameWallet)
+        assertEquals(1, result.codes.size)
+        assertEquals(before, practice.view().descriptor)
+        assertEquals(names, store.names())
+        practice.close()
+        assertTrue(practice.load())
+        sign(listOf("erin", "carol", "dave"))
+        sign(listOf("alice", "bob", "erin"))
+    }
+
     @Test fun `words alone bring the same wallet back`() {
         ready(3, 5)
         val before = practice.view()

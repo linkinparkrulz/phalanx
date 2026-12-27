@@ -28,7 +28,10 @@ import app.phalanx.model.DemoAction
 import app.phalanx.model.DemoState
 import app.phalanx.model.SampleData
 import app.phalanx.model.Scenario
+import app.phalanx.model.SetupPath
 import app.phalanx.model.Threshold
+import app.phalanx.ui.PassphraseModel
+import app.phalanx.ui.PassphraseScreen
 import app.phalanx.ui.Screen
 import app.phalanx.ui.amountDisplay
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -67,6 +70,19 @@ private fun AppIcon() = Box(
     Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(108.dp))
 }
 
+private fun passphrase(name: String, model: PassphraseModel, size: String = PHONE, fontScale: Float = 1f) =
+    Shot(name, size, fontScale) { PassphraseScreen(testUi(sample()), isOnboarding = true, model) }
+
+/** The example from Ashigaru Desktop's own pictures. */
+private fun rolled(words: Int, unfinished: String = "") = PassphraseModel().apply {
+    begin()
+    listOf("31425", "26134", "54213", "12645", "43561", "65324").take(words).forEach {
+        it.forEach { die -> enter(die.digitToInt()) }
+        addWord()
+    }
+    unfinished.forEach { enter(it.digitToInt()) }
+}
+
 /** Writes the review pictures in android/screenshots when run with recordRoborazziDebug. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class ScreenshotTest(private val shot: Shot) {
@@ -100,12 +116,19 @@ class ScreenshotTest(private val shot: Shot) {
                 Scenario.Standard, DemoAction.CreateWallet("Trip Fund", Threshold(2, 3), listOf("alice", "bob")),
                 DemoAction.AdvanceSetup("wallet-1"),
             )
+            val unsaved = sample(
+                Scenario.Standard, DemoAction.CreateWallet("Trip Fund", Threshold(2, 2), listOf("alice")),
+                DemoAction.AdvanceSetup("wallet-1"), DemoAction.AdvanceSetup("wallet-1"),
+            )
+            val start = sample(Scenario.Start)
+            val restored = sample(Scenario.Start, DemoAction.FinishSetup(SetupPath.Ashigaru))
+            val shareOnly = sample(Scenario.Start, DemoAction.FinishSetup(SetupPath.Share))
             val transaction = sample().wallet(FAMILY)!!.transactions[1]
             val proposal = Route.ProposalReview(SampleData.FAMILY_PROPOSAL)
             val testnet = sample(Scenario.Standard, DemoAction.SetBitcoinNetwork(BitcoinNetwork.Testnet))
             return listOf(
-                Shot("01-welcome", route = Route.Welcome, state = sample(Scenario.Start)),
-                Shot("02-wallets", route = Route.Wallets),
+                Shot("01-welcome", route = Route.Welcome, state = start),
+                Shot("02-accounts", phone(1000), route = Route.Wallets),
                 Shot("03-wallet", phone(980), route = Route.WalletDetail(FAMILY)),
                 Shot("04-transaction", phone(1290), route = Route.TransactionDetail(FAMILY, transaction.id)),
                 Shot("05-receive", phone(1110), route = Route.Receive(FAMILY)),
@@ -121,16 +144,42 @@ class ScreenshotTest(private val shot: Shot) {
                 Shot("12-paynyms", route = Route.PayNyms),
                 Shot("13-contact", phone(1000), route = Route.ContactDetail("erin")),
                 Shot("14-network", phone(1480), route = Route.Network),
-                Shot("15-settings", phone(1080), route = Route.Settings),
-                Shot("16-identity-backup", route = Route.IdentityBackup(isOnboarding = true)),
-                Shot("20-wallets-hidden", route = Route.Wallets, state = hidden),
+                Shot("15-settings", phone(1140), route = Route.Settings),
+                Shot("16-recovery-words", route = Route.RecoveryWords(isOnboarding = true), state = start),
+                Shot("50-restore-wallet", route = Route.RestoreWallet, state = start),
+                Shot("51-restore-words", phone(1050), route = Route.EnterRecovery(SetupPath.Words), state = start),
+                Shot("52-restore-file", route = Route.EnterRecovery(SetupPath.Ashigaru), state = start),
+                Shot("53-restore-summary", phone(900), route = Route.RestoreSummary(SetupPath.Ashigaru), state = start),
+                Shot("54-accounts-found", phone(1150), route = Route.AccountsFound(SetupPath.Ashigaru), state = restored),
+                Shot("55-participation", phone(900), route = Route.EnterRecovery(SetupPath.Share), state = start),
+                Shot("56-participation-restored", route = Route.AccountsFound(SetupPath.Share), state = shareOnly),
+                Shot("57-choose-dojo", phone(980), route = Route.ChooseDojo(SetupPath.Create), state = start),
+                Shot("58-claim-paynym", route = Route.ClaimPayNym),
+                Shot("60-accounts-restored", phone(1000), route = Route.Wallets, state = restored),
+                Shot("61-accounts-shared-only", phone(1000), route = Route.Wallets, state = shareOnly),
+                Shot("62-personal-account", phone(980), route = Route.WalletDetail(SampleData.DEPOSIT)),
+                Shot("63-kept-account", route = Route.WalletDetail(SampleData.POSTMIX), state = restored),
+                Shot("64-personal-receive", phone(1110), route = Route.Receive(SampleData.DEPOSIT)),
+                Shot("65-personal-details", route = Route.WalletInfo(SampleData.DEPOSIT)),
+                Shot("66-add-account", route = Route.AddAccount),
+                Shot("67-backup", phone(1500), route = Route.Backup),
+                Shot("68-backup-required", phone(1600), route = Route.Backup, state = unsaved),
+                Shot("69-accounts-backup-required", phone(1000), route = Route.Wallets, state = unsaved),
+                Shot("70-welcome-large-type", small(1150), 2f, route = Route.Welcome, state = start),
+                Shot("71-backup-large-type", small(2900), 2f, route = Route.Backup),
+                passphrase("27-passphrase", PassphraseModel()),
+                passphrase("28-passphrase-word", rolled(2, unfinished = "54213")),
+                passphrase("29-passphrase-review", rolled(6), phone(1030)),
+                passphrase("34-passphrase-word-large-type", rolled(2, unfinished = "54213"), small(860), 2f),
+                passphrase("35-passphrase-review-large-type", rolled(6), small(2480), 2f),
+                Shot("20-accounts-hidden", phone(1000), route = Route.Wallets, state = hidden),
                 Shot("21-proposal-hidden", phone(1740), route = proposal, state = hidden),
-                Shot("22-wallets-offline", route = Route.Wallets, state = offline),
-                Shot("23-wallets-empty", route = Route.Wallets, state = sample(Scenario.Empty)),
-                Shot("24-wallets-many-requests", route = Route.Wallets, state = busy),
-                Shot("25-wallets-testnet", route = Route.Wallets, state = testnet),
+                Shot("22-accounts-offline", phone(1000), route = Route.Wallets, state = offline),
+                Shot("23-accounts-empty", phone(1000), route = Route.Wallets, state = sample(Scenario.Empty)),
+                Shot("24-accounts-many-requests", phone(1000), route = Route.Wallets, state = busy),
+                Shot("25-accounts-testnet", phone(1000), route = Route.Wallets, state = testnet),
                 Shot("26-proposal-testnet", phone(1740), route = Route.ProposalReview("proposal-practice"), state = testnet),
-                Shot("30-wallets-large-type", small(1320), 2f, route = Route.Wallets),
+                Shot("30-accounts-large-type", small(2100), 2f, route = Route.Wallets),
                 Shot("31-wallet-large-type", small(2320), 2f, route = Route.WalletDetail(FAMILY)),
                 Shot("32-proposal-large-type", small(2920), 2f, route = proposal),
                 Shot("33-send-large-type", small(2100), 2f, route = Route.Send(FAMILY)),

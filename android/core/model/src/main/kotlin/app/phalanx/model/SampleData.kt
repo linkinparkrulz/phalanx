@@ -1,10 +1,12 @@
 package app.phalanx.model
 
 enum class Scenario(val title: String, val detail: String) {
-    Standard("Sample wallets", "Three wallets, with one proposal waiting for you"),
+    Standard("Sample wallets", "Personal and shared accounts, with one proposal waiting for you"),
     Busy("Many pending requests", "Several proposals and invitations at once"),
     Offline("No connection", "Sample wallets while Tor and the Dojo can't be reached"),
-    Empty("New identity", "Your identity is set up, but you have no wallets"),
+    Empty("New wallet", "A personal wallet with nothing in it yet"),
+    Restored("Restored from Ashigaru", "A personal wallet with older accounts and Whirlpool coins"),
+    SharedOnly("Shared account only", "Your part of a shared account, without a personal wallet"),
     Start("First launch", "Back to the welcome screen"),
 }
 
@@ -14,12 +16,15 @@ object SampleData {
     private const val DAY = 24 * HOUR
     private val heights = mapOf(BitcoinNetwork.Mainnet to 900_000, BitcoinNetwork.Testnet to 130_000)
 
+    const val DEPOSIT = "deposit"
+    const val POSTMIX = "postmix"
     const val FAMILY = "family"
     const val BUSINESS = "business"
     const val JOINT = "joint"
     const val PRACTICE = "practice"
     const val FAMILY_PROPOSAL = "proposal-roof"
 
+    val identity = Identity("Satoshi's cousin")
     val contacts = listOf(
         Contact("alice", "Alice", isVerified = true, youFollow = true, followsYou = true),
         Contact("bob", "Bob", isVerified = true, youFollow = true, followsYou = true),
@@ -37,14 +42,17 @@ object SampleData {
             lastSync = if (scenario == Scenario.Offline) now - 5 * HOUR else now - 2 * MINUTE,
         )
         if (scenario == Scenario.Start) return DemoState(network = network, settings = settings)
-        val base = DemoState(
-            identity = Identity("Satoshi's cousin", isBackupVerified = true),
-            contacts = contacts,
-            network = network,
-            settings = settings,
-        )
-        if (scenario == Scenario.Empty) return base
-        val sample = base.copy(wallets = listOf(family(now), business(now), joint(now), practice(now)))
+        val base = DemoState(isSetUp = true, identity = identity, contacts = contacts, network = network, settings = settings)
+        val alone = when (scenario) {
+            Scenario.Empty -> base.copy(wallets = newAccounts(now))
+            Scenario.Restored -> base.copy(wallets = foundAccounts(now))
+            Scenario.SharedOnly -> base.copy(identity = null, wallets = listOf(family(now)))
+            else -> null
+        }
+        if (alone != null) return alone
+        val sample = base.copy(
+            wallets = listOf(deposit(now), taproot(now), testDeposit(now), family(now), business(now), joint(now), practice(now)),
+        ).let { it.copy(backup = backup(it.wallets, now)) }
         val withProposals = sample
             .propose(FAMILY_PROPOSAL, FAMILY, "bob", "Roof repair", 2_500_000, 6, now - 3 * HOUR, approvedBy = setOf("bob"))
             .propose("proposal-hosting", BUSINESS, Member.YOU, "Hosting invoice", 1_200_000, 4, now - 20 * HOUR, approvedBy = setOf(Member.YOU, "dana"))
@@ -63,29 +71,116 @@ object SampleData {
                 invitation("invite-estate", "Estate Reserve", "bob", Threshold(3, 5), listOf("bob", "alice", "charlie", "dana"), now - 2 * HOUR),
         )
 
+    /** What [path] brings into the app. The Bitcoin network comes from the file when there is one. */
+    internal fun restored(path: SetupPath, now: Long, network: NetworkState): DemoState {
+        val bitcoin = if (path.isNetworkChosen) network.bitcoin else BitcoinNetwork.Mainnet
+        val scenario = when (path) {
+            SetupPath.Create -> Scenario.Empty
+            SetupPath.Words, SetupPath.Ashigaru, SetupPath.Samourai -> Scenario.Restored
+            SetupPath.Phalanx -> Scenario.Standard
+            SetupPath.Share -> Scenario.SharedOnly
+        }
+        val state = load(scenario, now, bitcoin = bitcoin)
+        // Names and labels exist only in a backup file.
+        val hasLabels = path.fileName != null
+        return state.copy(
+            contacts = if (hasLabels) state.contacts else emptyList(),
+            wallets = if (hasLabels) state.wallets else state.wallets.map { wallet ->
+                wallet.copy(
+                    coins = wallet.coins.map { it.copy(label = "") },
+                    transactions = wallet.transactions.map { it.copy(label = "") },
+                )
+            },
+            // A new wallet claims its PayNym later. A restored one already has it.
+            identity = state.identity.takeIf { path != SetupPath.Create },
+            network = network.copy(bitcoin = bitcoin),
+        )
+    }
+
+    private fun backup(wallets: List<Wallet>, now: Long) =
+        Backup(madeAt = now - 12 * DAY, checkedAt = now - 12 * DAY, covers = wallets.map { it.id }.toSet())
+
+    /** An account on [network] without any history. */
+    internal fun emptyAccount(account: PersonalAccount, network: BitcoinNetwork, now: Long): Wallet {
+        val id = account.name.lowercase() + if (network == BitcoinNetwork.Testnet) "-testnet" else ""
+        return personal(account, now, History(id, now, network, account.script), receiveIndex = 0)
+    }
+
+    private fun newAccounts(now: Long) = BitcoinNetwork.entries.map { emptyAccount(PersonalAccount.Deposit, it, now) }
+
+    /** What an older wallet holds, with the special accounts that Phalanx keeps but can't spend. */
+    private fun foundAccounts(now: Long) = listOf(
+        deposit(now),
+        personal(PersonalAccount.Legacy, now - 900 * DAY, History("legacy", now, script = ScriptType.Legacy).apply {
+            receive("Old savings", 90_000, daysAgo = 640)
+        }),
+        personal(PersonalAccount.Postmix, now - 400 * DAY, History(POSTMIX, now, script = ScriptType.NativeSegwit).apply {
+            receive("Mixed", 1_000_000, daysAgo = 130)
+            receive("Mixed", 1_000_000, daysAgo = 121)
+        }),
+        personal(PersonalAccount.BadBank, now - 400 * DAY, History("badbank", now, script = ScriptType.NativeSegwit).apply {
+            receive("Left over from mixing", 41_300, daysAgo = 131)
+        }),
+        emptyAccount(PersonalAccount.Deposit, BitcoinNetwork.Testnet, now),
+    )
+
+    private fun deposit(now: Long) = personal(
+        PersonalAccount.Deposit, now - 330 * DAY,
+        History(DEPOSIT, now, script = ScriptType.NativeSegwit).apply {
+            receive("Paid back by Dana", 600_000, daysAgo = 58)
+            receive("Bike sale", 750_000, daysAgo = 24)
+            spend("Bookshop", 180_000, feeRate = 6, daysAgo = 13)
+            receiveUpTo("Pocket money", 1_450_000, daysAgo = 3)
+        },
+    )
+
+    private fun taproot(now: Long) = personal(
+        PersonalAccount.Taproot, now - 330 * DAY,
+        History("taproot", now).apply { receiveUpTo("From another wallet", 350_000, daysAgo = 47) },
+    )
+
+    private fun testDeposit(now: Long) = personal(
+        PersonalAccount.Deposit, now - 20 * DAY,
+        History("$DEPOSIT-testnet", now, BitcoinNetwork.Testnet, ScriptType.NativeSegwit).apply {
+            receiveUpTo("Test coins", 2_000_000, daysAgo = 15)
+        },
+    )
+
+    private fun personal(account: PersonalAccount, createdAt: Long, history: History, receiveIndex: Int = history.transactions.size) = Wallet(
+        id = history.walletId,
+        name = account.title,
+        network = history.network,
+        stage = WalletStage.Ready,
+        personal = account,
+        coins = history.coins,
+        transactions = history.transactions.sortedByDescending { it.timestamp },
+        receiveIndex = receiveIndex,
+        createdAt = createdAt,
+    )
+
     private fun family(now: Long) = wallet(
-        FAMILY, "Family Savings", Threshold(2, 3), listOf("alice", "bob"), now - 200 * DAY, now - 12 * DAY,
+        FAMILY, "Family Vault", Threshold(2, 3), listOf("alice", "bob"), now - 200 * DAY,
         History(FAMILY, now).apply {
             receive("Opening deposit", 6_000_000, daysAgo = 190)
             receive("Tax refund", 2_400_000, daysAgo = 96)
             spend("Car service", 850_000, feeRate = 8, daysAgo = 41)
-            receiveUpTo("Monthly savings", 12_840_000, daysAgo = 6)
+            receiveUpTo("House sale", 35_000_000, daysAgo = 6)
         },
     )
 
     private fun business(now: Long) = wallet(
-        BUSINESS, "Business Treasury", Threshold(3, 5), listOf("alice", "bob", "charlie", "dana"), now - 320 * DAY, now - 30 * DAY,
+        BUSINESS, "Business Treasury", Threshold(3, 5), listOf("alice", "bob", "charlie", "dana"), now - 320 * DAY,
         History(BUSINESS, now).apply {
             receive("Founders' deposit", 20_000_000, daysAgo = 310)
             receive("Invoice 1041", 11_500_000, daysAgo = 72)
             spend("Conference stand", 4_100_000, feeRate = 11, daysAgo = 33)
-            receiveUpTo("Invoice 1058", 45_210_000, daysAgo = 9)
+            receiveUpTo("Invoice 1058", 125_000_000, daysAgo = 9)
             receive("Invoice 1063", 750_000, daysAgo = 0)
         },
     )
 
     private fun joint(now: Long) = wallet(
-        JOINT, "Joint Account", Threshold(2, 2), listOf("alice"), now - 150 * DAY, now - 104 * DAY,
+        JOINT, "Joint Account", Threshold(2, 2), listOf("alice"), now - 150 * DAY,
         History(JOINT, now).apply {
             receive("Shared costs", 1_500_000, daysAgo = 88)
             receiveUpTo("Holiday fund", 2_250_000, daysAgo = 17)
@@ -93,7 +188,7 @@ object SampleData {
     )
 
     private fun practice(now: Long) = wallet(
-        PRACTICE, "Practice Wallet", Threshold(2, 3), listOf("alice", "bob"), now - 20 * DAY, now - 19 * DAY,
+        PRACTICE, "Practice Wallet", Threshold(2, 3), listOf("alice", "bob"), now - 20 * DAY,
         History(PRACTICE, now, BitcoinNetwork.Testnet).apply {
             receive("Test coins", 80_000_000, daysAgo = 18)
             spend("First test payment", 10_000_000, feeRate = 1, daysAgo = 11)
@@ -103,7 +198,7 @@ object SampleData {
 
     private fun wallet(
         id: String, name: String, threshold: Threshold, others: List<String>,
-        createdAt: Long, backupAt: Long, history: History,
+        createdAt: Long, history: History,
     ) = Wallet(
         id = id,
         name = name,
@@ -114,9 +209,8 @@ object SampleData {
             Member(other, contacts.first { it.id == other }.name, state)
         },
         stage = WalletStage.Ready,
-        coins = history.coins.toList(),
+        coins = history.coins,
         transactions = history.transactions.sortedByDescending { it.timestamp },
-        backupVerifiedAt = backupAt,
         receiveIndex = 7,
         createdAt = createdAt,
     )
@@ -147,27 +241,28 @@ object SampleData {
         return copy(proposals = (proposals + proposal).sortedByDescending { it.createdAt })
     }
 
-    /** The transaction a finished proposal turns into. */
-    internal fun spend(proposal: Proposal, now: Long): Transaction {
-        val plan = proposal.plan
-        return Transaction(
-            id = DemoText.hex("tx-${proposal.id}-${proposal.createdAt}"),
-            label = proposal.label,
-            timestamp = now,
-            inputs = plan.inputs.map { TxPart(it.address, it.amount, isOwned = true) },
-            outputs = outputs(proposal.id, proposal.recipient, plan),
-            feeRate = plan.feeRate,
-            vsize = plan.vsize,
-            confirmations = 0,
-            blockHeight = null,
-            proposalId = proposal.id,
-        )
-    }
+    /** The transaction that a finished plan turns into. */
+    internal fun spend(
+        seed: String, label: String, recipient: String, plan: SpendPlan, script: ScriptType, now: Long, proposalId: String? = null,
+    ) = Transaction(
+        id = DemoText.hex("tx-$seed-$now"),
+        label = label,
+        timestamp = now,
+        inputs = plan.inputs.map { TxPart(it.address, it.amount, isOwned = true) },
+        outputs = outputs(seed, recipient, plan, script),
+        feeRate = plan.feeRate,
+        vsize = plan.vsize,
+        confirmations = 0,
+        blockHeight = null,
+        proposalId = proposalId,
+    )
 
-    private fun outputs(seed: String, recipient: String, plan: SpendPlan) = buildList {
+    fun changeAddress(seed: String, script: ScriptType) = DemoText.address("change-$seed", script)
+
+    private fun outputs(seed: String, recipient: String, plan: SpendPlan, script: ScriptType) = buildList {
         add(TxPart(recipient, plan.amount, isOwned = false))
         if (plan.change > Sats.Zero) {
-            add(TxPart(DemoText.address("change-$seed"), plan.change, isOwned = true, isChange = true))
+            add(TxPart(changeAddress(seed, script), plan.change, isOwned = true, isChange = true))
         }
     }
 
@@ -186,9 +281,10 @@ object SampleData {
 
     /** Plays receipts and payments in order, so the coins and history always agree. */
     private class History(
-        private val walletId: String,
+        val walletId: String,
         private val now: Long,
         val network: BitcoinNetwork = BitcoinNetwork.Mainnet,
+        private val script: ScriptType = ScriptType.Taproot,
     ) {
         var coins = listOf<Coin>()
             private set
@@ -199,26 +295,26 @@ object SampleData {
 
         fun receive(label: String, amount: Long, daysAgo: Int) {
             val seed = "$walletId-${transactions.size}"
-            val size = SpendPlanner.vsize(1, 1)
+            val size = SpendPlanner.vsize(1, hasChange = false)
             val fee = Sats(size * 5)
             add(
                 transaction(
                     seed, label, daysAgo, 5, size,
                     inputs = listOf(TxPart(DemoText.address("sender-$seed"), Sats(amount) + fee, isOwned = false)),
-                    outputs = listOf(TxPart(DemoText.address("$walletId-receive-${transactions.size}"), Sats(amount), isOwned = true)),
+                    outputs = listOf(TxPart(DemoText.address("$walletId-receive-${transactions.size}", script), Sats(amount), isOwned = true)),
                 ),
             )
         }
 
         fun spend(label: String, amount: Long, feeRate: Long, daysAgo: Int) {
             val seed = "$walletId-${transactions.size}"
-            val plan = (SpendPlanner.plan(coins, Sats(amount), feeRate, useAll = false) as PlanResult.Ready).plan
+            val plan = (SpendPlanner.plan(coins, Sats(amount), feeRate, useAll = false, script) as PlanResult.Ready).plan
             coins = coins - plan.inputs.toSet()
             add(
                 transaction(
                     seed, label, daysAgo, feeRate, plan.vsize,
                     inputs = plan.inputs.map { TxPart(it.address, it.amount, isOwned = true) },
-                    outputs = outputs(seed, DemoText.address("recipient-$seed"), plan),
+                    outputs = outputs(seed, DemoText.address("recipient-$seed"), plan, script),
                 ),
             )
         }

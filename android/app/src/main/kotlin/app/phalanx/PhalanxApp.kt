@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 private class MenuEntry(val route: Route.TopLevel, val title: String, val icon: ImageVector)
 
 private val menu = listOf(
-    MenuEntry(Route.Wallets, "Wallets", AppIcons.Wallet),
+    MenuEntry(Route.Wallets, "Accounts", AppIcons.Wallet),
     MenuEntry(Route.Activity, "Activity", AppIcons.Activity),
     MenuEntry(Route.PayNyms, "PayNyms", AppIcons.People),
     MenuEntry(Route.Network, "Network", AppIcons.Network),
@@ -90,8 +90,8 @@ fun PhalanxApp(viewModel: DemoViewModel = viewModel()) {
 
     SecureWindow(state.settings.blockScreenshots || destination.isSensitive())
     // Android can restore the open screen after ending the app, but the demo's data is gone.
-    LaunchedEffect(state.identity == null, destination) {
-        if (state.identity == null && destination != null && !destination.isOnboarding()) {
+    LaunchedEffect(state.isSetUp, destination) {
+        if (!state.isSetUp && destination != null && !destination.isOnboarding()) {
             nav.restart(Route.Welcome)
         }
     }
@@ -162,7 +162,7 @@ private fun SecureWindow(isSecure: Boolean) {
 private fun NavHostController.restart(route: Route) =
     navigate(route) { popUpTo(graph.id) { inclusive = true } }
 
-/** Keeps the wallet list underneath, so Back from any menu destination returns to it. */
+/** Keeps the account list underneath, so Back from any menu destination returns to it. */
 private fun NavHostController.openTopLevel(route: Route) =
     navigate(route) {
         popUpTo(Route.Wallets)
@@ -170,33 +170,40 @@ private fun NavHostController.openTopLevel(route: Route) =
     }
 
 private fun NavDestination?.isSensitive() = this != null && (
-    hasRoute<Route.RestoreIdentity>() || hasRoute<Route.RestoreShare>() ||
-        hasRoute<Route.IdentityBackup>() || hasRoute<Route.WalletBackup>()
+    hasRoute<Route.EnterRecovery>() || hasRoute<Route.RecoveryWords>() ||
+        hasRoute<Route.Passphrase>() || hasRoute<Route.Backup>()
     )
 
 private fun NavDestination.isOnboarding() =
-    hasRoute<Route.Welcome>() || hasRoute<Route.CreateIdentity>() || hasRoute<Route.RestoreIdentity>() ||
-        hasRoute<Route.RestoreShare>() || hasRoute<Route.OnboardingNetwork>()
+    hasRoute<Route.Welcome>() || hasRoute<Route.OnboardingNetwork>() || hasRoute<Route.RestoreWallet>() ||
+        hasRoute<Route.SecureApp>() || hasRoute<Route.EnterRecovery>() || hasRoute<Route.RestoreSummary>() ||
+        hasRoute<Route.RecoveryWords>() || hasRoute<Route.Passphrase>() || hasRoute<Route.ChooseDojo>()
 
 private inline fun <reified T : Route> NavGraphBuilder.screen(ui: State<Ui>) =
     composable<T> { Screen(ui.value, it.toRoute<T>()) }
 
 private fun NavGraphBuilder.screens(ui: State<Ui>) {
     screen<Route.Welcome>(ui)
-    screen<Route.CreateIdentity>(ui)
-    screen<Route.RestoreIdentity>(ui)
-    screen<Route.RestoreShare>(ui)
     screen<Route.OnboardingNetwork>(ui)
+    screen<Route.RestoreWallet>(ui)
+    screen<Route.SecureApp>(ui)
+    screen<Route.EnterRecovery>(ui)
+    screen<Route.RestoreSummary>(ui)
+    screen<Route.RecoveryWords>(ui)
+    screen<Route.Passphrase>(ui)
+    screen<Route.ChooseDojo>(ui)
+    screen<Route.AccountsFound>(ui)
+    screen<Route.ClaimPayNym>(ui)
+    screen<Route.AddAccount>(ui)
+    screen<Route.Backup>(ui)
     screen<Route.Wallets>(ui)
     screen<Route.Activity>(ui)
     screen<Route.PayNyms>(ui)
     screen<Route.Network>(ui)
     screen<Route.Settings>(ui)
-    screen<Route.IdentityBackup>(ui)
     screen<Route.WalletDetail>(ui)
     screen<Route.WalletMembers>(ui)
     screen<Route.WalletInfo>(ui)
-    screen<Route.WalletBackup>(ui)
     screen<Route.WalletSetup>(ui)
     screen<Route.TransactionDetail>(ui)
     screen<Route.Receive>(ui)

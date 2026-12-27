@@ -5,6 +5,7 @@ import app.phalanx.model.DemoEngine
 import app.phalanx.model.DemoAction
 import app.phalanx.model.SampleData
 import app.phalanx.model.Scenario
+import app.phalanx.model.SetupPath
 import app.phalanx.ui.Ui
 
 /** 27 December 2026, 14:00 UTC, so screenshots don't change from day to day. */
@@ -20,10 +21,13 @@ fun testUi(state: DemoState) =
 fun allRoutes(state: DemoState): List<Route> {
     val wallet = state.wallet(SampleData.FAMILY)!!
     return listOf(
-        Route.Welcome, Route.CreateIdentity, Route.RestoreIdentity, Route.RestoreShare, Route.OnboardingNetwork,
-        Route.IdentityBackup(isOnboarding = false), Route.Wallets, Route.Activity, Route.PayNyms, Route.Network, Route.Settings,
+        Route.Welcome, Route.OnboardingNetwork, Route.RestoreWallet, Route.SecureApp(SetupPath.Create),
+        Route.RecoveryWords(isOnboarding = true), Route.ClaimPayNym, Route.AddAccount, Route.Backup,
+    ) + SetupPath.entries.flatMap { listOf(Route.EnterRecovery(it), Route.RestoreSummary(it), Route.ChooseDojo(it), Route.AccountsFound(it)) } + listOf(
+        Route.WalletDetail(SampleData.DEPOSIT), Route.WalletInfo(SampleData.DEPOSIT), Route.Receive(SampleData.DEPOSIT), Route.Send(SampleData.DEPOSIT),
+        Route.Passphrase(isOnboarding = false), Route.Wallets, Route.Activity, Route.PayNyms, Route.Network, Route.Settings,
         Route.WalletDetail(wallet.id), Route.WalletMembers(wallet.id), Route.WalletInfo(wallet.id),
-        Route.WalletBackup(wallet.id), Route.WalletSetup(wallet.id),
+        Route.WalletSetup(wallet.id),
         Route.TransactionDetail(wallet.id, wallet.transactions.first().id),
         Route.Receive(wallet.id), Route.Send(wallet.id), Route.WalletDetail(wallet.id, WalletTab.Coins), Route.WalletDetail(wallet.id, WalletTab.Manage),
         Route.CoinDetail(wallet.id, wallet.coins.first().id),

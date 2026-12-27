@@ -16,7 +16,6 @@ import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.Denomination
 import app.phalanx.model.DemoText
 import app.phalanx.model.Sats
-import app.phalanx.model.Threshold
 
 // The galleries are public so the screenshot tests render exactly what the previews show.
 
@@ -59,11 +58,13 @@ fun TestnetWalletGallery() = Gallery(AmountDisplay(network = BitcoinNetwork.Test
 
 @Composable
 private fun Wallets() {
-    BalanceHeader("Total balance", Sats(60_300_000), Sats(750_000))
+    BalanceHeader("Personal balance", Sats(1_800_000), Sats(750_000))
     AppCard {
-        WalletCard("Family Savings", Sats(12_840_000), Sats.Zero, Threshold(2, 3), people.take(3), "Up to date", Tone.Success, {})
+        WalletCard("Deposit", Sats(1_450_000), Sats.Zero, "Native SegWit", emptyList(), "Up to date", Tone.Success, {})
         RowDivider()
-        WalletCard(LONG_NAME, Sats.Max, Sats(750_000), Threshold(3, 5), people.take(5), "1 proposal needs you", Tone.Warning, {})
+        WalletCard("Family Vault", Sats(35_000_000), Sats.Zero, "2-of-3", people.take(3), "Up to date", Tone.Success, {})
+        RowDivider()
+        WalletCard(LONG_NAME, Sats.Max, Sats(750_000), "3-of-5", people.take(5), "1 proposal needs you", Tone.Warning, {})
     }
     AppCard {
         TransactionRow("Monthly savings", Sats(5_290_000), "14:17", "865 confirmations", Tone.Success) {}

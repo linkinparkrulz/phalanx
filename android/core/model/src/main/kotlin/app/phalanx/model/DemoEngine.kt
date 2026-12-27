@@ -1,8 +1,16 @@
 package app.phalanx.model
 
 sealed interface DemoAction {
-    data class CreateIdentity(val name: String) : DemoAction
-    data object VerifyIdentityBackup : DemoAction
+    /** Ends the welcome screens: makes a new wallet, or brings back what [path] would hold. */
+    data class FinishSetup(val path: SetupPath) : DemoAction
+    data object ClaimPayNym : DemoAction
+
+    /** Taproot stays out of the way until it's turned on or holds coins. */
+    data class ShowTaproot(val isShown: Boolean) : DemoAction
+
+    /** Writes a new `phalanx.txt` with everything that has finished setup. */
+    data object MakeBackup : DemoAction
+    data object CheckBackup : DemoAction
     data class LoadScenario(val scenario: Scenario) : DemoAction
 
     data object ToggleBalances : DemoAction
@@ -17,11 +25,11 @@ sealed interface DemoAction {
 
     data class CreateWallet(val name: String, val threshold: Threshold, val contactIds: List<String>) : DemoAction
     data class RenameWallet(val id: String, val name: String) : DemoAction
+    /** Moves an account within its own list, [by] places down or up. */
     data class MoveWallet(val id: String, val by: Int) : DemoAction
     data class AdvanceSetup(val id: String) : DemoAction
     data class SimulateDecline(val id: String) : DemoAction
     data class CancelSetup(val id: String) : DemoAction
-    data class VerifyBackup(val id: String) : DemoAction
     data class AcceptInvitation(val id: String) : DemoAction
     data class DeclineInvitation(val id: String) : DemoAction
     data class NextAddress(val walletId: String) : DemoAction
@@ -29,6 +37,17 @@ sealed interface DemoAction {
     data class LabelCoin(val walletId: String, val coinId: String, val label: String) : DemoAction
     data class ToggleFreeze(val walletId: String, val coinId: String) : DemoAction
     data class LabelTransaction(val walletId: String, val id: String, val label: String) : DemoAction
+
+    /** Pays from a personal account, which needs nobody else. */
+    data class SendPayment(
+        val walletId: String,
+        val recipient: String,
+        val label: String,
+        val plan: SpendPlan,
+    ) : DemoAction
+
+    /** Mines a block with a payment that is waiting for one. */
+    data class ConfirmTransaction(val walletId: String, val id: String) : DemoAction
 
     data class CreateProposal(
         val walletId: String,
@@ -53,13 +72,14 @@ object DemoEngine {
     const val PROPOSAL_LIFETIME_MILLIS = 3L * 24 * 60 * 60 * 1000
 
     fun reduce(state: DemoState, action: DemoAction, now: Long): DemoState = when (action) {
-        is DemoAction.CreateIdentity ->
-            state.copy(
-                identity = Identity(action.name.trim(), isBackupVerified = false),
-                contacts = state.contacts.ifEmpty { SampleData.contacts },
-            )
-        DemoAction.VerifyIdentityBackup ->
-            state.copy(identity = state.identity?.copy(isBackupVerified = true))
+        is DemoAction.FinishSetup -> finishSetup(state, action.path, now)
+        DemoAction.ClaimPayNym ->
+            // It comes from the personal wallet, so there is nothing to claim without one.
+            if (!state.hasPersonalWallet || state.identity != null) state
+            else state.copy(identity = SampleData.identity, contacts = state.contacts.ifEmpty { SampleData.contacts })
+        is DemoAction.ShowTaproot -> showTaproot(state, action.isShown, now)
+        DemoAction.MakeBackup -> makeBackup(state, now)
+        DemoAction.CheckBackup -> state.copy(backup = state.backup?.copy(checkedAt = now))
         is DemoAction.LoadScenario -> SampleData.load(action.scenario, now, state.settings, state.network.bitcoin)
 
         DemoAction.ToggleBalances -> state.settings { copy(hideBalances = !hideBalances) }
@@ -92,13 +112,6 @@ object DemoEngine {
         }
         is DemoAction.CancelSetup ->
             state.copy(wallets = state.wallets.filterNot { it.id == action.id && it.stage != WalletStage.Ready })
-        is DemoAction.VerifyBackup -> state.updateWallet(action.id) {
-            when (it.stage) {
-                WalletStage.NeedsBackup, WalletStage.Ready ->
-                    it.copy(stage = WalletStage.Ready, backupVerifiedAt = now)
-                else -> it
-            }
-        }
         is DemoAction.AcceptInvitation -> acceptInvitation(state, action.id, now)
         is DemoAction.DeclineInvitation ->
             state.copy(invitations = state.invitations.filterNot { it.id == action.id })
@@ -116,6 +129,11 @@ object DemoEngine {
             )
         }
 
+        is DemoAction.SendPayment -> sendPayment(state, action, now)
+        is DemoAction.ConfirmTransaction -> {
+            val isWaiting = state.wallet(action.walletId)?.transactions.orEmpty().any { it.id == action.id && !it.isConfirmed }
+            if (state.network.isOnline && isWaiting) mine(state, action.walletId, action.id) else state
+        }
         is DemoAction.CreateProposal -> createProposal(state, action, now)
         is DemoAction.ApproveProposal -> approve(state, action.id)
         is DemoAction.RejectProposal -> reject(state, action.id)
@@ -135,6 +153,42 @@ object DemoEngine {
         is DemoAction.VerifyContact -> state.updateContact(action.id) { it.copy(isVerified = true) }
         // Membership is separate, so the person stays in shared wallets and keeps their name there.
         is DemoAction.RemoveContact -> state.updateContact(action.id) { it.copy(youFollow = false) }
+    }
+
+    private fun finishSetup(state: DemoState, path: SetupPath, now: Long): DemoState {
+        val restored = SampleData.restored(path, now, state.network)
+        val known = state.wallets.map { it.id }.toSet()
+        return state.copy(
+            isSetUp = true,
+            identity = state.identity ?: restored.identity,
+            contacts = state.contacts.ifEmpty { restored.contacts },
+            wallets = state.wallets + restored.wallets.filterNot { it.id in known },
+            backup = state.backup ?: restored.backup,
+            network = restored.network,
+        )
+    }
+
+    private fun showTaproot(state: DemoState, isShown: Boolean, now: Long): DemoState {
+        val existing = state.personalAccounts.find { it.personal == PersonalAccount.Taproot }
+        return when {
+            isShown && existing == null && state.hasPersonalWallet -> {
+                val account = SampleData.emptyAccount(PersonalAccount.Taproot, state.network.bitcoin, now)
+                val position = state.wallets.indexOfLast { it.isPersonal } + 1
+                state.copy(wallets = state.wallets.take(position) + account + state.wallets.drop(position))
+            }
+            // Never hides coins or the record of them.
+            !isShown && existing != null && existing.transactions.isEmpty() -> state.copy(wallets = state.wallets - existing)
+            else -> state
+        }
+    }
+
+    private fun makeBackup(state: DemoState, now: Long): DemoState {
+        val (covered, unfinished) = state.wallets.partition { it.stage >= WalletStage.NeedsBackup }
+        if (covered.isEmpty()) return state
+        return state.copy(
+            backup = Backup(madeAt = now, checkedAt = now, covers = covered.map { it.id }.toSet()),
+            wallets = state.wallets.map { if (it in unfinished) it else it.copy(stage = WalletStage.Ready) },
+        )
     }
 
     private val MemberState.isUndecided get() = this == MemberState.Waiting || this == MemberState.Offline
@@ -159,19 +213,14 @@ object DemoEngine {
     }
 
     private fun moveWallet(state: DemoState, action: DemoAction.MoveWallet): DemoState {
-        // Positions count only the wallets on screen, so swap with a neighbour from the same network.
-        val visible = state.visibleWallets
-        val wallet = visible.find { it.id == action.id } ?: return state
-        val neighbour = visible.getOrNull(visible.indexOf(wallet) + action.by) ?: return state
-        return state.copy(
-            wallets = state.wallets.map {
-                when (it.id) {
-                    wallet.id -> neighbour
-                    neighbour.id -> wallet
-                    else -> it
-                }
-            },
-        )
+        // Personal and shared accounts have lists of their own.
+        val wallet = state.visibleWallets.find { it.id == action.id } ?: return state
+        val visible = state.visibleWallets.filter { it.isPersonal == wallet.isPersonal }
+        val position = visible.indexOf(wallet) + action.by
+        if (position !in visible.indices) return state
+        val reordered = (visible - wallet).toMutableList().also { it.add(position, wallet) }.iterator()
+        // Every other account keeps its place.
+        return state.copy(wallets = state.wallets.map { if (it in visible) reordered.next() else it })
     }
 
     private fun advanceSetup(state: DemoState, id: String): DemoState {
@@ -211,14 +260,27 @@ object DemoEngine {
         )
     }
 
+    /** Coins from one account only, all free to spend, going to a sample address. */
+    private fun canSpend(state: DemoState, wallet: Wallet, recipient: String, plan: SpendPlan): Boolean {
+        val spendable = state.spendableCoins(wallet.id).map { it.id }.toSet()
+        return wallet.stage == WalletStage.Ready &&
+            DemoText.isDemoAddress(recipient) &&
+            plan.inputs.isNotEmpty() &&
+            plan.inputs.all { it.id in spendable }
+    }
+
+    private fun sendPayment(state: DemoState, action: DemoAction.SendPayment, now: Long): DemoState {
+        val wallet = state.wallet(action.walletId) ?: return state
+        val canSend = wallet.isPersonal && state.network.isOnline && canSpend(state, wallet, action.recipient, action.plan)
+        if (!canSend) return state
+        val label = action.label.trim().ifEmpty { "Payment" }
+        val transaction = SampleData.spend("payment-${state.sequence}", label, action.recipient, action.plan, wallet.script, now)
+        return state.record(wallet.id, transaction, action.plan).copy(sequence = state.sequence + 1)
+    }
+
     private fun createProposal(state: DemoState, action: DemoAction.CreateProposal, now: Long): DemoState {
         val wallet = state.wallet(action.walletId) ?: return state
-        val spendable = state.spendableCoins(wallet.id).map { it.id }.toSet()
-        val isValid = wallet.stage == WalletStage.Ready &&
-            DemoText.isDemoAddress(action.recipient) &&
-            action.plan.inputs.isNotEmpty() &&
-            action.plan.inputs.all { it.id in spendable }
-        if (!isValid) return state
+        if (wallet.isPersonal || !canSpend(state, wallet, action.recipient, action.plan)) return state
         val proposal = Proposal(
             id = "proposal-${state.sequence}",
             walletId = wallet.id,
@@ -279,30 +341,41 @@ object DemoEngine {
                 }
             }
             ProposalStage.Finalized -> broadcast(state, proposal, now)
-            ProposalStage.Broadcast -> confirm(state, proposal)
+            ProposalStage.Broadcast -> {
+                val transactionId = proposal.transactionId ?: return state
+                mine(state, proposal.walletId, transactionId)
+            }
             else -> state
         }
     }
 
     private fun broadcast(state: DemoState, proposal: Proposal, now: Long): DemoState {
-        val transaction = SampleData.spend(proposal, now)
-        val spent = proposal.plan.inputs.map { it.id }.toSet()
+        val script = state.wallet(proposal.walletId)?.script ?: return state
+        val transaction = SampleData.spend(
+            proposal.id, proposal.label, proposal.recipient, proposal.plan, script, now, proposalId = proposal.id,
+        )
         return state
             .updateProposal(proposal.id) {
                 it.copy(stage = ProposalStage.Broadcast, transactionId = transaction.id)
             }
-            .updateWallet(proposal.walletId) { wallet ->
-                wallet.copy(
-                    coins = wallet.coins.filterNot { it.id in spent } + SampleData.ownedCoins(transaction),
-                    transactions = listOf(transaction) + wallet.transactions,
-                )
-            }
+            .record(proposal.walletId, transaction, proposal.plan)
     }
 
-    private fun confirm(state: DemoState, proposal: Proposal): DemoState {
-        val network = state.wallet(proposal.walletId)?.network ?: return state
+    /** Takes the spent coins out of an account and puts the payment and its change in. */
+    private fun DemoState.record(walletId: String, transaction: Transaction, plan: SpendPlan): DemoState {
+        val spent = plan.inputs.map { it.id }.toSet()
+        return updateWallet(walletId) { wallet ->
+            wallet.copy(
+                coins = wallet.coins.filterNot { it.id in spent } + SampleData.ownedCoins(transaction),
+                transactions = listOf(transaction) + wallet.transactions,
+            )
+        }
+    }
+
+    /** Adds a block that holds one waiting transaction. */
+    private fun mine(state: DemoState, walletId: String, transactionId: String): DemoState {
+        val network = state.wallet(walletId)?.network ?: return state
         val height = state.network.blockHeights.getValue(network) + 1
-        val transactionId = proposal.transactionId ?: return state
         // A new block adds a confirmation to everything on that network already in one.
         val wallets = state.wallets.map { wallet ->
             if (wallet.network != network) wallet else wallet.copy(
@@ -318,8 +391,13 @@ object DemoEngine {
                 },
             )
         }
-        return state.copy(wallets = wallets, network = state.network.copy(blockHeights = state.network.blockHeights + (network to height)))
-            .updateProposal(proposal.id) { it.copy(stage = ProposalStage.Confirmed) }
+        return state.copy(
+            wallets = wallets,
+            network = state.network.copy(blockHeights = state.network.blockHeights + (network to height)),
+            proposals = state.proposals.map {
+                if (it.transactionId == transactionId) it.copy(stage = ProposalStage.Confirmed) else it
+            },
+        )
     }
 
     private inline fun DemoState.settings(change: Settings.() -> Settings) = copy(settings = settings.change())

@@ -31,6 +31,7 @@ import app.phalanx.designsystem.StatusLabel
 import app.phalanx.designsystem.Tone
 import app.phalanx.model.DemoAction
 import app.phalanx.model.Invitation
+import app.phalanx.model.SetupPath
 import app.phalanx.model.Threshold
 import app.phalanx.model.Wallet
 import app.phalanx.model.WalletStage
@@ -45,6 +46,10 @@ private fun explain(threshold: Threshold) = when (threshold) {
 
 @Composable
 fun CreateWalletScreen(ui: Ui) {
+    if (ui.state.identity == null) {
+        DetailScreen(ui, "Create a shared account") { NeedsPayNym(ui) }
+        return
+    }
     var step by rememberSaveable { mutableStateOf(CreateStep.Name) }
     var name by rememberSaveable { mutableStateOf("") }
     var thresholdIndex by rememberSaveable { mutableStateOf(1) }
@@ -56,11 +61,11 @@ fun CreateWalletScreen(ui: Ui) {
     val goOn = { step = CreateStep.entries[step.ordinal + 1] }
 
     BackHandler(step != CreateStep.Name) { goBack() }
-    DetailScreen(ui, "Create wallet", onBack = { goBack() }) {
+    DetailScreen(ui, "Create a shared account", onBack = { goBack() }) {
         BodyText("Step ${step.ordinal + 1} of ${CreateStep.entries.size}")
         when (step) {
             CreateStep.Name -> {
-                AppTextField(name, { name = it.take(40) }, "Wallet name", support = "Only on this phone. Others can call it something else.")
+                AppTextField(name, { name = it.take(40) }, "Account name", support = "Only on this phone. Others can call it something else.")
                 AppCard { NavigationRow("Network", networkSummary(ui.state.network.bitcoin), AppIcons.Network) { ui.go(Route.Network) } }
                 PrimaryButton("Continue", goOn, enabled = name.isNotBlank())
             }
@@ -128,15 +133,15 @@ fun WalletSetupScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name) {
             "Setup stopped", "Someone declined. Cancel this setup and start again with other people.", Tone.Error,
         )
         wallet.stage == WalletStage.Inviting -> StatusBanner(
-            "Waiting for participants", "Everyone has to accept before the wallet can be set up.", Tone.Neutral,
+            "Waiting for participants", "Everyone has to accept before the account can be set up.", Tone.Neutral,
         )
         wallet.stage == WalletStage.Agreeing -> StatusBanner(
             "Agreeing on the setup", "Each phone checks that everyone has the same people, approval rule and network.", Tone.Info,
         )
         wallet.stage == WalletStage.NeedsBackup -> StatusBanner(
-            "Verify your backup", "The wallet can't receive Bitcoin until your share is backed up.", Tone.Warning,
+            "New backup required", "The account can't receive Bitcoin until a backup holds your share. Your recovery words can't restore it.", Tone.Warning,
         )
-        else -> StatusBanner("Wallet ready", "Setup is finished and your backup is verified.", Tone.Success)
+        else -> StatusBanner("Account ready", "Setup is finished and your backup covers it.", Tone.Success)
     }
     Section("Participants") {
         DividedRows(wallet.members) { member ->
@@ -149,7 +154,7 @@ fun WalletSetupScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name) {
         RowDivider()
         SetupStep("Phones agree on one setup", wallet.stage > WalletStage.Agreeing)
         RowDivider()
-        SetupStep("Your backup is verified", wallet.stage == WalletStage.Ready)
+        SetupStep("Your backup covers it", wallet.stage == WalletStage.Ready)
     }
     when (wallet.stage) {
         WalletStage.Inviting, WalletStage.Agreeing -> {
@@ -166,12 +171,12 @@ fun WalletSetupScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name) {
             }
             DestructiveButton("Cancel setup", { isCancelling = true })
         }
-        WalletStage.NeedsBackup -> PrimaryButton("Verify backup", { ui.go(Route.WalletBackup(wallet.id)) })
-        WalletStage.Ready -> PrimaryButton("Open wallet", { ui.replace(Route.WalletDetail(wallet.id)) })
+        WalletStage.NeedsBackup -> PrimaryButton("Back up now", { ui.go(Route.Backup) })
+        WalletStage.Ready -> PrimaryButton("Open account", { ui.replace(Route.WalletDetail(wallet.id)) })
     }
     if (isCancelling) {
         ConfirmationDialog(
-            "Cancel setup?", "The wallet is removed from this phone. It holds no Bitcoin.", "Cancel setup",
+            "Cancel setup?", "The account is removed from this phone. It holds no Bitcoin.", "Cancel setup",
             onConfirm = {
                 isCancelling = false
                 ui.restart(Route.Wallets)
@@ -179,6 +184,19 @@ fun WalletSetupScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, wallet.name) {
             },
             onDismiss = { isCancelling = false }, isDestructive = true,
         )
+    }
+}
+
+/** Others find and check you by your PayNym, and it comes from a personal wallet. */
+@Composable
+private fun NeedsPayNym(ui: Ui) {
+    EmptyState(AppIcons.Person, "You need a PayNym first", "The others use it to invite you and to check that it's really you.")
+    if (ui.state.hasPersonalWallet) {
+        PrimaryButton("Claim a PayNym", { ui.go(Route.ClaimPayNym) })
+    } else {
+        BodyText("A PayNym comes from your personal wallet. That wallet can stay empty.")
+        PrimaryButton("Create a wallet", { ui.go(startOf(ui, SetupPath.Create)) })
+        SecondaryButton("Restore a wallet", { ui.go(Route.RestoreWallet) })
     }
 }
 
@@ -193,15 +211,19 @@ private fun ParticipantRowLike(title: String, status: Pair<String, Tone>) = Deta
 
 /** Who else will hold a share, before you commit to a wallet with them. */
 @Composable
-private fun People(ui: Ui, ids: List<String>) = Section("With you in this wallet") {
+private fun People(ui: Ui, ids: List<String>) = Section("With you in this account") {
     DividedRows(ids) { PayNymRow(ui.state.memberName(it), ui.state.paymentCode(it), ui.state.contact(it)?.isVerified == true, relation = null) }
 }
 
 @Composable
-fun JoinWalletScreen(ui: Ui) = DetailScreen(ui, "Join a wallet") {
+fun JoinWalletScreen(ui: Ui) = DetailScreen(ui, "Join a shared account") {
+    if (ui.state.identity == null) {
+        NeedsPayNym(ui)
+        return@DetailScreen
+    }
     BodyText("Invitations arrive from people you've exchanged PayNyms with.")
     if (ui.state.visibleInvitations.isEmpty()) {
-        EmptyState(AppIcons.People, "No invitations", "Ask the person setting up the wallet to invite your PayNym.")
+        EmptyState(AppIcons.People, "No invitations", "Ask the person setting up the account to invite your PayNym.")
     } else {
         AppCard {
             DividedRows(ui.state.visibleInvitations) {
@@ -217,7 +239,7 @@ fun JoinWalletScreen(ui: Ui) = DetailScreen(ui, "Join a wallet") {
 @Composable
 fun InvitationScreen(ui: Ui, invitation: Invitation) = DetailScreen(ui, "Invitation") {
     AppCard {
-        DetailRow("Wallet", invitation.walletName)
+        DetailRow("Account", invitation.walletName)
         RowDivider()
         DetailRow("Network", invitation.network.title)
         RowDivider()

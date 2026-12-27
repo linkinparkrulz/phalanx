@@ -7,7 +7,7 @@ sealed interface ActivityTarget {
     data class OpenProposal(val id: String) : ActivityTarget
     data class OpenInvitation(val id: String) : ActivityTarget
     data class OpenSetup(val walletId: String) : ActivityTarget
-    data class OpenBackup(val walletId: String) : ActivityTarget
+    data object OpenBackup : ActivityTarget
 }
 
 data class ActivityItem(
@@ -27,25 +27,33 @@ fun DemoState.activity(now: Long): List<ActivityItem> = buildList {
             ActivityItem(
                 ActivityGroup.ActionRequired,
                 "Invitation to ${it.walletName}",
-                "${memberName(it.fromId)} invited you to a ${it.threshold.label} wallet",
+                "${memberName(it.fromId)} invited you to a ${it.threshold.label} account",
                 it.receivedAt,
                 ActivityTarget.OpenInvitation(it.id),
             ),
         )
     }
+    backup?.takeIf { now - it.checkedAt > BACKUP_REMINDER_MILLIS }?.let {
+        add(
+            ActivityItem(
+                ActivityGroup.ActionRequired, "Check your backup",
+                "It was last checked over 90 days ago", it.checkedAt + BACKUP_REMINDER_MILLIS,
+                ActivityTarget.OpenBackup,
+            ),
+        )
+    }
     visibleWallets.forEach { wallet ->
-        walletItem(wallet, now)?.let(::add)
+        walletItem(wallet)?.let(::add)
         proposalsFor(wallet.id).forEach { add(proposalItem(it)) }
     }
 }.sortedByDescending { it.timestamp }
 
-private fun walletItem(wallet: Wallet, now: Long): ActivityItem? {
-    val verifiedAt = wallet.backupVerifiedAt
+private fun DemoState.walletItem(wallet: Wallet): ActivityItem? {
     return when {
-        wallet.stage == WalletStage.NeedsBackup -> ActivityItem(
-            ActivityGroup.ActionRequired, "Verify your backup",
-            "${wallet.name} can't be used until you do", wallet.createdAt,
-            ActivityTarget.OpenBackup(wallet.id),
+        wallet in missingFromBackup -> ActivityItem(
+            ActivityGroup.ActionRequired, "New backup required",
+            "${wallet.name} isn't in your last backup", wallet.createdAt,
+            ActivityTarget.OpenBackup,
         )
         wallet.stage != WalletStage.Ready && wallet.hasDecline -> ActivityItem(
             ActivityGroup.ActionRequired, "Setup stopped",
@@ -56,12 +64,6 @@ private fun walletItem(wallet: Wallet, now: Long): ActivityItem? {
             ActivityGroup.InProgress, "Setting up ${wallet.name}",
             "Waiting for participants", wallet.createdAt,
             ActivityTarget.OpenSetup(wallet.id),
-        )
-        verifiedAt != null && now - verifiedAt > BACKUP_REMINDER_MILLIS -> ActivityItem(
-            ActivityGroup.ActionRequired, "Check your backup",
-            "The ${wallet.name} backup was last checked over 90 days ago",
-            verifiedAt + BACKUP_REMINDER_MILLIS,
-            ActivityTarget.OpenBackup(wallet.id),
         )
         else -> null
     }

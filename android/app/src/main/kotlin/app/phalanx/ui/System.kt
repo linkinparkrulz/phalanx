@@ -126,18 +126,20 @@ fun SettingsScreen(ui: Ui) = TopScreen(ui, "Settings") {
         }
     }
     Section("Recovery") {
-        NavigationRow("Identity backup", "Your PayNym and contacts", AppIcons.Person) { ui.go(Route.IdentityBackup(isOnboarding = false)) }
-        ui.state.visibleWallets.forEach { wallet ->
+        NavigationRow("Backup", backupSummary(ui.state, ui.now), AppIcons.Shield) { ui.go(Route.Backup) }
+        RowDivider()
+        if (ui.state.hasPersonalWallet) {
+            NavigationRow("Recovery words", "For your personal wallet only", AppIcons.Document) { ui.go(Route.RecoveryWords(isOnboarding = false)) }
             RowDivider()
-            NavigationRow("${wallet.name} backup", "Your share of this wallet", AppIcons.Shield) { ui.go(Route.WalletBackup(wallet.id)) }
         }
+        NavigationRow("Practise rolling a passphrase", "With five real dice", AppIcons.Dice) { ui.go(Route.Passphrase(isOnboarding = false)) }
     }
     Section("About") {
         NavigationRow("Network", "${ui.state.network.bitcoin.title}, ${ui.state.network.backend.title}", AppIcons.Network) { ui.go(Route.Network) }
         RowDivider()
         NavigationRow("Demo data", "Switch to another situation or start over", AppIcons.Settings) { ui.go(Route.DemoScenarios) }
         RowDivider()
-        NavigationRow("Licenses", "Fonts and libraries", AppIcons.Document) { ui.go(Route.Licenses) }
+        NavigationRow("Licenses", "Fonts, libraries and word list", AppIcons.Document) { ui.go(Route.Licenses) }
     }
 }
 
@@ -164,6 +166,13 @@ fun LicensesScreen(ui: Ui) = DetailScreen(ui, "Licenses") {
     ).forEach { (name, id) ->
         val text = remember(id) { resources.openRawResource(id).bufferedReader().use { it.readText() } }
         Section(name) { DetailRow("SIL Open Font License 1.1", text) }
+    }
+    Section("EFF Long Wordlist") {
+        DetailRow(
+            "CC BY 3.0 US",
+            "\"EFF Long Wordlist\" by the Electronic Frontier Foundation, eff.org/dice, used unchanged under " +
+                "creativecommons.org/licenses/by/3.0/us",
+        )
     }
     Text("Phalanx itself has no license yet.", style = AppType.secondary, color = AppColors.TextSecondary)
 }

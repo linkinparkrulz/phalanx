@@ -217,3 +217,23 @@ fn a_message_that_crashes_the_code_is_only_tried_once() {
     group.phones[1].restart();
     assert_eq!(engine(&group.phones[1], |e| e.db.seen("alice").unwrap()), next);
 }
+
+/// A restored wallet may hold coins, so another member can't declare it failed.
+#[test]
+fn nobody_can_end_a_restored_wallet_before_its_ready() {
+    let mut group = Group::ready(2, 3);
+    let bob = &group.phones[1].vault;
+    let (record, words) = (bob.wallet_record().unwrap(), bob.backup_words().unwrap());
+    group.phones[1] = Phone::new("bob");
+    group.phones[1].vault.restore(record, words).unwrap();
+    let device = group.phones[1].vault.status().unwrap().device;
+    for i in [0, 2] {
+        let vault = &group.phones[i].vault;
+        vault.replace_phone("bob".into(), device.clone()).unwrap();
+        vault.act(|e| e.db.queue("bob", &encode(&Body::Abort))).unwrap();
+        vault.act(|e| e.db.queue("bob", &encode(&Body::Vouch { plan: [1; 32], session: [2; 32] }))).unwrap();
+    }
+    group.deliver();
+    group.assert_ready();
+    group.spend(1, &[1, 2]);
+}

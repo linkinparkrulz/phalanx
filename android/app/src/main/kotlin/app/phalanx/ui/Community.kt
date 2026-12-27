@@ -59,7 +59,7 @@ fun ActivityScreen(ui: Ui) = TopScreen(ui, "Activity") {
                             is ActivityTarget.OpenProposal -> AppIcons.Document
                             is ActivityTarget.OpenInvitation -> AppIcons.People
                             is ActivityTarget.OpenSetup -> AppIcons.Wallet
-                            is ActivityTarget.OpenBackup -> AppIcons.Shield
+                            ActivityTarget.OpenBackup -> AppIcons.Shield
                         },
                         paymentCode = starter(ui, item.target)?.let(ui.state::paymentCode),
                     ) { ui.go(item.target.route()) }
@@ -73,14 +73,14 @@ fun ActivityScreen(ui: Ui) = TopScreen(ui, "Activity") {
 private fun starter(ui: Ui, target: ActivityTarget): String? = when (target) {
     is ActivityTarget.OpenProposal -> ui.state.proposal(target.id)?.initiatorId
     is ActivityTarget.OpenInvitation -> ui.state.invitations.find { it.id == target.id }?.fromId
-    is ActivityTarget.OpenSetup, is ActivityTarget.OpenBackup -> null
+    is ActivityTarget.OpenSetup, ActivityTarget.OpenBackup -> null
 }
 
 private fun ActivityTarget.route(): Route = when (this) {
     is ActivityTarget.OpenProposal -> Route.ProposalReview(id)
     is ActivityTarget.OpenInvitation -> Route.InvitationReview(id)
     is ActivityTarget.OpenSetup -> Route.WalletSetup(walletId)
-    is ActivityTarget.OpenBackup -> Route.WalletBackup(walletId)
+    ActivityTarget.OpenBackup -> Route.Backup
 }
 
 @Composable
@@ -88,11 +88,16 @@ fun PayNymsScreen(ui: Ui) = TopScreen(ui, "PayNyms") {
     var isAdding by remember { mutableStateOf(false) }
     val contacts = ui.state.contacts.filter { it.youFollow }
     AppCard {
-        NavigationRow(ui.state.identity?.name ?: "Your PayNym", "Your payment code and QR", AppIcons.Person, ui.state.identity?.paymentCode) { ui.go(Route.MyPayNym) }
+        val identity = ui.state.identity
+        if (identity != null) {
+            NavigationRow(identity.name, "Your payment code and QR", AppIcons.Person, identity.paymentCode) { ui.go(Route.MyPayNym) }
+        } else {
+            NavigationRow("Claim your PayNym", "So others can find and invite you", AppIcons.Person) { ui.go(Route.ClaimPayNym) }
+        }
     }
     Section("Contacts") {
         if (contacts.isEmpty()) {
-            EmptyState(AppIcons.People, "No contacts yet", "Add the people you want to share a wallet with.")
+            EmptyState(AppIcons.People, "No contacts yet", "Add the people you want to share an account with.")
         }
         DividedRows(contacts) { contact ->
             PayNymRow(contact.name, contact.paymentCode, contact.isVerified, relation(contact)) { ui.go(Route.ContactDetail(contact.id)) }
@@ -129,7 +134,8 @@ private fun PaymentCode(code: String) {
 fun MyPayNymScreen(ui: Ui) = DetailScreen(ui, "My PayNym", header = ui.state.identity?.let { { Portrait(it.paymentCode) } }) {
     val identity = ui.state.identity
     if (identity == null) {
-        EmptyState(AppIcons.Person, "No identity yet", "Create one to share wallets.")
+        EmptyState(AppIcons.Person, "No PayNym yet", "Claim one to share accounts with others.")
+        PrimaryButton("Claim a PayNym", { ui.go(Route.ClaimPayNym) })
         return@DetailScreen
     }
     Spacer(Modifier) // Sets the text apart from the header.
@@ -138,9 +144,7 @@ fun MyPayNymScreen(ui: Ui) = DetailScreen(ui, "My PayNym", header = ui.state.ide
     AppCard {
         DetailRow("Name", identity.name)
         RowDivider()
-        NavigationRow(
-            "Identity backup", if (identity.isBackupVerified) "Verified" else "Not verified", AppIcons.Shield,
-        ) { ui.go(Route.IdentityBackup(isOnboarding = false)) }
+        DetailRow("Recovery", "It belongs to your personal wallet and comes back with it")
     }
     PaymentCode(identity.paymentCode)
     BodyText("Your pepehash is made from your payment code, so everyone sees the same one. The demo draws its own frogs. A finished app gets the real ones from the PayNym directory.")
@@ -165,8 +169,8 @@ fun ContactScreen(ui: Ui, contact: Contact) = DetailScreen(ui, contact.name, hea
     }
     QrCodeView(contact.paymentCode, Modifier.align(Alignment.CenterHorizontally))
     PaymentCode(contact.paymentCode)
-    Section("Shared wallets") {
-        if (shared.isEmpty()) DetailRow("None", "Create a wallet to share one")
+    Section("Shared accounts") {
+        if (shared.isEmpty()) DetailRow("None", "Create an account to share one")
         DividedRows(shared) { wallet ->
             NavigationRow(wallet.name, wallet.threshold.label, AppIcons.Wallet) {
                 val isReady = wallet.stage == WalletStage.Ready
@@ -174,7 +178,7 @@ fun ContactScreen(ui: Ui, contact: Contact) = DetailScreen(ui, contact.name, hea
             }
         }
     }
-    SecondaryButton("Create a wallet", { ui.go(Route.CreateWallet) }, icon = AppIcons.Add)
+    SecondaryButton("Create a shared account", { ui.go(Route.CreateWallet) }, icon = AppIcons.Add)
     if (contact.youFollow) DestructiveButton("Remove contact", { isRemoving = true })
 
     if (isVerifying) {
@@ -191,7 +195,7 @@ fun ContactScreen(ui: Ui, contact: Contact) = DetailScreen(ui, contact.name, hea
     if (isRemoving) {
         ConfirmationDialog(
             "Remove ${contact.name}?",
-            "They leave your contacts, but stay a member of any wallet you share and can still approve payments.",
+            "They leave your contacts, but stay a member of any account you share and can still approve payments.",
             "Remove",
             onConfirm = {
                 isRemoving = false

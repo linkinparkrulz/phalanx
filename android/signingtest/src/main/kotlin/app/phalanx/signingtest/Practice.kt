@@ -32,6 +32,9 @@ data class Wallet(
 /** [proposal] is the proposer's copy. [approved] lists the members who signed on their own vault. */
 data class PaymentView(val proposal: Proposal, val approved: Set<String>)
 
+/** What each phone showed as the code for the new one, and whether the new one has the same wallet. */
+data class ReplacementResult(val member: String, val codes: Set<String>, val isSameWallet: Boolean)
+
 /** Whether an old copy of one member's files was turned away, and the real files still work. */
 data class OldCopyResult(val member: String, val wasRefused: Boolean, val stillWorks: Boolean)
 
@@ -147,6 +150,28 @@ class Practice(private val store: VaultStore) {
         start(threshold, members, isRecovery = true)
         words.forEach { (name, theirs) -> vaults.getValue(name).enterWords(theirs) }
         deliver()
+    }
+
+    /**
+     * Deletes one member's vault and restores it from that member's backup alone. The others keep
+     * theirs, and only accept the new phone.
+     */
+    fun replacePhone(member: String): ReplacementResult {
+        clearPayments()
+        val lost = vaults.getValue(member)
+        val (record, words, before) = Triple(lost.walletRecord(), lost.backupWords(), lost.descriptors())
+        lost.close()
+        store.delete(member)
+        val new = store.create(member)
+        vaults[member] = new
+        new.restore(record, words)
+
+        val device = new.status().device
+        // In the real app the member reads this code to each of the others.
+        val codes = vaults.values.map { it.phoneCode(member, device) }.toSet()
+        if (codes.size == 1) (vaults - member).values.forEach { it.replacePhone(member, device) }
+        deliver()
+        return ReplacementResult(member, codes, new.status().stage == Stage.Ready && new.descriptors() == before)
     }
 
     /**

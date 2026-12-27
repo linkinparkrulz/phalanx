@@ -17,8 +17,12 @@ class DemoSafetyTest {
 
     @Test
     fun `no sample address or payment code is valid`() {
-        val state = SampleData.load(Scenario.Busy, now = 1_800_000_000_000)
-        val addresses = state.wallets.flatMap { wallet ->
+        val now = 1_800_000_000_000
+        val state = SampleData.load(Scenario.Busy, now)
+        val wallets = state.wallets + SampleData.load(Scenario.Restored, now).wallets +
+            PersonalAccount.entries.map { SampleData.emptyAccount(it, BitcoinNetwork.Testnet, now) }
+        assertEquals(ScriptType.entries.toSet(), wallets.map { it.script }.toSet())
+        val addresses = wallets.flatMap { wallet ->
             wallet.coins.map { it.address } + wallet.receiveAddress +
                 wallet.transactions.flatMap { it.inputs + it.outputs }.map { it.address }
         } + state.proposals.map { it.recipient }
@@ -26,7 +30,7 @@ class DemoSafetyTest {
         addresses.forEach {
             assertTrue(it, DemoText.isDemoAddress(it))
             assertFalse(it, realAddress.matches(it))
-            assertEquals(62, it.length)
+            assertTrue(it, it.length in setOf(62, 42, 35, 34))
         }
         (state.contacts.map { it.paymentCode } + state.identity!!.paymentCode).forEach {
             assertFalse(it, it.startsWith("PM8T"))

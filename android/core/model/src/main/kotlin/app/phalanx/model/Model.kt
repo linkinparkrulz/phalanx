@@ -75,29 +75,36 @@ enum class WalletStage {
     /** Everyone accepted. The members still have to agree on one configuration. */
     Agreeing,
 
-    /** Setup finished, but this member's backup is not verified yet. */
+    /** Setup finished, but no backup holds this member's share yet. */
     NeedsBackup,
     Ready,
 }
 
+/** One account in the list: personal, or shared with other people. */
 data class Wallet(
     val id: String,
     val name: String,
     val network: BitcoinNetwork,
-    val threshold: Threshold,
-    val members: List<Member>,
     val stage: WalletStage,
+    /** Which personal account this is. Null for a shared one. */
+    val personal: PersonalAccount? = null,
+    /** Only shared accounts have a threshold and members worth showing. */
+    val threshold: Threshold = Threshold(1, 1),
+    val members: List<Member> = emptyList(),
     val coins: List<Coin> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
-    val backupVerifiedAt: Long? = null,
     val receiveIndex: Int = 0,
     val createdAt: Long,
 ) {
+    val isPersonal get() = personal != null
+    val isSpendable get() = personal?.isSpendable != false
+    val script get() = personal?.script ?: ScriptType.Taproot
     val confirmed get() = coins.filter { it.isConfirmed }.map { it.amount }.total()
     val pending get() = coins.filterNot { it.isConfirmed }.map { it.amount }.total()
-    val fingerprint get() = DemoText.hex("fingerprint-$id", 8)
-    val receiveAddress get() = DemoText.address("$id-receive-$receiveIndex")
-    val canReceive get() = stage == WalletStage.Ready && backupVerifiedAt != null
+    /** Personal accounts share the fingerprint of the words and passphrase behind them. */
+    val fingerprint get() = DemoText.hex("fingerprint-${if (isPersonal) "personal" else id}", 8)
+    val receiveAddress get() = DemoText.address("$id-receive-$receiveIndex", script)
+    val canReceive get() = stage == WalletStage.Ready && isSpendable
     val hasDecline get() = members.any { it.state == MemberState.Declined }
 }
 
@@ -155,7 +162,8 @@ data class Invitation(
     val receivedAt: Long,
 )
 
-data class Identity(val name: String, val isBackupVerified: Boolean) {
+/** The PayNym. It comes from the personal wallet and belongs to the person, not to a shared account. */
+data class Identity(val name: String) {
     val paymentCode get() = DemoText.paymentCode("identity-$name")
 }
 
@@ -183,17 +191,34 @@ data class Settings(
 )
 
 data class DemoState(
+    /** Whether the welcome screen is behind us. */
+    val isSetUp: Boolean = false,
+    /** Null until a PayNym is claimed. */
     val identity: Identity? = null,
     val wallets: List<Wallet> = emptyList(),
     val proposals: List<Proposal> = emptyList(),
     val contacts: List<Contact> = emptyList(),
     val invitations: List<Invitation> = emptyList(),
+    /** Null until the first one is made. */
+    val backup: Backup? = null,
     val network: NetworkState,
     val settings: Settings = Settings(),
     /** Source of ids for things created during the demo. */
     val sequence: Int = 1,
 ) {
     val visibleWallets get() = wallets.filter { it.network == network.bitcoin }
+    val personalAccounts get() = visibleWallets.filter { it.isPersonal }
+    val sharedAccounts get() = visibleWallets.filterNot { it.isPersonal }
+
+    /** What you can spend alone. Shared accounts are never part of it. */
+    val spendableAccounts get() = personalAccounts.filter { it.isSpendable }
+    val hasPersonalWallet get() = wallets.any { it.isPersonal }
+
+    /** Shared accounts that would be lost with this phone. Recovery words can't bring them back. */
+    val missingFromBackup
+        get() = wallets.filter {
+            !it.isPersonal && it.stage >= WalletStage.NeedsBackup && it.id !in backup?.covers.orEmpty()
+        }
     val visibleInvitations get() = invitations.filter { it.network == network.bitcoin }
 
     fun wallet(id: String) = wallets.find { it.id == id }
@@ -216,7 +241,7 @@ data class DemoState(
     /** Coins a new proposal could use: confirmed, unreserved and not frozen here. */
     fun spendableCoins(walletId: String): List<Coin> {
         val reserved = reservations(walletId).keys
-        return wallet(walletId)?.coins.orEmpty()
+        return wallet(walletId)?.takeIf { it.isSpendable }?.coins.orEmpty()
             .filter { it.isConfirmed && !it.isFrozen && it.id !in reserved }
     }
 }
