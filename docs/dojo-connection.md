@@ -41,8 +41,11 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
 
 A Dojo tells its users where its Soroban is, unless its owner turned that off.
 
-- **Messages cross between Dojos.** Sorobans pass notes on to each other, so people who use different Dojos can exchange
-  messages. Tested with two local servers, not yet on the real network.
+- **On testnet, Dojos are islands.** Sorobans are built to pass notes on to each other, and two local ones do. But on
+  2026-12-27 the three testnet Dojos on Dojo Bay that share theirs each listed only themselves, and a note left on one didn't
+  show up on the others within 20 seconds. Mainnet hasn't been tried.
+- **So members should agree on one Soroban.** A phone can reach any Soroban through Tor, whichever Dojo it uses for its own
+  payments. The invitation to a shared account can name the one where its members meet.
 - **"Success" doesn't mean delivered.** A Soroban that has lost its connection to the others accepts notes that nobody else
   will see. The setup and signing messages therefore need numbers, confirmations and resending.
 - **Notes disappear** after 1 to 5 minutes, and anyone who knows a board's name can read or delete them.
