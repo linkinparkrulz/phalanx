@@ -1,6 +1,13 @@
 **Design system — Sentinel greys and blue**
 
-Use Sentinel as the primary layout reference for accounts, balances and history. Take visual restraint and technical typography from Ashigaru, and coin control and collaboration patterns from Samourai. Use original branding, assets and icons. Collect reference screenshots for the intended app versions before final visual review.
+Use Sentinel as the primary layout reference for accounts, balances and history. Take visual restraint and technical typography from Ashigaru, and coin control and collaboration patterns from Samourai. Use original branding, assets and icons. The screens on [sentinel.watch](https://sentinel.watch/) are the look to aim for, with Sentinel's greys and our blues.
+
+## Logo and top bar
+
+- The logo is three Ashigaru with matchlock guns: solid `#101419` silhouettes on `#0070BB`, with no outlines. That blue is for the logo only, not an interface colour.
+- The logo is the menu button, at the top left.
+- A connection icon in Sentinel's style sits at the top right and opens Network. Do not use a globe.
+- Do not put an eye icon in the top bar. Hiding balances is in Settings.
 
 ## Character
 
@@ -71,8 +78,8 @@ Use short transitions for progress, expansion and status changes. No decorative 
 ## Compose component inventory
 
 - Navigation: `AppScaffold`, `AppTopBar`, `NetworkIndicator`.
-- Wallets: `WalletCard`, `BalanceHeader`, `BitcoinAmount`, `BitcoinAddress`, `TransactionRow`, `UtxoRow`.
-- Collaboration: `ParticipantRow`, `ParticipantStatus`, `ThresholdBadge`, `PayNymRow`, `ProposalCard`.
+- Wallets: `WalletCard`, `AccountRow`, `BalanceHeader`, `BitcoinAmount`, `BitcoinAddress`, `TransactionRow`, `UtxoRow`.
+- Collaboration: `Pepehash`, `ParticipantRow`, `ParticipantStatus`, `ThresholdBadge`, `PayNymRow`, `ProposalCard`.
 - Controls: `PrimaryButton`, `SecondaryButton`, `DestructiveButton`, `SecureTextField`, `ConfirmationDialog`, `QrCodeView`.
 - States: `StatusBanner`, `EmptyState`, `LoadingState`.
 
