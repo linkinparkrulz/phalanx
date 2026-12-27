@@ -43,6 +43,7 @@ object AppIcons {
     val Document = icon("M6 3.5H14L18.5 8V20.5H6ZM14 3.5V8H18.5M9 12.5H15M9 16H15")
     val Qr = icon("M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H16V16H14ZM20 14V16M18 18V20H20M14 20V19")
     val Edit = icon("M4 20L5 15.5L16 4.5L19.5 8L8.5 19ZM13.5 7L17 10.5")
+    val Dice = icon("M4.5 4.5H19.5V19.5H4.5Z", fill = circle(8.5f, 8.5f, 1.4f) + circle(12f, 12f, 1.4f) + circle(15.5f, 15.5f, 1.4f))
 
     private fun circle(x: Float, y: Float, r: Float) =
         "M${x - r} ${y}A$r $r 0 1 1 ${x + r} ${y}A$r $r 0 1 1 ${x - r} ${y}Z"

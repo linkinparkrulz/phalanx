@@ -65,6 +65,8 @@ class DemoFlowTest {
         tick("I wrote the words down")
         tick("I know wallets need their own backup")
         tap("Backup is done")
+        tap("No, I don't have dice")
+        tap("Use a sample passphrase")
         tap("Finish")
         see("No wallets yet")
         tap("Create wallet")
@@ -112,6 +114,76 @@ class DemoFlowTest {
         tap("Family Savings")
         tap("Roof repair")
         compose.onNode(hasText("Approve and participate") and hasClickAction()).performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `roll a passphrase, fix a mistake and add a seventh word`() {
+        openPassphrase()
+        listOf("31425", "26134", "54213", "12645", "43561").forEach { roll(it); tap("Add word") }
+
+        // Rolled 1 where the table shows 4.
+        roll("65321")
+        compose.onNodeWithContentDescription("Die 5: 1").performClick()
+        roll("4")
+        see("usage")
+        tap("Add word")
+        see("fraying-exchange-shorthand-backfire-parkway-usage")
+        see("6 words, 78 bits of entropy")
+
+        tick("I wrote the passphrase down")
+        tap("Add another word")
+        roll("11111")
+        tap("Add word")
+        see("fraying-exchange-shorthand-backfire-parkway-usage-abacus")
+        see("7 words, 90 bits of entropy")
+        // The note on paper is out of date, so it has to be confirmed again.
+        compose.onNode(hasText("Finish") and hasClickAction()).assertIsNotEnabled()
+        tick("I wrote the passphrase down")
+        tap("Finish")
+        see("Practise rolling a passphrase")
+    }
+
+    @Test
+    fun `going back keeps the words already rolled`() {
+        openPassphrase()
+        roll("31425")
+        tap("Add word")
+        see("Word 2 of 6")
+        roll("26")
+        compose.onNodeWithContentDescription("Back").performClick()
+        see("Word 1 of 6")
+        see("fraying")
+        // Turning the phone restarts the screen.
+        compose.activityRule.scenario.recreate()
+        see("fraying")
+        tap("Add word")
+        see("Word 2 of 6")
+        compose.onNode(hasText("Add word") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `rolls are gone after leaving`() {
+        openPassphrase()
+        roll("31425")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        tap("Practise rolling a passphrase")
+        tap("Yes, I have dice")
+        compose.onNodeWithText("fraying").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Die 1: empty").assertIsDisplayed()
+    }
+
+    private fun openPassphrase() {
+        tap("Explore with sample wallets")
+        compose.onNodeWithContentDescription("Open menu").performClick()
+        compose.onNode(hasText("Settings") and hasClickAction()).performClick()
+        tap("Practise rolling a passphrase")
+        tap("Yes, I have dice")
+    }
+
+    private fun roll(digits: String) = digits.forEach {
+        compose.onNodeWithContentDescription("Enter $it").performScrollTo().performClick()
+        compose.waitForIdle()
     }
 
     private fun tap(text: String) {

@@ -57,6 +57,7 @@ fun Screen(ui: Ui, route: Route) = when (route) {
     Route.RestoreShare -> RestoreShareScreen(ui)
     Route.OnboardingNetwork -> OnboardingNetworkScreen(ui)
     is Route.IdentityBackup -> IdentityBackupScreen(ui, route.isOnboarding)
+    is Route.Passphrase -> PassphraseScreen(ui, route.isOnboarding)
     Route.Wallets -> WalletsScreen(ui)
     Route.Activity -> ActivityScreen(ui)
     Route.PayNyms -> PayNymsScreen(ui)

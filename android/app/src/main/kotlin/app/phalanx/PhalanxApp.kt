@@ -171,7 +171,7 @@ private fun NavHostController.openTopLevel(route: Route) =
 
 private fun NavDestination?.isSensitive() = this != null && (
     hasRoute<Route.RestoreIdentity>() || hasRoute<Route.RestoreShare>() ||
-        hasRoute<Route.IdentityBackup>() || hasRoute<Route.WalletBackup>()
+        hasRoute<Route.IdentityBackup>() || hasRoute<Route.Passphrase>() || hasRoute<Route.WalletBackup>()
     )
 
 private fun NavDestination.isOnboarding() =
@@ -193,6 +193,7 @@ private fun NavGraphBuilder.screens(ui: State<Ui>) {
     screen<Route.Network>(ui)
     screen<Route.Settings>(ui)
     screen<Route.IdentityBackup>(ui)
+    screen<Route.Passphrase>(ui)
     screen<Route.WalletDetail>(ui)
     screen<Route.WalletMembers>(ui)
     screen<Route.WalletInfo>(ui)

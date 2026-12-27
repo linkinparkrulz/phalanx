@@ -125,7 +125,7 @@ fun IdentityBackupScreen(ui: Ui, isOnboarding: Boolean) = DetailScreen(ui, "Iden
     }
     PrimaryButton("Backup is done", {
         ui.act(DemoAction.VerifyIdentityBackup)
-        if (isOnboarding) ui.replace(Route.OnboardingNetwork) else ui.back()
+        if (isOnboarding) ui.replace(Route.Passphrase(isOnboarding = true)) else ui.back()
     }, enabled = hasWritten && knowsLimit)
 }
 
