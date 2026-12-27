@@ -18,6 +18,8 @@ Alice, Bob and Charlie install the app, establish PayNym identities and verify e
 - The original imported backup shall never be overwritten or destructively modified.
 - Import compatibility must be validated through integration tests against actual originating wallet implementations using disposable test wallets.
 
+New wallets are created with a passphrase, normally rolled with dice. The passphrase is optional only when restoring a wallet that has none.
+
 [Accounts, backup and recovery](ACCOUNTS.md) has the details.
 
 ## Scope

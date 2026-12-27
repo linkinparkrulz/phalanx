@@ -8,15 +8,23 @@ The demo app predates this version. Its welcome, overview and backup screens sti
 
 Show the logo, **PHALANX** and the line *Collective defence. Individual sovereignty.* No carousel. Offer three choices, with network configuration as a secondary action:
 
-- **Create a wallet:** a new Bitcoin wallet with recovery words and an optional BIP39 passphrase.
+- **Create a wallet:** a new Bitcoin wallet with recovery words and a BIP39 passphrase rolled with dice.
 - **Restore a wallet:** from recovery words, an Ashigaru backup, a Samourai backup or a Phalanx backup.
 - **Restore collaborative participation:** from collaborative recovery material, where available, without a personal wallet backup.
 
 | Path | Steps |
 |---|---|
-| Create | Secure the app, show and verify recovery words, set an optional passphrase and explain that it also opens the backup, choose Dojo Bay or a personal Dojo, claim a PayNym, open the overview |
-| Recovery words | Secure the app, enter words and passphrase, adjust account discovery if needed, choose a Dojo, find accounts and the existing PayNym |
+| Create | Secure the app, show and verify recovery words, roll a passphrase, choose Dojo Bay or a personal Dojo, claim a PayNym, open the overview |
+| Recovery words | Secure the app, enter words and the passphrase if there is one, adjust account discovery if needed, choose a Dojo, find accounts and the existing PayNym |
 | Encrypted backup | Secure the app, pick the file, enter its credentials, show the detected format, version, network and accounts, confirm, choose a Dojo, find accounts and the existing PayNym, offer a Phalanx backup |
+
+**Rolling a passphrase**
+
+1. Explain a passphrase, not a password: several words, best chosen with dice. Say that it also opens the backup. Ask whether the user has dice.
+2. With dice, use one screen per word: "Word 3", five dice fields that take 1 to 6 and move on by themselves, the matching word as soon as all five are filled, and the bits each word adds.
+3. After six words, review each word beside pictures of its five dice, the joined passphrase, total bits and the master fingerprint. Offer **Add another word**.
+4. Ask the user to write down the passphrase and fingerprint, including the dashes. Creating the wallet stays off until they confirm they have.
+5. Without dice, offer to stop and come back, or to type a passphrase twice. Show the fingerprint and a warning if it looks weak.
 
 Claiming a PayNym can wait. Say what each choice will not restore, especially that recovery words do not restore collaborative signing. Show unsupported accounts by name and explain that Phalanx keeps their data but cannot spend from them. Offer Ashigaru and Samourai backups only for the [versions listed](ACCOUNTS.md), and explain that the file opens with the wallet's BIP39 passphrase. Until the independent review, warn against entering real wallets.
 

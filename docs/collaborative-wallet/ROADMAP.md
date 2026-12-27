@@ -40,7 +40,7 @@ Phases 2 to 8 deliver shared custody. Personal accounts, backup files and import
 | 1B | Build [theme and components](DESIGN.md) with previews, accessible contrast, large fonts and hidden balances. |
 | 1C | Ship a clearly labeled offline mock APK covering [screen flows](SCREENS.md). No real deposit addresses or signing. |
 | 2 | Pair Dojo over Tor; detect bad credentials and network mismatch; discover and broadcast test transactions. Verify no silent fallback. |
-| 3 | Two installations create or restore BIP39 recovery words, derive BIP47 identities from them and verify each other, with no funds and no notification transaction. |
+| 3 | Two installations create or restore BIP39 recovery words, roll a passphrase when creating, derive BIP47 identities and verify each other, with no funds and no notification transaction. |
 | 4 | Three installations exchange invitations and agree on one configuration. Test delays, duplicates, cancellation, disagreement and process death. |
 | 5 | Create a software-only 2-of-3 wallet. Verify backups, matching receive/change derivation, independent monitoring and restored discovery on regtest. |
 | 6 | Each authorized pair spends with the third offline, including the initiator. Verify explicit review, rejection, fee/change checks and broadcast. |

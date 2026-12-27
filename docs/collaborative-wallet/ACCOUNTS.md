@@ -6,7 +6,7 @@ The backup findings come from desktop tests and source reading on 2026-12-27, wi
 
 ## Personal accounts
 
-One BIP39 seed, with an optional BIP39 passphrase, produces all of these:
+One BIP39 seed, with its BIP39 passphrase if it has one, produces all of these:
 
 | Account | Standard | Mainnet path | Address or code | Default |
 |---|---|---|---|---|
@@ -20,6 +20,21 @@ One BIP39 seed, with an optional BIP39 passphrase, produces all of these:
 - Do not encourage personal Taproot deposits. Support the account mainly to find and spend existing funds, such as those from Stack Wallet or Sparrow.
 - Dojo 1.30.0 refuses a BIP86 extended key. Register personal Taproot addresses one by one, including a gap of unused ones, as for collaborative wallets.
 - The PayNym belongs to the person, not to any one collaborative wallet.
+
+### Passphrase for a new wallet
+
+Creating a wallet walks the user through rolling a BIP39 passphrase with physical dice, as in Jordan's [Ashigaru Desktop](https://github.com/linkinparkrulz/ashigaru-desktop).
+
+- **Five dice per word**, looked up in the EFF Long Wordlist of 7,776 words. Each word adds about 12.9 bits.
+- **At least six words**, about 77.5 bits. The user can add more.
+- **Real dice only.** The app never rolls for the user or suggests words.
+- **Join the words with dashes**, and tell the user that the dashes are part of the passphrase. The text on screen, the fingerprint and the wallet must all use the same string.
+- **Show the master fingerprint** with the finished passphrase. It is how the user checks later that they typed the passphrase correctly.
+- **Without dice**, the user can stop and come back, or type their own passphrase twice. It cannot be empty. Warn about a weak one, but do not block it.
+- Bundle the word list, check it against a fixed SHA-256 hash and stop if it differs. It is licensed under CC BY 3.0 US, so credit the EFF on the licenses screen.
+- Treat dice rolls like recovery words: never copy, log or save them.
+
+Restoring a wallet accepts the passphrase it already has, or none.
 
 ## Collaborative accounts
 
@@ -72,10 +87,10 @@ One versioned, encrypted file for the user to keep. Apart from the password, ver
 
 **Encryption.** Use [age](https://age-encryption.org/v1), a published file encryption format with existing libraries. The file holds two locked parts: a random unlocking key, locked with the user's password, and the content, which only that key opens. The standard `age` program opened the test file, so recovery does not depend on Phalanx. Store labels as [BIP329](https://bips.dev/329/).
 
-**Password.** The wallet's BIP39 passphrase opens the file, as in Ashigaru. This is decided. Whoever guesses the passphrase and has the file gets everything in it, and an old `ashigaru.txt` with the same passphrase is easier to crack. Two proposed safeguards:
+**Password.** The wallet's BIP39 passphrase opens the file, as in Ashigaru. This is decided. Whoever guesses the passphrase and has the file gets everything in it, and an old `ashigaru.txt` with the same passphrase is easier to crack.
 
-- Insist on a strong passphrase when someone sets one for a new wallet.
-- The passphrase stays optional. A wallet without one, new or imported, needs a separate backup password.
+- New wallets always have a passphrase, normally [rolled with dice](#passphrase-for-a-new-wallet), so the backup needs no other password.
+- Only a restored wallet without a passphrase, or an app that holds restored collaborative participation and no personal wallet, needs a separate backup password (proposed).
 
 **Automatic updates.** The phone keeps only the public half of the key. It can write a new backup after a change, but stores no password and cannot open the file. Update when a collaborative wallet is created or joined, when required recovery material changes, or when important metadata changes.
 
