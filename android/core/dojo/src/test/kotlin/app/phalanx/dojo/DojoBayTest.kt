@@ -134,6 +134,15 @@ class DojoBayTest {
     }
 
     @Test
+    fun `a name that two owners use is pointed out`() {
+        fun names(vararg signed: String) = DojoBay.check(DojoBay.Directory(signed.map(::node)))
+        val own = names(alice.listing("test/v2"), alice.listing("test4/v2"))
+        assertFalse(own.isNameShared(own.testnet.first()))
+        val both = names(alice.listing("test/v2"), mallory.listing("v2"))
+        assertTrue(both.isNameShared(both.testnet.single()))
+    }
+
+    @Test
     fun `an unproven directory is not even asked for its list`() {
         onion.respond = { MockResponse().setBody(buildJsonObject { put("verifySigned", alice.sign(DojoBay.ADDRESS)) }.toString()) }
         assertEquals(Problem.UntrustedDirectory, problemOf { real.list() })

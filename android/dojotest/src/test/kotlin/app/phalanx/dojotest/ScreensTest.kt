@@ -1,5 +1,7 @@
 package app.phalanx.dojotest
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,11 +21,13 @@ import app.phalanx.dojo.Reach
 import app.phalanx.dojo.TorState
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w390dp-h1900dp-xhdpi")
@@ -35,6 +39,7 @@ class ScreensTest {
         pairText = { taps += "pair $it" },
         pair = { taps += "pair ${it.label}" },
         openDojoBay = { taps += "dojo bay" },
+        choose = { taps += "choose ${it.name}" },
         checkReach = { taps += "reach" },
         lookUp = { taps += "look up $it" },
         broadcast = { taps += "send $it" },
@@ -51,7 +56,7 @@ class ScreensTest {
 
     private fun show(name: String, screen: Screen) {
         compose.setContent {
-            PhalanxTheme(notice = NOTICE) { if (screen.listings == null) HomeScreen(screen, actions) else DojoBayScreen(screen, actions) }
+            PhalanxTheme(notice = NOTICE) { TestApp(screen, actions) }
         }
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
@@ -100,14 +105,50 @@ class ScreensTest {
         compose.onNodeWithText("Test messages between Dojos").assertDoesNotExist()
     }
 
-    @Test fun dojoBay() {
-        val code = "PM8T" + "J".repeat(112)
-        val listings = listOf(
+    private val code = "PM8T" + "J".repeat(112)
+    private val listings = Listings(
+        listOf(
             Listing(code, samplePairing(), "Alice", "SG", true),
-            Listing(code, samplePairing(), null, null, false),
-        )
-        show("dojo-bay", Screen(listings = Listings(listings, 15, 1)))
+            Listing(code.replace('J', 'K'), samplePairing(), "Bob", "CH", true),
+            Listing(code.replace('J', 'L'), samplePairing(), null, null, false),
+        ),
+        15, 1,
+    )
+
+    private fun picture(): ByteArray {
+        val bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(90, 150, 70)) }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    private val owners get() = mapOf(code to Owner("+alice", decodePicture(picture())), code.replace('J', 'L') to Owner())
+
+    @Test fun dojoBay() {
+        show("dojo-bay", Screen(listings = listings, owners = owners))
+        compose.onNodeWithText("Signed by +alice · Running · SG").assertExists()
+        compose.onNodeWithText("Signed by PM8TKKKK…KKKK · Running · CH").assertExists()
         tap("Alice")
+        assertEquals(listOf("choose Alice"), taps)
+    }
+
+    @Test fun chosen() {
+        show("chosen", Screen(listings = listings, chosen = listings.testnet[0], owners = owners))
+        compose.onNodeWithText("+alice").assertExists()
+        // The whole code, to compare with one from the owner.
+        compose.onNodeWithText(code.chunked(4).joinToString(" ")).assertExists()
+        tap("Connect to this Dojo")
         assertEquals(listOf("pair dojoba…u2yd.onion"), taps)
+    }
+
+    @Test fun chosenWithoutPayNym() {
+        show("chosen-unknown", Screen(listings = listings, chosen = listings.testnet[2], owners = owners))
+        compose.onNodeWithText("Not found").assertExists()
+        compose.onNodeWithText("Connect to this Dojo").assertExists()
+    }
+
+    @Test fun picturesAreChecked() {
+        assertEquals(300, decodePicture(picture())?.width)
+        assertNull(decodePicture(null))
+        assertNull(decodePicture(picture().copyOf(20)))
+        assertNull(decodePicture("not a picture".toByteArray()))
     }
 }

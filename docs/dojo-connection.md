@@ -14,6 +14,7 @@ These parts are adapted from Sentinel's Dojo connection, in
 | `TorSocks` | `TorIsolatedSocks` | Shorter |
 | `Tor` | `SentinelTorManager` | No Android code. Restarts a stuck start the same way |
 | `DojoBay`, `PaymentCode` | `DojoBaySignatures`, `DojoBayTrust`, `DojoBaySource` | Uses only the signed copy of a listing, so it needn't compare the unsigned one |
+| `PayNym` | `PayNymLookup` | Keeps what it finds in memory only |
 | `Pairing`, `Dojo` | Ideas only | Written for testnet4 and single addresses |
 
 Signature checks and address handling use ACINQ's `bitcoin-kmp` instead of Sentinel's bundled bitcoinj. Tor 0.4.9.16 runs
@@ -24,7 +25,7 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
 - **Tor or nothing.** The only sockets it can open lead to Tor. There is no other server it falls back to, and it
   doesn't follow redirects. A failed request is repeated once, on new Tor circuits, to the same address.
 - **Only onion addresses.** A Dojo on a home network or a normal website address is refused.
-- **Separate circuits.** The Dojo, Soroban and Dojo Bay each get their own, so Tor relays can't link them.
+- **Separate circuits.** The Dojo, Soroban, Dojo Bay and PayNym each get their own, so Tor relays can't link them.
 - **The network is proven first.** It asks the Dojo for testnet4's first block. No address or transaction is sent until the
   Dojo has it. Page names such as `/test/v2` prove nothing: older Dojos use them for testnet3.
 - **Zero is never a guess.** While its index is starting or down, a Dojo reports a balance of 0 and no error. So a zero only
@@ -32,6 +33,9 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
 - **Sending twice is safe.** If the connection breaks while sending, the app says that it doesn't know. The same
   transaction can be sent again.
 - **Dojo Bay is checked.** Its known operator must have signed for the address, and each Dojo's owner for the pairing details.
+- **The owner is the one who signed.** The signature proves a payment code. The app asks PayNym's onion service which name and
+  picture go with that code, so those are only as good as PayNym. The Dojo's own name, country and state aren't signed, and the
+  app points out a name that two owners use. Without an answer from PayNym it shows a grey outline and the code.
 
 ## What to know about Soroban
 

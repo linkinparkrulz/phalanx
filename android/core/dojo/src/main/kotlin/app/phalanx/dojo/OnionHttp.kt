@@ -22,7 +22,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
-internal class Answer(val code: Int, val version: String?, val body: ByteArray) {
+internal class Answer(val code: Int, val version: String?, val location: String?, val body: ByteArray) {
     val isOk get() = code in 200..299
 
     inline fun <reified T> read(): T? = decode(body.decodeToString())
@@ -130,7 +130,8 @@ internal class OnionHttp(private val tor: () -> InetSocketAddress?) {
                     response.use {
                         val source = it.body!!.source()
                         if (source.request(maxBytes + 1L)) fail(Problem.TooLarge)
-                        Answer(it.code, it.header("X-Dojo-Version")?.takeIf(VERSION::matches), source.readByteArray())
+                        val version = it.header("X-Dojo-Version")?.takeIf(VERSION::matches)
+                        Answer(it.code, version, it.header("Location"), source.readByteArray())
                     }
                 } catch (e: IOException) {
                     return waiting.resumeWithException(e)

@@ -7,6 +7,7 @@ import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
 import app.phalanx.dojo.DojoException
 import app.phalanx.dojo.Pairing
+import app.phalanx.dojo.PayNym
 import app.phalanx.dojo.Soroban
 import app.phalanx.dojo.Tor
 import app.phalanx.dojo.TorState
@@ -71,6 +72,12 @@ class PhoneTest {
         Log.i(TAG, "Tor is connected")
         val list = DojoBay(tor).list()
         Log.i(TAG, "Dojo Bay: ${list.testnet.size} testnet, ${list.mainnetCount} mainnet, ${list.refusedCount} refused")
+        val payNym = PayNym(tor)
+        for (code in list.testnet.map { it.ownerCode }.distinct()) {
+            val profile = payNym.find(code)
+            Log.i(TAG, "An owner's PayNym: name ${profile.name != null}, picture ${decodePicture(profile.picture)?.width}")
+        }
+        payNym.close()
         val sorobans = mutableListOf<Soroban>()
         val working = list.testnet.filter { it.isUp }.take(4).count { listing ->
             val dojo = Dojo(listing.pairing, tor)

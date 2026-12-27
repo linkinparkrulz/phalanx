@@ -24,12 +24,8 @@ class MainActivity : ComponentActivity() {
             val screen by model.screen.collectAsStateWithLifecycle()
             val actions = Actions(model)
             PhalanxTheme(notice = NOTICE) {
-                if (screen.listings == null) {
-                    HomeScreen(screen, actions)
-                } else {
-                    BackHandler(onBack = actions.closeDojoBay)
-                    DojoBayScreen(screen, actions)
-                }
+                BackHandler(enabled = screen.listings != null, onBack = actions.back)
+                TestApp(screen, actions)
             }
         }
     }

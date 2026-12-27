@@ -1,6 +1,7 @@
 package app.phalanx.dojotest
 
 import android.app.Application
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.phalanx.dojo.AddressReport
@@ -8,8 +9,10 @@ import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
 import app.phalanx.dojo.DojoException
 import app.phalanx.dojo.DojoStatus
+import app.phalanx.dojo.Listing
 import app.phalanx.dojo.Listings
 import app.phalanx.dojo.Pairing
+import app.phalanx.dojo.PayNym
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.Reach
 import app.phalanx.dojo.SignedTransaction
@@ -19,6 +22,7 @@ import app.phalanx.dojo.TorState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -43,7 +47,14 @@ data class Screen(
     val sentTxid: String? = null,
     /** Dojo Bay's list, while choosing from it. */
     val listings: Listings? = null,
+    /** The one that was tapped, before pairing with it. */
+    val chosen: Listing? = null,
+    /** The owners' PayNyms, by payment code. One that is missing is still being looked up. */
+    val owners: Map<String, Owner> = emptyMap(),
 )
+
+/** Both are null if the PayNym directory doesn't know the owner's code or can't be reached. */
+data class Owner(val name: String? = null, val picture: ImageBitmap? = null)
 
 sealed interface SorobanCheck {
     data object Answers : SorobanCheck
@@ -60,6 +71,7 @@ class DojoTestModel(app: Application) : AndroidViewModel(app) {
     private var pairing: Pairing? = null
     private var dojo: Dojo? = null
     private var job: Job? = null
+    private var ownersJob: Job? = null
 
     init {
         viewModelScope.launch { tor.state.collect { new -> state.update { it.copy(tor = new) } } }
@@ -98,12 +110,42 @@ class DojoTestModel(app: Application) : AndroidViewModel(app) {
         try {
             val list = directory.list()
             state.update { it.copy(listings = list) }
+            findOwners(list.testnet.map { it.ownerCode }.distinct())
         } finally {
             directory.close()
         }
     }
 
-    fun closeDojoBay() = state.update { it.copy(listings = null) }
+    /** Fills in the names and pictures as they arrive. The list works without them. */
+    private fun findOwners(codes: List<String>) {
+        ownersJob?.cancel()
+        val known = state.value.owners.filterValues { it.name != null && it.picture != null }
+        state.update { it.copy(owners = known) }
+        ownersJob = viewModelScope.launch {
+            val payNym = PayNym(tor)
+            try {
+                coroutineScope {
+                    for (code in codes - known.keys) launch {
+                        val profile = payNym.find(code)
+                        val owner = Owner(profile.name, withContext(Dispatchers.Default) { decodePicture(profile.picture) })
+                        state.update { it.copy(owners = it.owners + (code to owner)) }
+                    }
+                }
+            } finally {
+                payNym.close()
+            }
+        }
+    }
+
+    fun choose(listing: Listing) = state.update { it.copy(chosen = listing) }
+
+    /** From the chosen Dojo to the list, and from the list to the start. */
+    fun back() = if (state.value.chosen != null) state.update { it.copy(chosen = null) } else closeDojoBay()
+
+    private fun closeDojoBay() {
+        ownersJob?.cancel()
+        state.update { it.copy(listings = null) }
+    }
 
     fun lookUp(text: String) {
         val addresses = text.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
@@ -159,14 +201,15 @@ class DojoTestModel(app: Application) : AndroidViewModel(app) {
         dojo = null
         pairing = null
         store.forget()
-        state.update { Screen(tor = it.tor, busy = it.busy) }
+        state.update { Screen(tor = it.tor, busy = it.busy, owners = it.owners) }
     }
 
     private fun use(new: Pairing) {
         dojo?.close()
+        ownersJob?.cancel()
         pairing = new
         dojo = Dojo(new, tor)
-        state.update { Screen(tor = it.tor, busy = it.busy, dojo = new.label) }
+        state.update { Screen(tor = it.tor, busy = it.busy, dojo = new.label, owners = it.owners) }
     }
 
     private suspend fun check() {

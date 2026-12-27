@@ -1,11 +1,15 @@
 package app.phalanx.dojotest
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.AppScaffold
 import app.phalanx.designsystem.AppTextField
@@ -16,6 +20,7 @@ import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.IconAction
 import app.phalanx.designsystem.LoadingState
 import app.phalanx.designsystem.NavigationRow
+import app.phalanx.designsystem.PayNymPicture
 import app.phalanx.designsystem.PrimaryButton
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
@@ -24,6 +29,7 @@ import app.phalanx.designsystem.Tone
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.DojoStatus
 import app.phalanx.dojo.Listing
+import app.phalanx.dojo.Listings
 import app.phalanx.dojo.Pairing
 import app.phalanx.dojo.Reach
 import app.phalanx.dojo.TorState
@@ -38,7 +44,8 @@ class Actions(
     val pairText: (String) -> Unit = {},
     val pair: (Pairing) -> Unit = {},
     val openDojoBay: () -> Unit = {},
-    val closeDojoBay: () -> Unit = {},
+    val choose: (Listing) -> Unit = {},
+    val back: () -> Unit = {},
     val checkAgain: () -> Unit = {},
     val checkReach: () -> Unit = {},
     val lookUp: (String) -> Unit = {},
@@ -47,13 +54,24 @@ class Actions(
     val forget: () -> Unit = {},
 ) {
     constructor(model: DojoTestModel) : this(
-        model::pair, model::pair, model::openDojoBay, model::closeDojoBay, model::checkAgain, model::checkReach,
-        model::lookUp, model::broadcast, model::cancel, model::forget,
+        model::pair, model::pair, model::openDojoBay, model::choose, model::back, model::checkAgain,
+        model::checkReach, model::lookUp, model::broadcast, model::cancel, model::forget,
     )
 }
 
 @Composable
-fun HomeScreen(screen: Screen, actions: Actions) = AppScaffold(title = "Phalanx Dojo test", navigation = null) {
+fun TestApp(screen: Screen, actions: Actions) {
+    val list = screen.listings
+    val chosen = screen.chosen
+    when {
+        list == null -> HomeScreen(screen, actions)
+        chosen == null -> DojoBayScreen(list, screen.owners, actions)
+        else -> ChosenScreen(chosen, screen.owners[chosen.ownerCode], list.isNameShared(chosen), actions)
+    }
+}
+
+@Composable
+private fun HomeScreen(screen: Screen, actions: Actions) = AppScaffold(title = "Phalanx Dojo test", navigation = null) {
     Progress(screen, actions)
     if (screen.dojo == null) {
         if (screen.busy == null) Choose(actions)
@@ -211,31 +229,63 @@ private fun Forget(actions: Actions) {
 }
 
 @Composable
-fun DojoBayScreen(screen: Screen, actions: Actions) = AppScaffold(
+private fun DojoBayScreen(list: Listings, owners: Map<String, Owner>, actions: Actions) = AppScaffold(
     title = "Dojo Bay",
-    navigation = { IconAction(AppIcons.Back, "Back", actions.closeDojoBay) },
+    navigation = { IconAction(AppIcons.Back, "Back", actions.back) },
 ) {
-    val list = screen.listings ?: return@AppScaffold
-    BodyText(
-        "People share these Dojos. Whoever runs one can see the addresses you look up, but can't take coins. " +
-            "Each owner signed their listing, and the signatures were checked.",
-    )
+    BodyText("People share these Dojos. Whoever runs one can see the addresses you look up, but can't take coins.")
     if (list.testnet.isEmpty()) {
         StatusBanner("No testnet Dojos right now", "Dojo Bay lists ${list.mainnetCount} for mainnet, which this app doesn't use.", Tone.Info)
     } else {
         Section("Testnet") {
             for (listing in list.testnet) {
-                NavigationRow(listing.title(), listing.detail(), icon = AppIcons.Network, onClick = { actions.pair(listing.pairing) })
+                val owner = owners[listing.ownerCode]
+                NavigationRow(
+                    listing.title(),
+                    listOfNotNull(
+                        "Signed by ${owner?.name ?: listing.shortCode()}",
+                        listing.state(),
+                        listing.country,
+                        "Another owner uses this name too".takeIf { list.isNameShared(listing) },
+                    ).joinToString(" · "),
+                    leading = { PayNymPicture(owner?.picture, 40.dp) },
+                    onClick = { actions.choose(listing) },
+                )
             }
         }
     }
     if (list.refusedCount > 0) BodyText("Hidden because their signatures or details aren't valid: ${list.refusedCount}")
 }
 
+@Composable
+private fun ChosenScreen(listing: Listing, owner: Owner?, isNameShared: Boolean, actions: Actions) = AppScaffold(
+    title = "Use this Dojo?",
+    navigation = { IconAction(AppIcons.Back, "Back", actions.back) },
+) {
+    PayNymPicture(owner?.picture, 112.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 16.dp))
+    if (isNameShared) {
+        StatusBanner("Two owners use this name", "Another listing has the same name but a different owner. Check the full payment code.", Tone.Warning)
+    }
+    Section("Signed by") {
+        DetailRow("PayNym", owner?.name ?: if (owner == null) "Looking it up" else "Not found")
+        DetailRow("Payment code", listing.ownerCode.chunked(4).joinToString(" "), technical = true)
+    }
+    if (owner != null && owner.name == null) BodyText("PayNym has no name for this code, or couldn't be reached through Tor.")
+    Section("Dojo") {
+        DetailRow("Name", listing.title())
+        listing.country?.let { DetailRow("Country", it) }
+        DetailRow("State", listing.state())
+        DetailRow("Address", listing.pairing.label, technical = true)
+    }
+    BodyText(
+        "The signature proves that this payment code's owner signed the Dojo's address and key. The Dojo's name, country " +
+            "and state come from Dojo Bay. The PayNym name and picture come from paynym.rs.",
+    )
+    PrimaryButton("Connect to this Dojo", { actions.pair(listing.pairing) })
+}
+
 private fun Listing.title() = name ?: "Unnamed"
 
-private fun Listing.detail() = listOfNotNull(
-    if (isUp) "Running" else "Reported down",
-    country,
-    "signed by ${ownerCode.take(8)}…${ownerCode.takeLast(4)}",
-).joinToString(" · ")
+private fun Listing.state() = if (isUp) "Running" else "Reported down"
+
+private fun Listing.shortCode() = "${ownerCode.take(8)}…${ownerCode.takeLast(4)}"

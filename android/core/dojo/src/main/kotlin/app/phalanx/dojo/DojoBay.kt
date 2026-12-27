@@ -18,7 +18,23 @@ class Listing(
     val isUp: Boolean,
 )
 
-class Listings(val testnet: List<Listing>, val mainnetCount: Int, /** Without a valid signature by their owner. */ val refusedCount: Int)
+class Listings(
+    val testnet: List<Listing>,
+    val mainnetCount: Int,
+    /** Without a valid signature by their owner. */
+    val refusedCount: Int,
+    private val sharedNames: Set<String> = emptySet(),
+) {
+    /** Names aren't signed, so anyone can list a Dojo under a name that somebody else already uses. */
+    fun isNameShared(listing: Listing) = listing.name?.lowercase() in sharedNames
+
+    internal companion object {
+        fun sharedNames(listings: List<Listing>) = listings.filter { it.name != null }
+            .groupBy({ it.name!!.lowercase() }, { it.ownerCode })
+            .filterValues { it.toSet().size > 1 }
+            .keys
+    }
+}
 
 /**
  * The public list of Dojos that people share. The checks are adapted from Sentinel's (public domain), which follow Dojo
@@ -93,8 +109,9 @@ class DojoBay internal constructor(private val url: HttpUrl, private val operato
                     null
                 }
             }
-            val (testnet, mainnet) = nodes.filterNotNull().partition { it.pairing.isForTestnet }
-            return Listings(testnet.sortedByDescending { it.isUp }, mainnet.size, nodes.count { it == null })
+            val valid = nodes.filterNotNull()
+            val (testnet, mainnet) = valid.partition { it.pairing.isForTestnet }
+            return Listings(testnet.sortedByDescending { it.isUp }, mainnet.size, nodes.count { it == null }, Listings.sharedNames(valid))
         }
 
         /** Null unless the owner signed it. */
