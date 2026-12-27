@@ -21,7 +21,7 @@ fun allRoutes(state: DemoState): List<Route> {
     val wallet = state.wallet(SampleData.FAMILY)!!
     return listOf(
         Route.Welcome, Route.CreateIdentity, Route.RestoreIdentity, Route.RestoreShare, Route.OnboardingNetwork,
-        Route.IdentityBackup(isOnboarding = false), Route.Wallets, Route.Activity, Route.PayNyms, Route.Network, Route.Settings,
+        Route.IdentityBackup(isOnboarding = false), Route.Passphrase(isOnboarding = false), Route.Wallets, Route.Activity, Route.PayNyms, Route.Network, Route.Settings,
         Route.WalletDetail(wallet.id), Route.WalletMembers(wallet.id), Route.WalletInfo(wallet.id),
         Route.WalletBackup(wallet.id), Route.WalletSetup(wallet.id),
         Route.TransactionDetail(wallet.id, wallet.transactions.first().id),

@@ -19,6 +19,10 @@ On the first screen, choose **Explore with sample wallets**. **Network** switche
 testnet, which keep separate wallets and totals. Both are simulated. **Settings > Demo data** switches to
 other situations, such as no connection or many pending requests.
 
+**Settings > Practise rolling a passphrase** turns rolls of five real dice into words from the EFF Long
+Wordlist, following [Ashigaru Desktop](https://github.com/linkinparkrulz/ashigaru-desktop). First-time setup
+has the same step. The demo forgets the rolls when you leave the screen.
+
 ## Check it
 
 ```sh
@@ -30,7 +34,7 @@ other situations, such as no connection or many pending requests.
 
 | Path | What it holds |
 |---|---|
-| `android/core/model` | Plain Kotlin: amounts, coin selection, sample data and what each action does |
+| `android/core/model` | Plain Kotlin: amounts, coin selection, dice passphrases, sample data and what each action does |
 | `android/core/designsystem` | Theme, icons, components and their previews |
 | `android/app` | Screens and navigation |
 | `android/screenshots` | Every main screen, plus hidden, offline, small and large-type versions |
@@ -43,4 +47,6 @@ other situations, such as no connection or many pending requests.
 - `app.phalanx.demo` is a placeholder app ID. A real release needs its own.
 - Text is English only and not yet in string resources.
 
-Fonts are Inter and IBM Plex Mono, under the SIL Open Font License. The project has no license yet.
+Fonts are Inter and IBM Plex Mono, under the SIL Open Font License. The "EFF Long
+Wordlist" is by the [Electronic Frontier Foundation](https://www.eff.org/dice), used unchanged under
+[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/). The project has no license yet.

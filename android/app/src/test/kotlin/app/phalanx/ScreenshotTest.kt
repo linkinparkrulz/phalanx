@@ -29,6 +29,8 @@ import app.phalanx.model.DemoState
 import app.phalanx.model.SampleData
 import app.phalanx.model.Scenario
 import app.phalanx.model.Threshold
+import app.phalanx.ui.PassphraseModel
+import app.phalanx.ui.PassphraseScreen
 import app.phalanx.ui.Screen
 import app.phalanx.ui.amountDisplay
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -65,6 +67,19 @@ private fun AppIcon() = Box(
     contentAlignment = Alignment.Center,
 ) {
     Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(108.dp))
+}
+
+private fun passphrase(name: String, model: PassphraseModel, size: String = PHONE, fontScale: Float = 1f) =
+    Shot(name, size, fontScale) { PassphraseScreen(testUi(sample()), isOnboarding = true, model) }
+
+/** The example from Ashigaru Desktop's own pictures. */
+private fun rolled(words: Int, unfinished: String = "") = PassphraseModel().apply {
+    begin()
+    listOf("31425", "26134", "54213", "12645", "43561", "65324").take(words).forEach {
+        it.forEach { die -> enter(die.digitToInt()) }
+        addWord()
+    }
+    unfinished.forEach { enter(it.digitToInt()) }
 }
 
 /** Writes the review pictures in android/screenshots when run with recordRoborazziDebug. */
@@ -121,8 +136,13 @@ class ScreenshotTest(private val shot: Shot) {
                 Shot("12-paynyms", route = Route.PayNyms),
                 Shot("13-contact", phone(1000), route = Route.ContactDetail("erin")),
                 Shot("14-network", phone(1480), route = Route.Network),
-                Shot("15-settings", phone(1080), route = Route.Settings),
+                Shot("15-settings", phone(1140), route = Route.Settings),
                 Shot("16-identity-backup", route = Route.IdentityBackup(isOnboarding = true)),
+                passphrase("27-passphrase", PassphraseModel()),
+                passphrase("28-passphrase-word", rolled(2, unfinished = "54213")),
+                passphrase("29-passphrase-review", rolled(6), phone(1030)),
+                passphrase("34-passphrase-word-large-type", rolled(2, unfinished = "54213"), small(860), 2f),
+                passphrase("35-passphrase-review-large-type", rolled(6), small(2480), 2f),
                 Shot("20-wallets-hidden", route = Route.Wallets, state = hidden),
                 Shot("21-proposal-hidden", phone(1740), route = proposal, state = hidden),
                 Shot("22-wallets-offline", route = Route.Wallets, state = offline),

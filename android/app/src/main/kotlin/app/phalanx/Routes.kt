@@ -27,6 +27,7 @@ sealed interface Route {
     @Serializable data object Settings : TopLevel
 
     @Serializable data class IdentityBackup(val isOnboarding: Boolean) : Route, Sensitive
+    @Serializable data class Passphrase(val isOnboarding: Boolean) : Route, Sensitive
     @Serializable data class WalletDetail(val id: String, val tab: WalletTab = WalletTab.History) : Route
     @Serializable data class WalletMembers(val id: String) : Route
     @Serializable data class WalletInfo(val id: String) : Route
