@@ -1,5 +1,6 @@
 # Uses the real Tor network, the real Dojo Bay and real testnet Dojos that people share there. Those can be down, so a
-# failure here isn't always a fault in the code. It only reads, and runs only when the code that connects has changed.
+# failure here isn't always a fault in the code. It leaves only notes that expire within minutes, and runs only when the
+# code that connects has changed.
 name: Real testnet Dojo
 
 on:
@@ -8,6 +9,9 @@ on:
     paths:
       - android/core/dojo/src/main/**
       - android/dojotest/src/androidTest/**
+      - android/core/collaboration/src/main/**
+      - android/infrastructure/*/src/main/**
+      - android/messagingtest/src/**
       - .github/workflows/dojo-live.yml
 
 permissions:
@@ -19,6 +23,14 @@ concurrency:
 
 jobs:
   connect:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: dojotest
+            test: app.phalanx.dojotest.PhoneTest#aRealTestnetDojoAnswers
+          - module: messagingtest
+            test: app.phalanx.messagingtest.PhoneTest#threePeopleAgreeOverARealSoroban
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -44,9 +56,9 @@ jobs:
           api-level: 35
           arch: x86_64
           working-directory: android
-          script: ./gradlew :dojotest:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.live=true -Pandroid.testInstrumentationRunnerArguments.class=app.phalanx.dojotest.PhoneTest#aRealTestnetDojoAnswers
+          script: ./gradlew :${{ matrix.module }}:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.live=true -Pandroid.testInstrumentationRunnerArguments.class=${{ matrix.test }}
       - name: Show what it found
         if: always()
         run: |
-          grep -rh ' DojoLive' dojotest/build/outputs/androidTest-results || true
-          grep -rhA 12 '<failure' --include='TEST-*.xml' dojotest/build/outputs/androidTest-results || true
+          grep -rhE ' (Dojo|Messages)Live' ${{ matrix.module }}/build/outputs/androidTest-results || true
+          grep -rhA 12 '<failure' --include='TEST-*.xml' ${{ matrix.module }}/build/outputs/androidTest-results || true

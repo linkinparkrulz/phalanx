@@ -3,15 +3,17 @@
 A planned Android Bitcoin wallet: a personal wallet and PayNym, with shared 2-of-2, 2-of-3 or 3-of-5
 accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-wallet](docs/collaborative-wallet/README.md).
 
-**Nothing here can hold Bitcoin yet.** There are three separate apps:
+**Nothing here can hold Bitcoin yet.** There are four separate apps:
 
 - **Phalanx Demo** shows every planned screen with sample data. It has no keys and no signing.
 - **Phalanx Signing Test** has the real signing library and secure storage, with a practice wallet whose
   members all live on one phone. It can't see or send coins, so never pay to its addresses.
 - **Phalanx Dojo Test** connects to a real testnet Dojo through Tor. It looks up addresses and sends transactions
   that another wallet signed. It has no wallet keys.
+- **Phalanx Messages Test** lets three phones agree on a shared wallet, with encrypted messages through a Soroban over
+  Tor. It makes a throwaway payment code, and stops where making the wallet would begin.
 
-The first two have no network permission, and the third has no keys. Never type real recovery words or mainnet credentials into them.
+The first two have no network permission, and the other two have no wallet keys. Never type real recovery words or mainnet credentials into them.
 
 ## Try it
 
@@ -23,6 +25,7 @@ cd android
 ./gradlew :app:installDebug           # the demo
 ./gradlew :signingtest:installDebug   # the signing test
 ./gradlew :dojotest:installDebug      # the Dojo test
+./gradlew :messagingtest:installDebug # the messages test. Add -Pperson=Alice for a copy of its own with that name
 ```
 
 The demo's first screen has the real choices: create a wallet, restore one, or restore your part in a shared
@@ -46,7 +49,8 @@ has the same step. The demo forgets the rolls when you leave the screen.
 ```
 
 To test against a real Dojo and two Sorobans on your own computer, see
-[infrastructure/dojo-test](infrastructure/dojo-test/README.md).
+[infrastructure/dojo-test](infrastructure/dojo-test/README.md). To test messages through a real Soroban, run
+`infrastructure/soroban-test/test.sh`.
 
 ## Layout
 
@@ -57,6 +61,11 @@ To test against a real Dojo and two Sorobans on your own computer, see
 | `android/signingtest` | The signing test app |
 | `android/core/dojo` | Tor, Dojo, Soroban and Dojo Bay, without Android code. See [how it works](docs/dojo-connection.md) |
 | `android/dojotest` | The Dojo test app |
+| `android/core/collaboration` | Invitations and sessions between people, whatever carries the messages. See [how it works](docs/messaging.md) |
+| `android/infrastructure/soroban` | Carries those messages through Soroban, encrypted by Ashigaru's client |
+| `android/infrastructure/ashigaru-client` | The parts of Ashigaru's own source that this needs, unchanged. GPLv3 |
+| `android/messagingtest` | The messages test app |
+| `infrastructure/soroban-test` | Runs three programs against a real Soroban server on this computer |
 | `infrastructure/dojo-test` | Starts a real Dojo, two Sorobans and Bitcoin on a private Tor network |
 | `android/core/model` | Plain Kotlin: amounts, coin selection, dice passphrases, sample data and what each action does |
 | `android/core/designsystem` | Theme, icons, components and their previews |
@@ -66,10 +75,12 @@ To test against a real Dojo and two Sorobans on your own computer, see
 ## What the demo leaves open
 
 - `SpendPlan`, `Proposal` and the other model classes describe the demo, not a wallet or message format.
-- The demo doesn't use the signing library or the Dojo connection yet. PayNym isn't in any app.
+- The demo doesn't use the signing library or the Dojo connection yet. PayNym is only in the Dojo test,
+  to show who runs a Dojo.
 - `app.phalanx.demo` is a placeholder app ID. A real release needs its own.
 - Text is English only and not yet in string resources.
 
 Fonts are Inter and IBM Plex Mono, under the SIL Open Font License. The "EFF Long
 Wordlist" is by the [Electronic Frontier Foundation](https://www.eff.org/dice), used unchanged under
-[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/). The project has no license yet.
+[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/). The project has no license yet, but Ashigaru's code limits the choice for an app that
+contains it: see [its README](android/infrastructure/ashigaru-client/README.md).
