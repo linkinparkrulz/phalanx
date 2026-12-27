@@ -1,0 +1,26 @@
+[package]
+name = "phalanx-signer"
+description = "One member's share of a Phalanx wallet: setup, signing, backup and storage"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+# Frostsnap's software libraries, at the revision examined in the feasibility report.
+frostsnap_core = { git = "https://github.com/frostsnap/frostsnap", rev = "081e687385065d8009806fe4e8c1fd1c566dd7d9" }
+frost_backup = { git = "https://github.com/frostsnap/frostsnap", rev = "081e687385065d8009806fe4e8c1fd1c566dd7d9" }
+bitcoin = { version = "0.32", features = ["serde"] }
+miniscript = "12"
+# Must stay the version Frostsnap uses: only one SQLite can be linked. SQLCipher replaces it.
+rusqlite = { version = "0.31", features = ["bundled-sqlcipher-vendored-openssl"] }
+rand = "0.8"
+thiserror = "2"
+uniffi = "0.33"
+zeroize = { version = "1", features = ["derive"] }
+bincode = { version = "2.0.1", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"

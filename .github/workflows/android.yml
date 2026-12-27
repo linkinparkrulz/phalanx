@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: android
@@ -23,6 +23,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Install Rust and the Android compiler
+        run: |
+          (cd ../rust && (rustup show active-toolchain || rustup toolchain install))
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          # Compiling takes most of this job, so keep the result even if a later test fails.
+          cache-on-failure: true
       - uses: gradle/actions/setup-gradle@v5
       - name: Test, lint and build
         run: ./gradlew test lintDebug assembleDebug
@@ -31,3 +40,37 @@ jobs:
           name: phalanx-demo-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: phalanx-signing-test-apk
+          path: android/signingtest/build/outputs/apk/debug/signingtest-debug.apk
+          if-no-files-found: error
+      # The runner's own tools leave too little room for two Android system images.
+      - name: Make room for the emulators
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Android replaced its whole Keystore in version 12, so both kinds are tested.
+      - name: Test signing on the oldest supported Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          arch: x86_64
+          working-directory: android
+          script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest
+      - name: Test signing on a recent Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          working-directory: android
+          script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest
+      # Gradle's own output only says that a test failed.
+      - name: Show what failed on the emulators
+        if: failure()
+        run: grep -rhA 25 '<failure' --include='TEST-*.xml' */build/outputs/androidTest-results core/*/build/outputs/androidTest-results || true
