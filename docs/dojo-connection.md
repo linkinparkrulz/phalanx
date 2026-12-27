@@ -1,0 +1,57 @@
+# The Dojo connection
+
+`android/core/dojo` connects to a Dojo, its Soroban and Dojo Bay through Tor. `android/dojotest` is an app to try it with.
+Testnet4 only, and no wallet keys anywhere in it.
+
+## Where it comes from
+
+These parts are adapted from Sentinel's Dojo connection, in
+[sentinel-android-dojobay](https://github.com/tetragrammalol/sentinel-android-dojobay) (commit cd6d818), which is public domain
+(Unlicense) and newer than [Sentinel-Watch-OSP/sentinel-android](https://github.com/Sentinel-Watch-OSP/sentinel-android):
+
+| Here | From Sentinel | What changed |
+|---|---|---|
+| `TorSocks` | `TorIsolatedSocks` | Shorter |
+| `Tor` | `SentinelTorManager` | No Android code. Restarts a stuck start the same way |
+| `DojoBay`, `PaymentCode` | `DojoBaySignatures`, `DojoBayTrust`, `DojoBaySource` | Uses only the signed copy of a listing, so it needn't compare the unsigned one |
+| `Pairing`, `Dojo` | Ideas only | Written for testnet4 and single addresses |
+
+Signature checks and address handling use ACINQ's `bitcoin-kmp` instead of Sentinel's bundled bitcoinj. Tor 0.4.9.16 runs
+inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
+
+## What it guarantees
+
+- **Tor or nothing.** The only sockets it can open lead to Tor. There is no other server it falls back to, and it
+  doesn't follow redirects. A failed request is repeated once, on new Tor circuits, to the same address.
+- **Only onion addresses.** A Dojo on a home network or a normal website address is refused.
+- **Separate circuits.** The Dojo, Soroban and Dojo Bay each get their own, so Tor relays can't link them.
+- **The network is proven first.** It asks the Dojo for testnet4's first block. No address or transaction is sent until the
+  Dojo has it. Page names such as `/test/v2` prove nothing: older Dojos use them for testnet3.
+- **Zero is never a guess.** While its index is starting or down, a Dojo reports a balance of 0 and no error. So a zero only
+  counts if `/seen` also says that the address was never used. Otherwise the balance is "unknown".
+- **Sending twice is safe.** If the connection breaks while sending, the app says that it doesn't know. The same
+  transaction can be sent again.
+- **Dojo Bay is checked.** Its known operator must have signed for the address, and each Dojo's owner for the pairing details.
+
+## What to know about Soroban
+
+A Dojo tells its users where its Soroban is, unless its owner turned that off.
+
+- **Messages cross between Dojos.** Sorobans pass notes on to each other, so people who use different Dojos can exchange
+  messages. Tested with two local servers, not yet on the real network.
+- **"Success" doesn't mean delivered.** A Soroban that has lost its connection to the others accepts notes that nobody else
+  will see. The setup and signing messages therefore need numbers, confirmations and resending.
+- **Notes disappear** after 1 to 5 minutes, and anyone who knows a board's name can read or delete them.
+- The list of Sorobans includes the Dojo's own under another address, and leaves out the `/rpc` page. `checkReach` allows for both.
+
+## Privacy
+
+The Dojo's owner sees every address that is looked up, and when. That is true of any server a wallet asks. Using your own
+Dojo avoids it. The API key is encrypted on the phone with a key that can't leave it, and isn't backed up.
+
+## Not done yet
+
+- Pairing by QR code.
+- Use by the wallet: this isn't connected to the signing library or the demo.
+- Dojo Bay's signatures carry no date, so it could still show details that an owner has replaced.
+- An independent review.

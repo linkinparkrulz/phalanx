@@ -1,0 +1,51 @@
+# Uses the real Tor network, the real Dojo Bay and real testnet Dojos that people share there. Those can be down, so a
+# failure here isn't always a fault in the code. It only reads, and runs only when the code that connects has changed.
+name: Real testnet Dojo
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - android/core/dojo/src/main/**
+      - .github/workflows/dojo-live.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dojo-live
+  cancel-in-progress: true
+
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Connect from an Android phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          working-directory: android
+          script: ./gradlew :dojotest:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.live=true -Pandroid.testInstrumentationRunnerArguments.class=app.phalanx.dojotest.PhoneTest#aRealTestnetDojoAnswers
+      - name: Show what it found
+        if: always()
+        run: |
+          grep -rh ' DojoLive' dojotest/build/outputs/androidTest-results || true
+          grep -rhA 12 '<failure' --include='TEST-*.xml' dojotest/build/outputs/androidTest-results || true

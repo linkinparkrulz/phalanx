@@ -27,4 +27,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "phalanx"
-include(":app", ":core:designsystem", ":core:model", ":core:signer", ":signingtest")
+include(":app", ":core:designsystem", ":core:dojo", ":core:model", ":core:signer", ":signingtest", ":dojotest")
