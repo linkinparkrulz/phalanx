@@ -21,7 +21,7 @@ Show the logo, **PHALANX** and the line *Collective defence. Individual sovereig
 **Rolling a passphrase**
 
 1. Explain a passphrase, not a password: several words, best chosen with dice. Say that it also opens the backup. Ask whether the user has dice.
-2. With dice, use one screen per word: "Word 3", five dice fields that take 1 to 6 and move on by themselves, the matching word as soon as all five are filled, and the bits each word adds.
+2. With dice, use one screen per word: "Word 3", five dice filled by tapping pictures of the six faces, which move on by themselves and can be tapped to correct, the matching word as soon as all five are filled, and the bits each word adds. Do not use a keyboard here, so no keyboard app sees the rolls.
 3. After six words, review each word beside pictures of its five dice, the joined passphrase, total bits and the master fingerprint. Offer **Add another word**.
 4. Ask the user to write down the passphrase and fingerprint, including the dashes. Creating the wallet stays off until they confirm they have.
 5. Without dice, offer to stop and come back, or to type a passphrase twice. Show the fingerprint and a warning if it looks weak.
