@@ -19,6 +19,7 @@ import app.phalanx.Route
 import app.phalanx.designsystem.AppCard
 import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
+import app.phalanx.designsystem.IconAction
 import app.phalanx.designsystem.AppScaffold
 import app.phalanx.designsystem.AppTextField
 import app.phalanx.designsystem.AppType
@@ -44,7 +45,9 @@ import app.phalanx.model.Scenario
 
 @Composable
 fun WelcomeScreen(ui: Ui) = AppScaffold(
-    "Phalanx", AppIcons.Network, "Network settings", { ui.go(Route.OnboardingNetwork) },
+    "Phalanx",
+    navigation = null,
+    actions = { IconAction(AppIcons.Network, "Network settings", { ui.go(Route.OnboardingNetwork) }) },
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
         Image(painterResource(DesignR.drawable.logo), contentDescription = null, Modifier.size(96.dp))

@@ -126,7 +126,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
     BackHandler(step != SendStep.Details, goBack)
     when (step) {
         SendStep.Details -> DetailScreen(
-            ui, "Send", showsAmounts = true,
+            ui, "Send",
             bottomBar = { WalletBar(ui, wallet, WalletPage.Send) },
             mainAction = { PrimaryButton("Review", { step = SendStep.Review }, enabled = plan != null && isRecipientValid) },
         ) {
@@ -184,7 +184,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
             AppTextField(label, { label = it.take(60) }, "Label", support = "Everyone who reviews the proposal sees this")
         }
         SendStep.Coins -> DetailScreen(
-            ui, "Choose coins", showsAmounts = true, onBack = goBack,
+            ui, "Choose coins", onBack = goBack,
             header = {
                 val total = wallet.coins.filter { it.id in chosenIds }.map { it.amount }.total()
                 BalanceHeader("Total chosen", total, Sats.Zero)
@@ -193,7 +193,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
         ) {
             CoinPicker(ui.state, wallet, chosenIds, onChange = { chosenIds = it })
         }
-        SendStep.Review -> DetailScreen(ui, "Review proposal", showsAmounts = true, onBack = goBack) {
+        SendStep.Review -> DetailScreen(ui, "Review proposal", onBack = goBack) {
             if (plan == null) {
                 EmptyState(AppIcons.Coins, "These coins are no longer free", "Go back and check the amount.")
                 return@DetailScreen
@@ -215,7 +215,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RateSlider(rate: Int, description: String, onChange: (Int) -> Unit) = Column {
-    val colors = SliderDefaults.colors(activeTrackColor = AppColors.ArcticBlue, inactiveTrackColor = AppColors.MutedSteel)
+    val colors = SliderDefaults.colors(activeTrackColor = AppColors.ArcticBlue, inactiveTrackColor = AppColors.Outline)
     Text(description, style = AppType.body, color = AppColors.TextPrimary)
     val state = remember { SliderState(rate.toFloat(), trackRange = SLOWEST.toFloat()..FASTEST.toFloat()) }
     SideEffect { state.value = rate.toFloat() }
@@ -325,7 +325,7 @@ private fun CoinPicker(state: DemoState, wallet: Wallet, chosenIds: List<String>
 
 @Composable
 fun CoinDetailScreen(ui: Ui, wallet: Wallet, coin: Coin) = DetailScreen(
-    ui, "Coin", showsAmounts = true,
+    ui, "Coin",
     header = { BalanceHeader(if (coin.isChange) "Change from an earlier payment" else "Received", coin.amount, Sats.Zero) },
 ) {
     var isLabelling by remember { mutableStateOf(false) }
@@ -367,7 +367,7 @@ private enum class ProposalQuestion { Approve, Reject, Cancel }
 
 @Composable
 fun ProposalScreen(ui: Ui, proposal: Proposal, wallet: Wallet) = DetailScreen(
-    ui, "Proposal", showsAmounts = true,
+    ui, "Proposal",
     header = { BalanceHeader("Leaves ${wallet.name}, fee included", -proposal.plan.leaving, Sats.Zero) },
 ) {
     var question by remember { mutableStateOf<ProposalQuestion?>(null) }
@@ -467,7 +467,7 @@ fun DemoControls(text: String, content: @Composable () -> Unit) {
 
 @Composable
 fun ProposalTransactionScreen(ui: Ui, proposal: Proposal, wallet: Wallet) =
-    DetailScreen(ui, "Inspect transaction", showsAmounts = true) {
+    DetailScreen(ui, "Inspect transaction") {
         val plan = proposal.plan
         BodyText("Check this against what you agreed. Your phone works these figures out itself and doesn't rely on whoever started the proposal.")
         TransactionParts("Spends ${plural(plan.inputs.size, "coin")}", plan.inputs.map { TxPart(it.address, it.amount, isOwned = true) })

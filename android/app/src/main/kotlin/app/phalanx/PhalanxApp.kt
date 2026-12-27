@@ -124,7 +124,7 @@ fun PhalanxApp(viewModel: DemoViewModel = viewModel()) {
 
 @Composable
 private fun Menu(selected: MenuEntry?, actionCount: Int, onSelect: (MenuEntry) -> Unit) =
-    ModalDrawerSheet(drawerShape = AppShapes.dialog, drawerContainerColor = AppColors.DarkGunmetal) {
+    ModalDrawerSheet(drawerShape = AppShapes.dialog, drawerContainerColor = AppColors.Graphite) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
             Text("Phalanx", Modifier.padding(16.dp), style = AppType.screenTitle, color = AppColors.TextPrimary)
             menu.forEach { item ->
@@ -141,7 +141,7 @@ private fun Menu(selected: MenuEntry?, actionCount: Int, onSelect: (MenuEntry) -
                     shape = AppShapes.control,
                     colors = NavigationDrawerItemDefaults.colors(
                         selectedContainerColor = AppColors.SlateBlue,
-                        unselectedContainerColor = AppColors.DarkGunmetal,
+                        unselectedContainerColor = AppColors.Graphite,
                     ),
                 )
                 Spacer(Modifier.height(4.dp))

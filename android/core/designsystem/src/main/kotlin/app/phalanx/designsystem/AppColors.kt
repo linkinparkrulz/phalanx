@@ -4,28 +4,29 @@ import androidx.compose.ui.graphics.Color
 
 /** The palette from docs/collaborative-wallet/DESIGN.md. ContrastTest checks the pairs in use. */
 object AppColors {
-    val Midnight = Color(0xFF101419)
-    val DarkGunmetal = Color(0xFF161C22)
-    val Gunmetal = Color(0xFF1D252D)
-    val LightGunmetal = Color(0xFF27323D)
+    val Ink = Color(0xFF101419)
+    val Charcoal = Color(0xFF202020)
+    val Graphite = Color(0xFF272727)
+    val Grey = Color(0xFF2D2D2D)
+    val LightGrey = Color(0xFF3A3A3A)
 
-    val Steel = Color(0xFF354350)
-    val MutedSteel = Color(0xFF526373)
+    val Divider = Color(0xFF464646)
+    val Outline = Color(0xFF7A7A7A)
 
     val ArcticBlue = Color(0xFF5A9FD4)
     val IceBlue = Color(0xFF82BCE8)
     val DeepBlue = Color(0xFF28618F)
     val SlateBlue = Color(0xFF233D53)
 
-    val TextPrimary = Color(0xFFE8EDF2)
-    val TextSecondary = Color(0xFFA2B0BD)
-    val TextMuted = Color(0xFF8494A4)
-    val TextDisabled = Color(0xFF526373)
+    val TextPrimary = Color(0xFFEAEAEA)
+    val TextSecondary = Color(0xFFBAB9B9)
+    val TextMuted = Color(0xFF9E9E9E)
+    val TextDisabled = Color(0xFF7A7A7A)
     val White = Color(0xFFFFFFFF)
 
     val Success = Color(0xFF64B58A)
     val Warning = Color(0xFFD5A458)
-    val Error = Color(0xFFD46868)
+    val Error = Color(0xFFE07676)
     val Information = Color(0xFF72ABDA)
     val Special = Color(0xFFA394C7)
 }

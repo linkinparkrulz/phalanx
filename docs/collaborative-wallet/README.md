@@ -1,6 +1,6 @@
 **Collaborative Bitcoin wallet — development handoff v0.1.0**
 
-Build a standalone Android app for shared Bitcoin custody. Use Frostsnap's software libraries first if suitable. Hardware integration and a personal spending wallet are out of scope. Keep the design familiar to Sentinel and Ashigaru users, with original branding, compact layouts and a blue/gunmetal palette.
+Build a standalone Android app for shared Bitcoin custody. Use Frostsnap's software libraries first if suitable. Hardware integration and a personal spending wallet are out of scope. Keep the design familiar to Sentinel and Ashigaru users, with original branding, compact layouts and a blue/grey palette.
 
 ## Start here
 

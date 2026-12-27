@@ -15,6 +15,7 @@ import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.AppScaffold
 import app.phalanx.designsystem.EmptyState
 import app.phalanx.designsystem.IconAction
+import app.phalanx.designsystem.MenuButton
 import app.phalanx.designsystem.NetworkIndicator
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.Tone
@@ -115,24 +116,22 @@ private fun Missing(ui: Ui) = DetailScreen(ui, "Not found") {
     EmptyState(AppIcons.Info, "This is no longer here", "It was removed, or the demo started over.")
 }
 
-/** A menu destination, with balance hiding and the network one tap away. */
+/** A menu destination, with the menu and the network one tap away. */
 @Composable
 fun TopScreen(
     ui: Ui,
     title: String,
-    showLogo: Boolean = false,
+    isTitleShown: Boolean = true,
     header: (@Composable ColumnScope.() -> Unit)? = null,
     mainAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = AppScaffold(
-    title, AppIcons.Menu, "Open menu", ui.openMenu,
-    showLogo = showLogo,
+    title,
+    navigation = { MenuButton(ui.openMenu) },
+    isTitleShown = isTitleShown,
     header = header,
     mainAction = mainAction,
-    actions = {
-        BalanceToggle(ui)
-        NetworkIndicator(ui.state.network.isOnline) { ui.go(Route.Network) }
-    },
+    actions = { NetworkIndicator(ui.state.network.isOnline) { ui.go(Route.Network) } },
 ) {
     OfflineBanner(ui)
     content()
@@ -142,30 +141,19 @@ fun TopScreen(
 fun DetailScreen(
     ui: Ui,
     title: String,
-    showsAmounts: Boolean = false,
     onBack: () -> Unit = ui.back,
     header: (@Composable ColumnScope.() -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     mainAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = AppScaffold(
-    title, AppIcons.Back, "Back", onBack,
-    actions = { if (showsAmounts) BalanceToggle(ui) },
+    title,
+    navigation = { IconAction(AppIcons.Back, "Back", onBack) },
     header = header,
     bottomBar = bottomBar,
     mainAction = mainAction,
     content = content,
 )
-
-@Composable
-private fun BalanceToggle(ui: Ui) {
-    val isHidden = ui.state.settings.hideBalances
-    IconAction(
-        if (isHidden) AppIcons.EyeOff else AppIcons.Eye,
-        if (isHidden) "Show balances" else "Hide balances",
-        onClick = { ui.act(DemoAction.ToggleBalances) },
-    )
-}
 
 @Composable
 fun OfflineBanner(ui: Ui) {

@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 
 /** Original outlined icons on a 24 dp grid. */
 object AppIcons {
-    val Menu = icon("M4 7H20M4 12H20M4 17H20")
     val Back = icon("M20 12H4M10 6L4 12L10 18")
     val Forward = icon("M9 6L15 12L9 18")
     val More = icon("M12 5.5V5.6M12 12V12.1M12 18.5V18.6", width = 2.6f)
@@ -20,7 +19,8 @@ object AppIcons {
     val Activity = icon("M3 12H7L10 5L14 19L17 12H21")
     val People = icon(circle(9f, 8.5f, 3.5f) + "M3 19.5C3 15.8 5.6 14 9 14S15 15.8 15 19.5M15.5 5.3A3.5 3.5 0 0 1 15.5 11.7M17.5 14.4C19.8 15 21 16.8 21 19.5")
     val Person = icon(circle(12f, 8f, 3.7f) + "M5 20C5 16 8 14 12 14S19 16 19 20")
-    val Network = icon(circle(12f, 12f, 8.5f) + "M3.5 12H20.5M12 3.5C7.5 8.5 7.5 15.5 12 20.5M12 3.5C16.5 8.5 16.5 15.5 12 20.5")
+    /** Signal arcs with a needle, like the connection icon in Sentinel. */
+    val Network = icon("M4.09 10.86A11 11 0 0 1 13.53 7.61M16.82 8.61A11 11 0 0 1 19.91 10.86M7.42 13.75A6.6 6.6 0 0 1 12.23 11.90M15.50 12.90A6.6 6.6 0 0 1 16.58 13.75", width = 2.2f, cap = StrokeCap.Butt, fill = "M16.1 6.2L13.75 19A1.8 1.8 0 1 1 10.3 17.9Z")
     val Settings = icon("M4 8H12M18 8H20M4 16H6M12 16H20" + circle(15f, 8f, 2.6f) + circle(9f, 16f, 2.6f))
     val Receive = icon("M12 4V16M7 11L12 16L17 11M5 20H19")
     val Send = icon("M12 16V4M7 9L12 4L17 9M5 20H19")
@@ -47,14 +47,19 @@ object AppIcons {
     private fun circle(x: Float, y: Float, r: Float) =
         "M${x - r} ${y}A$r $r 0 1 1 ${x + r} ${y}A$r $r 0 1 1 ${x - r} ${y}Z"
 
-    private fun icon(path: String, width: Float = 1.7f): ImageVector =
+    private fun icon(
+        path: String,
+        width: Float = 1.7f,
+        cap: StrokeCap = StrokeCap.Round,
+        fill: String = "",
+    ): ImageVector =
         ImageVector.Builder(
             defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
         ).addPath(
             pathData = addPathNodes(path),
             stroke = SolidColor(Color.White),
             strokeLineWidth = width,
-            strokeLineCap = StrokeCap.Round,
+            strokeLineCap = cap,
             strokeLineJoin = StrokeJoin.Round,
-        ).build()
+        ).addPath(addPathNodes(fill), fill = SolidColor(Color.White)).build()
 }

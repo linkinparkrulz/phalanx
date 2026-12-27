@@ -288,7 +288,7 @@ fun QrCodeView(seed: String, modifier: Modifier = Modifier) {
             for (row in 0 until MockQr.SIZE) for (column in 0 until MockQr.SIZE) {
                 if (qr.isDark(row, column)) {
                     // A hair of overlap keeps gaps from showing between cells.
-                    drawRect(AppColors.Midnight, Offset(column * cell, row * cell), Size(cell + 0.5f, cell + 0.5f))
+                    drawRect(AppColors.Ink, Offset(column * cell, row * cell), Size(cell + 0.5f, cell + 0.5f))
                 }
             }
         }

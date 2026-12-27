@@ -1,10 +1,10 @@
-**Design system — blue and gunmetal**
+**Design system — Sentinel greys and blue**
 
 Use Sentinel as the primary layout reference for accounts, balances and history. Take visual restraint and technical typography from Ashigaru, and coin control and collaboration patterns from Samourai. Use original branding, assets and icons. Collect reference screenshots for the intended app versions before final visual review.
 
 ## Character
 
-Dark, compact, functional and readable. Use flat surfaces, subtle separators and minimal elevation. Let blue guide attention. Rough visual distribution: 65% dark background, 25% gunmetal surfaces, 7% blue, 3% status colours. No decorative gradients, oversized cards, pill-heavy controls, promotional screens or unnecessary animation. Use a custom Material 3 theme; disable wallpaper colours and excessive tinting.
+Dark, compact, functional and readable. Use flat surfaces, subtle separators and minimal elevation. Let blue guide attention. Rough visual distribution: 65% grey background, 25% darker grey header and bars, 7% blue, 3% status colours. No decorative gradients, oversized cards, pill-heavy controls, promotional screens or unnecessary animation. Use a custom Material 3 theme; disable wallpaper colours and excessive tinting.
 
 ## Palette
 
@@ -12,24 +12,25 @@ The [Compose palette](samples/AppColors.kt) contains the same tokens. Values are
 
 | Token | Hex | Role |
 |---|---|---|
-| Midnight | `#101419` | App background |
-| DarkGunmetal | `#161C22` | Navigation and secondary background |
-| Gunmetal | `#1D252D` | Wallet cards and surfaces |
-| LightGunmetal | `#27323D` | Selected and interactive surfaces |
-| Steel | `#354350` | Dividers and borders |
-| MutedSteel | `#526373` | Disabled elements |
+| Ink | `#101419` | QR codes, logo figures, text on light blue |
+| Charcoal | `#202020` | Header, balance and bottom bar |
+| Graphite | `#272727` | Drawer and dialogs |
+| Grey | `#2D2D2D` | App background and rows |
+| LightGrey | `#3A3A3A` | Notices, menus and disabled buttons |
+| Divider | `#464646` | Dividers |
+| Outline | `#7A7A7A` | Button and field outlines |
 | ArcticBlue | `#5A9FD4` | Primary accent |
 | IceBlue | `#82BCE8` | Active elements |
 | DeepBlue | `#28618F` | Primary button background |
 | SlateBlue | `#233D53` | Selected navigation |
-| TextPrimary | `#E8EDF2` | Balances and primary text |
-| TextSecondary | `#A2B0BD` | Secondary labels |
-| TextMuted | `#8494A4` | Supporting information |
-| TextDisabled | `#526373` | Disabled text only |
+| TextPrimary | `#EAEAEA` | Balances and primary text |
+| TextSecondary | `#BAB9B9` | Secondary labels |
+| TextMuted | `#9E9E9E` | Supporting information |
+| TextDisabled | `#7A7A7A` | Disabled text only |
 | White | `#FFFFFF` | Button labels |
 | Success | `#64B58A` | Received, connected, confirmed |
 | Warning | `#D5A458` | Pending or awaiting action |
-| Error | `#D46868` | Errors and destructive actions |
+| Error | `#E07676` | Errors and destructive actions |
 | Information | `#72ABDA` | Informational states |
 | Special | `#A394C7` | Reserved |
 

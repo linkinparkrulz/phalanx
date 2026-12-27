@@ -71,7 +71,7 @@ fun PrimaryButton(
     colors = ButtonDefaults.buttonColors(
         containerColor = AppColors.DeepBlue,
         contentColor = AppColors.White,
-        disabledContainerColor = AppColors.LightGunmetal,
+        disabledContainerColor = AppColors.LightGrey,
         disabledContentColor = AppColors.TextMuted,
     ),
 ) { ButtonLabel(text, icon) }
@@ -83,7 +83,7 @@ fun SecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-) = OutlineButton(text, onClick, modifier, enabled, icon, AppColors.TextPrimary, AppColors.MutedSteel)
+) = OutlineButton(text, onClick, modifier, enabled, icon, AppColors.TextPrimary, AppColors.Outline)
 
 @Composable
 fun DestructiveButton(
@@ -108,7 +108,7 @@ private fun OutlineButton(
     enabled = enabled,
     shape = AppShapes.control,
     contentPadding = buttonPadding,
-    border = BorderStroke(1.dp, if (enabled) border else AppColors.Steel),
+    border = BorderStroke(1.dp, if (enabled) border else AppColors.Divider),
     colors = ButtonDefaults.outlinedButtonColors(
         contentColor = content,
         disabledContentColor = AppColors.TextDisabled,
@@ -178,7 +178,7 @@ private fun fieldColors() = TextFieldDefaults.colors(
     errorContainerColor = Color.Transparent,
     focusedIndicatorColor = AppColors.ArcticBlue,
     unfocusedIndicatorColor = AppColors.TextMuted,
-    disabledIndicatorColor = AppColors.MutedSteel,
+    disabledIndicatorColor = AppColors.Outline,
     focusedLabelColor = AppColors.IceBlue,
     unfocusedLabelColor = AppColors.TextSecondary,
     errorLabelColor = AppColors.TextPrimary,
@@ -242,7 +242,7 @@ fun ConfirmationDialog(
         TextButton(onDismiss) { Text(dismiss, style = AppType.button, color = AppColors.TextPrimary) }
     },
     shape = AppShapes.dialog,
-    containerColor = AppColors.DarkGunmetal,
+    containerColor = AppColors.Graphite,
 )
 
 /** Asks for one line of text, such as a label or name. */
@@ -268,7 +268,7 @@ fun TextEntryDialog(
             TextButton(onDismiss) { Text("Cancel", style = AppType.button, color = AppColors.TextPrimary) }
         },
         shape = AppShapes.dialog,
-        containerColor = AppColors.DarkGunmetal,
+        containerColor = AppColors.Graphite,
     )
 }
 

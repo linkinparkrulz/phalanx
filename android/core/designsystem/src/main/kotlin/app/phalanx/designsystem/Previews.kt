@@ -29,7 +29,7 @@ annotation class ComponentPreviews
 @Composable
 private fun Gallery(amounts: AmountDisplay = AmountDisplay(), content: @Composable ColumnScope.() -> Unit) =
     PhalanxTheme(amounts) {
-        Surface(color = AppColors.Gunmetal) {
+        Surface(color = AppColors.Grey) {
             Column(
                 Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -77,7 +77,7 @@ fun WalletsScreen(ui: Ui) {
     val wallets = ui.state.visibleWallets
     val total = if (ui.state.network.bitcoin == BitcoinNetwork.Testnet) "Total test coins, worth nothing" else "Total balance"
     TopScreen(
-        ui, "Wallets", showLogo = true,
+        ui, "Wallets", isTitleShown = false,
         header = if (wallets.isEmpty()) null else ({
             BalanceHeader(total, wallets.map { it.confirmed }.total(), wallets.map { it.pending }.total())
         }),
@@ -149,7 +149,7 @@ fun WalletBar(ui: Ui, wallet: Wallet, page: WalletPage) {
 fun WalletDetailScreen(ui: Ui, wallet: Wallet, initialTab: WalletTab) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     DetailScreen(
-        ui, wallet.name, showsAmounts = true,
+        ui, wallet.name,
         header = {
             BalanceHeader(
                 "${wallet.threshold.required} of ${wallet.threshold.total} people must approve", wallet.confirmed, wallet.pending,
@@ -360,7 +360,7 @@ fun amountKeyboard(denomination: Denomination) =
 @Composable
 fun TransactionScreen(ui: Ui, wallet: Wallet, transaction: Transaction) =
     DetailScreen(
-        ui, if (transaction.isIncoming) "Received" else "Sent", showsAmounts = true,
+        ui, if (transaction.isIncoming) "Received" else "Sent",
         header = {
             BalanceHeader(
                 if (transaction.isIncoming) "Added to ${wallet.name}" else "Left ${wallet.name}, fee included",
@@ -431,7 +431,7 @@ fun OverflowMenu(label: String, items: List<Pair<String, () -> Unit>>) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         IconAction(AppIcons.More, label, { isOpen = true })
-        DropdownMenu(isOpen, { isOpen = false }, containerColor = AppColors.LightGunmetal) {
+        DropdownMenu(isOpen, { isOpen = false }, containerColor = AppColors.LightGrey) {
             items.forEach { (title, onClick) ->
                 DropdownMenuItem({ Text(title, style = AppType.body) }, {
                     isOpen = false

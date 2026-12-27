@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -79,25 +81,23 @@ private val gutter = 16.dp
 @Composable
 fun AppScaffold(
     title: String,
-    navigationIcon: ImageVector,
-    navigationLabel: String,
-    onNavigation: () -> Unit,
+    navigation: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
-    showLogo: Boolean = false,
+    isTitleShown: Boolean = true,
     header: (@Composable ColumnScope.() -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     mainAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
-) = Surface(Modifier.fillMaxSize(), color = AppColors.Midnight) {
+) = Surface(Modifier.fillMaxSize(), color = AppColors.Charcoal) {
     val isMainActionPinned = LocalDensity.current.fontScale <= 1.3f
     Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
         DemoNotice()
-        AppTopBar(title, navigationIcon, navigationLabel, onNavigation, actions, showLogo)
-        Column(Modifier.weight(1f).fillMaxWidth().background(AppColors.Gunmetal), horizontalAlignment = Alignment.CenterHorizontally) {
+        AppTopBar(title, navigation, actions, isTitleShown)
+        Column(Modifier.weight(1f).fillMaxWidth().background(AppColors.Grey), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (header != null) {
                     Column(
-                        Modifier.fillMaxWidth().background(AppColors.Midnight),
+                        Modifier.fillMaxWidth().background(AppColors.Charcoal),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         content = header,
                     )
@@ -122,29 +122,27 @@ fun AppScaffold(
 @Composable
 fun AppTopBar(
     title: String,
-    navigationIcon: ImageVector,
-    navigationLabel: String,
-    onNavigation: () -> Unit,
+    navigation: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
-    showLogo: Boolean = false,
+    isTitleShown: Boolean = true,
 ) = Row(
-    Modifier.fillMaxWidth().background(AppColors.Midnight).heightIn(min = 56.dp).padding(horizontal = 4.dp),
+    Modifier.fillMaxWidth().background(AppColors.Charcoal).heightIn(min = 56.dp).padding(horizontal = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    IconAction(navigationIcon, navigationLabel, onNavigation)
-    Box(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp)) {
-        if (showLogo) {
-            Image(painterResource(R.drawable.logo), title, Modifier.size(32.dp).semantics { heading() })
-        } else {
-            Text(
-                title,
-                Modifier.semantics { heading() },
-                style = AppType.screenTitle,
-                color = AppColors.TextPrimary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    navigation?.invoke()
+    if (isTitleShown) {
+        Text(
+            title,
+            Modifier.weight(1f).padding(start = if (navigation == null) 12.dp else 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
+                .semantics { heading() },
+            style = AppType.screenTitle,
+            color = AppColors.TextPrimary,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    } else {
+        // Screen readers still hear which screen this is.
+        Spacer(Modifier.weight(1f).height(48.dp).semantics { contentDescription = title; heading() })
     }
     actions()
 }
@@ -163,6 +161,12 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Colo
     IconButton(onClick, Modifier.size(48.dp)) {
         Icon(icon, contentDescription = label, tint = tint)
     }
+
+/** The logo opens the menu, as it does in Sentinel. */
+@Composable
+fun MenuButton(onClick: () -> Unit) = IconButton(onClick, Modifier.size(48.dp)) {
+    Image(painterResource(R.drawable.logo), "Open menu", Modifier.size(36.dp))
+}
 
 /** The icon changes along with the dot, so the colour isn't the only sign. */
 @Composable
@@ -201,7 +205,7 @@ class BarItem(val title: String, val icon: ImageVector, val onSelect: () -> Unit
 
 @Composable
 fun AppBottomBar(items: List<BarItem>, selectedIndex: Int) =
-    Row(Modifier.fillMaxWidth().background(AppColors.Midnight).selectableGroup()) {
+    Row(Modifier.fillMaxWidth().background(AppColors.Charcoal).selectableGroup()) {
         items.forEachIndexed { index, item ->
             val isSelected = index == selectedIndex
             val color = if (isSelected) AppColors.TextPrimary else AppColors.TextMuted
@@ -260,7 +264,7 @@ private fun Modifier.fullBleed() = layout { measurable, constraints ->
 }
 
 @Composable
-fun RowDivider() = HorizontalDivider(thickness = 1.dp, color = AppColors.Steel)
+fun RowDivider() = HorizontalDivider(thickness = 1.dp, color = AppColors.Divider)
 
 /** Puts a divider between rows, but not after the last one. */
 @Composable
@@ -363,7 +367,7 @@ fun StatusBanner(
     action: String? = null,
     onAction: () -> Unit = {},
 ) = Row(
-    modifier.fullBleed().background(AppColors.LightGunmetal).semantics { liveRegion = LiveRegionMode.Polite }
+    modifier.fullBleed().background(AppColors.LightGrey).semantics { liveRegion = LiveRegionMode.Polite }
         .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (action == null) 12.dp else 0.dp),
 ) {
     Icon(tone.icon, contentDescription = null, Modifier.size(20.dp), tint = tone.color)
