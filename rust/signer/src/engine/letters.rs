@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Numbered in the order they were sent.
+type Items = Vec<(u64, Vec<u8>)>;
+
 impl Engine {
     pub fn letter_for(&mut self, contact: &str) -> Res<Option<OutgoingLetter>> {
         let plan = self.plan()?.clone();
@@ -16,7 +19,7 @@ impl Engine {
     }
 
     /// Checks the envelope and returns the items not seen before, in order.
-    pub fn open_letter(&mut self, contact: &str, bytes: &[u8]) -> Res<Vec<(u64, Vec<u8>)>> {
+    pub fn open_letter(&mut self, contact: &str, bytes: &[u8]) -> Res<(DeviceId, Items)> {
         let plan = self.plan()?.clone();
         let letter = Letter::open(bytes)?;
         if letter.setup_id[..] != plan.setup_id[..] {
@@ -47,19 +50,19 @@ impl Engine {
                 next += 1;
             }
         }
-        Ok(new)
+        Ok((expected, new))
     }
 
     /// Handles one new item. A bad one is dropped and reported, so it can't block those after it.
-    pub fn take_item(&mut self, contact: &str, seq: u64, body: &[u8]) -> Res<()> {
-        if seq != self.db.seen(contact)? + 1 {
-            return Ok(()); // the same letter arrived twice at once
+    pub fn take_item(&mut self, contact: &str, from: DeviceId, seq: u64, body: &[u8]) -> Res<()> {
+        let device = self.plan()?.device_of(contact).ok_or(VaultError::NoPlan)?;
+        if device != from || seq != self.db.seen(contact)? + 1 {
+            return Ok(()); // the phone was just replaced, or the same letter arrived twice at once
         }
         self.db.set_seen(contact, seq)?;
         if self.failure()?.is_some() {
             return Ok(());
         }
-        let device = self.plan()?.device_of(contact).ok_or(VaultError::NoPlan)?;
         match decode(body).and_then(|b| self.handle(contact, device, b)).and_then(|()| self.settle()) {
             Err(VaultError::Refused { reason }) => {
                 self.local.clear();

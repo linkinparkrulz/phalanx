@@ -33,6 +33,8 @@ class AppTest {
         waitFor("Valid signature")
         tap("Try an old copy")
         waitFor("The old copy was refused")
+        tap("Lose Carol's phone")
+        waitFor("Carol is back on a new phone")
         tap("Delete and rebuild from words")
         waitFor("Wallet rebuilt")
         tap("Delete practice wallet")

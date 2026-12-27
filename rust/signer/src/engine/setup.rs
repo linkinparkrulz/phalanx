@@ -76,9 +76,10 @@ impl Engine {
         Ok(())
     }
 
-    /// Ends this setup for good. Only possible before the wallet is ready, so never with coins in it.
+    /// Ends this setup for good. Only possible before the wallet is first ready, so never with coins in
+    /// it. A restored phone's wallet may hold coins, so nothing another member sends can end it.
     pub(super) fn fail(&mut self, reason: &str) -> Res<()> {
-        if self.is_ready()? || self.failure()?.is_some() {
+        if self.is_ready()? || self.db.has("restored")? || self.failure()?.is_some() {
             return Ok(());
         }
         self.db.set("failed", reason.as_bytes())?;
@@ -95,6 +96,9 @@ impl Engine {
     pub(super) fn advance(&mut self) -> Res<bool> {
         if self.plan.is_none() || self.failure()?.is_some() || self.is_ready()? {
             return Ok(false);
+        }
+        if self.db.has("restored")? {
+            return self.link_restored();
         }
         let plan = self.plan()?.clone();
         let everyone: BTreeSet<_> = plan.devices().into_iter().collect();

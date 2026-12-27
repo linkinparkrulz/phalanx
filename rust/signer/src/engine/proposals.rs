@@ -277,8 +277,13 @@ impl Engine {
     pub(super) fn own_proposal(&self, id: SignSessionId) -> Res<Proposal> {
         let session = self.coordinator.get_sign_session(id).ok_or(VaultError::NoSuchProposal)?;
         let plan = self.plan()?;
-        let contacts =
-            |devices: Vec<DeviceId>| devices.into_iter().filter_map(|d| plan.contact_of(d)).collect::<Vec<_>>();
+        // A finished payment may have been signed by a phone that was replaced since.
+        let old_phones = self.db.old_phones()?;
+        let contact = |d: DeviceId| {
+            let old = || old_phones.iter().find(|(old, _)| *old == d.to_string()).map(|(_, contact)| contact.clone());
+            plan.contact_of(d).or_else(old)
+        };
+        let contacts = |devices: Vec<DeviceId>| devices.into_iter().filter_map(contact).collect::<Vec<_>>();
         let (init, approved, signatures) = match &session {
             SignSession::Active(s) => (&s.init, contacts(s.received_from().collect()), None),
             SignSession::Finished(s) => {

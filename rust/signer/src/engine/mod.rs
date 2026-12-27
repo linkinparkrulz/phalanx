@@ -4,6 +4,7 @@
 mod backup;
 mod letters;
 mod proposals;
+mod replace;
 mod setup;
 
 use crate::keeper::{KeyKeeper, Seal};
@@ -28,12 +29,15 @@ use frostsnap_core::device::{
 use frostsnap_core::device_nonces::{AbSlots, NonceStreamSlot, SecretNonceSlot};
 use frostsnap_core::message::{
     signing::{CoordinatorSigning, DeviceSigning},
-    CoordinatorRestoration as RestoreRequest, CoordinatorToDeviceMessage, DeviceSend, HeldShare2, Keygen, RequestSign,
+    ConsolidateBackup, CoordinatorRestoration as RestoreRequest, CoordinatorToDeviceMessage, DeviceSend, HeldShare2,
+    Keygen, RequestSign,
 };
-use frostsnap_core::schnorr_fun::fun::{KeyPair, Scalar};
+use frostsnap_core::schnorr_fun::frost::{ShareIndex, SharedKey};
+use frostsnap_core::schnorr_fun::fun::{marker::Public, KeyPair, Scalar};
 use frostsnap_core::tweak::{AppTweakKind, BitcoinBip32Path, Keychain, NormalIndex};
 use frostsnap_core::{
-    DeviceId, EnterPhysicalId, MasterAppkey, RestorationId, SignSessionId, SymmetricKey, Versioned, WireSignTask,
+    AccessStructureRef, DeviceId, EnterPhysicalId, MasterAppkey, RestorationId, SignSessionId, SymmetricKey, Versioned,
+    WireSignTask,
 };
 use rand::{rngs::OsRng, RngCore};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -42,6 +46,7 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
+use backup::parse_words;
 use proposals::*;
 
 type Res<T> = Result<T, VaultError>;
@@ -69,6 +74,12 @@ struct SlotState {
 impl Slot {
     fn saved(bytes: Vec<u8>) -> Self {
         Self(Arc::new(Mutex::new(SlotState { bytes: Zeroizing::new(bytes), ..Default::default() })))
+    }
+    /// Destroys the secret that all of this stream's nonces come from.
+    fn erase(&self) {
+        let mut state = self.0.lock().unwrap();
+        state.changed = true;
+        state.bytes = Zeroizing::new(vec![]);
     }
 }
 
@@ -139,6 +150,11 @@ fn random() -> [u8; 32] {
     let mut bytes = [0; 32];
     OsRng.fill_bytes(&mut bytes);
     bytes
+}
+
+fn short_code(of: &[u8]) -> String {
+    let hash = sha256::Hash::hash(of).to_string().to_uppercase();
+    [&hash[..4], &hash[4..8], &hash[8..12], &hash[12..16]].join(" ")
 }
 
 fn refused(e: impl ToString) -> VaultError {
@@ -367,13 +383,13 @@ impl Engine {
             stage,
             is_backup_checked: self.db.has("backup_checked")?,
             generation: self.generation,
+            linked: if self.plan.is_some() { self.linked()? } else { vec![] },
         })
     }
 
     /// Short enough to read out. The full hashes are compared by the phones themselves.
     fn code(&self, session: [u8; 32]) -> Res<String> {
-        let hash = sha256::Hash::hash(&[self.plan()?.hash(), session].concat()).to_string().to_uppercase();
-        Ok([&hash[..4], &hash[4..8], &hash[8..12], &hash[12..16]].join(" "))
+        Ok(short_code(&[self.plan()?.hash(), session].concat()))
     }
 
     fn spk(&self, keychain: Chain, index: u32) -> Res<LocalSpk> {

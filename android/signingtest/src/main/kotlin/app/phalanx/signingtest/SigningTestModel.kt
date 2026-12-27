@@ -26,6 +26,7 @@ data class Screen(
     val problem: String? = null,
     val oldCopy: OldCopyResult? = null,
     val recovery: Recovery? = null,
+    val replacement: ReplacementResult? = null,
     val words: Words? = null,
     val protection: KeyProtection? = null,
 )
@@ -76,9 +77,15 @@ class SigningTestModel(app: Application) : AndroidViewModel(app) {
     fun recover() = run("Rebuilding from the words") {
         val before = practice.view()
         val members = before.members.takeLast(before.threshold).map { it.name }
-        state.update { it.copy(recovery = null, oldCopy = null) }
+        state.update { it.copy(recovery = null, oldCopy = null, replacement = null) }
         practice.recover(members)
         state.update { it.copy(recovery = Recovery(members, practice.view().descriptor == before.descriptor)) }
+    }
+
+    fun replacePhone() = run("Replacing the phone") {
+        state.update { it.copy(replacement = null) }
+        val result = practice.replacePhone(practice.view().members.last().name)
+        state.update { it.copy(replacement = result) }
     }
 
     fun showWords(member: String) = run("Reading the words") {

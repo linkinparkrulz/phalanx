@@ -38,6 +38,7 @@ class PhoneTest {
         assertEquals(OldCopyResult("alice", wasRefused = true, stillWorks = true), result)
 
         val descriptor = practice.view().descriptor
+        assertTrue(practice.replacePhone("carol").isSameWallet)
         practice.recover(listOf("bob", "carol"))
         assertEquals(descriptor, practice.view().descriptor)
     }

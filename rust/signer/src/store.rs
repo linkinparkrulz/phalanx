@@ -5,7 +5,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 use zeroize::Zeroizing;
 
-const FORMAT: i64 = 1;
+const FORMAT: i64 = 2;
 
 const TABLES: &str = "
     CREATE TABLE meta (name TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID;
@@ -16,6 +16,7 @@ const TABLES: &str = "
     CREATE TABLE outbox (contact TEXT, seq INTEGER, body BLOB NOT NULL, PRIMARY KEY (contact, seq));
     CREATE TABLE joined (contact TEXT PRIMARY KEY);
     CREATE TABLE streams (id BLOB PRIMARY KEY, contact TEXT NOT NULL);
+    CREATE TABLE old_phones (device TEXT PRIMARY KEY, contact TEXT NOT NULL);
     CREATE TABLE requests (id BLOB PRIMARY KEY, contact TEXT NOT NULL, body BLOB NOT NULL, answer INTEGER NOT NULL);
     CREATE TABLE refusals (id BLOB, contact TEXT, PRIMARY KEY (id, contact));
 ";
@@ -168,6 +169,23 @@ impl Store {
         Ok(())
     }
 
+    /// Forgets everything said and heard, to begin again with a new phone.
+    pub fn restart_peer(&self, contact: &str) -> Res<()> {
+        self.0.execute("DELETE FROM outbox WHERE contact = ?", [contact])?;
+        self.0.execute("UPDATE peers SET sent = 0, seen = 0 WHERE contact = ?", [contact])?;
+        Ok(())
+    }
+    pub fn add_old_phone(&self, device: &str, contact: &str) -> Res<()> {
+        self.0.execute("INSERT INTO old_phones VALUES (?, ?)", [device, contact])?;
+        Ok(())
+    }
+    /// Device and contact.
+    pub fn old_phones(&self) -> Res<Vec<(String, String)>> {
+        let mut q = self.0.prepare_cached("SELECT device, contact FROM old_phones")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     // ---- setup
 
     pub fn add_joined(&self, contact: &str) -> Res<()> {
@@ -189,6 +207,13 @@ impl Store {
     pub fn add_stream(&self, id: &[u8], contact: &str) -> Res<()> {
         self.0.execute("INSERT INTO streams VALUES (?, ?)", params![id, contact])?;
         Ok(())
+    }
+
+    /// Removes this member's streams and returns their ids.
+    pub fn take_streams(&self, contact: &str) -> Res<Vec<Vec<u8>>> {
+        let mut q = self.0.prepare_cached("DELETE FROM streams WHERE contact = ? RETURNING id")?;
+        let rows = q.query_map([contact], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     pub fn add_request(&self, id: &[u8], contact: &str, body: &[u8]) -> Res<()> {

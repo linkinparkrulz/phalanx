@@ -34,12 +34,13 @@ class Actions(
     val clearPayments: () -> Unit = {},
     val tryOldCopy: () -> Unit = {},
     val recover: () -> Unit = {},
+    val replacePhone: () -> Unit = {},
     val showWords: (String) -> Unit = {},
     val delete: () -> Unit = {},
 ) {
     constructor(model: SigningTestModel) : this(
         model::create, model::confirmCodes, model::propose, model::approve, model::clearPayments,
-        model::tryOldCopy, model::recover, model::showWords, model::delete,
+        model::tryOldCopy, model::recover, model::replacePhone, model::showWords, model::delete,
     )
 }
 
@@ -127,6 +128,12 @@ private fun ColumnScope.Ready(screen: Screen, wallet: Wallet, actions: Actions) 
             onClick = actions.tryOldCopy,
         )
         NavigationRow(
+            "Lose ${wallet.members.last().name.name()}'s phone",
+            "Restores it from its own backup, while the others keep their phones",
+            icon = AppIcons.Person,
+            onClick = actions.replacePhone,
+        )
+        NavigationRow(
             "Delete and rebuild from words",
             "Uses the backup words of ${wallet.members.takeLast(wallet.threshold).map { it.name }.names()}",
             icon = AppIcons.Document,
@@ -134,6 +141,7 @@ private fun ColumnScope.Ready(screen: Screen, wallet: Wallet, actions: Actions) 
         )
     }
     screen.oldCopy?.let { OldCopyBanner(it) }
+    screen.replacement?.let { ReplacementBanner(it) }
     Section("Members") {
         for (member in wallet.members) {
             // The first key was made with the wallet; every signature replaces it.
@@ -195,6 +203,17 @@ private fun OldCopyBanner(result: OldCopyResult) = if (result.wasRefused && resu
         if (result.wasRefused) "The current files stopped signing. Please report this." else "The old copy opened. Please report this.",
         Tone.Error,
     )
+}
+
+@Composable
+private fun ReplacementBanner(result: ReplacementResult) = if (result.isSameWallet && result.codes.size == 1) {
+    StatusBanner(
+        "${result.member.name()} is back on a new phone",
+        "Every phone showed the code ${result.codes.single()}. The addresses are the same.",
+        Tone.Success,
+    )
+} else {
+    StatusBanner("The new phone wasn't accepted", "Please report this.", Tone.Error)
 }
 
 @Composable

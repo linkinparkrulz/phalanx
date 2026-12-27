@@ -23,6 +23,6 @@ mod hostile_tests;
 
 pub use keeper::{KeeperError, KeyKeeper, Seal};
 pub use vault::*;
-pub use wire::{new_plan, plan_from_bytes, plan_to_bytes, Member, Network, Plan};
+pub use wire::{new_plan, plan_from_bytes, plan_to_bytes, record_from_bytes, record_to_bytes, Member, Network, Plan};
 
 uniffi::setup_scaffolding!();
