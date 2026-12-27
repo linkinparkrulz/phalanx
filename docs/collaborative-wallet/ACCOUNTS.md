@@ -2,7 +2,7 @@
 
 Phalanx holds two categories of account. Personal accounts come from the user's own seed. Collaborative accounts need several people. They appear side by side, but never share keys, signing or recovery.
 
-Anything marked **pending** waits for the backup research in [Phase 0F](ROADMAP.md). Do not build on it or promise it to users yet.
+The backup findings come from desktop tests and source reading on 2026-12-27, with disposable wallets and no phone. Anything marked **proposed** is not approved yet. [Phase 0F](ROADMAP.md) lists what is left.
 
 ## Personal accounts
 
@@ -16,7 +16,7 @@ One BIP39 seed, with an optional BIP39 passphrase, produces all of these:
 | Legacy | BIP44 | `m/44'/0'/0'` | `1` | Recovery only. Shown when funded |
 | Nested SegWit | BIP49 | `m/49'/0'/0'` | `3` | Recovery only. Shown when funded |
 
-- On testnet the standards use coin type `1'` and testnet address prefixes. Confirm the BIP47 path that existing wallets use on testnet before relying on it.
+- On testnet the standards use coin type `1'` and testnet address prefixes. The testnet PayNym path is `m/47'/1'/0'`. Its code also starts with `PM8T`, so a code never reveals its network.
 - Do not encourage personal Taproot deposits. Support the account mainly to find and spend existing funds, such as those from Stack Wallet or Sparrow.
 - Dojo 1.30.0 refuses a BIP86 extended key. Register personal Taproot addresses one by one, including a gap of unused ones, as for collaborative wallets.
 - The PayNym belongs to the person, not to any one collaborative wallet.
@@ -44,30 +44,45 @@ Each is an independent FROST Taproot wallet: 2-of-2, 2-of-3 or 3-of-5. Users may
 | Method | Personal accounts | PayNym identity | FROST participation |
 |---|---|---|---|
 | BIP39 words and passphrase | Yes | Yes | No |
-| `ashigaru.txt` (pending) | Supported accounts | Yes | No |
-| `samourai.txt` (pending) | Supported accounts | Yes | No |
-| Complete `phalanx.txt` (pending) | Yes | Yes | Yes, within what the signing library supports |
-| Collaborative recovery material alone | No | No | Yes, within the same limits |
+| `ashigaru.txt` | Supported accounts | Yes | No |
+| `samourai.txt` | Supported accounts | Yes | No |
+| Complete `phalanx.txt` (proposed) | Yes | Yes | Yes, for wallets it covers |
+| Collaborative recovery material alone | No | No | Yes, for the same wallet |
 
-BIP39 words do not guarantee that every wallet finds the same accounts. That depends on the original wallet's paths, account indexes and BIP47 implementation. Offer account discovery settings where needed.
+BIP39 words do not guarantee that every wallet finds the same accounts. Stack Wallet and Sparrow use the same standard paths, according to their source, but Sparrow also lets people open numbered accounts. Look beyond account 0 and offer account discovery settings.
 
-One person's backup restores one share. It never spends alone. Rebuilding a shared wallet from written backups currently needs a threshold of members to restore together. Replacing one lost phone while the others keep theirs is not built, so do not promise it.
+Words bring back the PayNym and payments received. Labels, frozen coins and private contact names exist only in a backup file.
 
-## Phalanx backup: `phalanx.txt`
+One person's backup restores one share. It never spends alone.
 
-A new, versioned, encrypted format, and one file for the user to keep. The contents below are requirements. The file layout, encryption and share recovery mechanism are **pending** until the Ashigaru, Samourai and Frostsnap implementations have been reviewed.
+- **One lost phone:** its share can be restored without the other members restoring theirs, if the backup also holds the wallet's public polynomial. Tested on a desktop for 2-of-2, 2-of-3 and 3-of-5. The restored share then signed with members who had kept their phones.
+- **Not in the app yet:** the signing library does not save or use the polynomial. Until it does, a threshold of members must restore together, so do not promise single-phone recovery.
+- **The lost phone's share keeps working.** Restoring does not cancel it. After a theft, members should move the funds to a new wallet.
+
+## Phalanx backup: `phalanx.txt` (proposed)
+
+One versioned, encrypted file for the user to keep. Version 1 below is a **proposal**. A prototype has passed a round trip on a computer, but the format is not approved, not in the app and not independently reviewed.
 
 | Part | Contents |
 |---|---|
-| Personal | Wallet recovery material, whether a BIP39 passphrase is required, account derivation and indexes, receive and change discovery state, BIP47 metadata, PayNym identity, contacts, supported UTXO metadata, transaction labels, preferences |
-| Collaborative, per wallet | Wallet identifier and name, threshold, participant identifiers, public configuration with the exact descriptor, public verification material, this participant's recovery material in the library's supported form, address discovery state, wallet format and protocol versions |
-| Application | Backup format version, wallet and backup creation dates, network, app version, recovery compatibility information |
+| General | Format version, creation date, app version, network, recovery compatibility information |
+| Personal | Seed data, passphrase and whether it was used exactly as typed, wallet creation date, accounts with next receive and change numbers, PayNym identity, contacts with payment counters and notification transactions, labels and supported UTXO metadata, preferences, Dojo pairing |
+| Imported | Source format, special accounts found, and data Phalanx does not understand, kept as it was |
+| Each collaborative wallet | Wallet identifier and name, threshold, members and their payment codes, exact receive and change descriptors, the wallet's public polynomial, this member's share number and 25 words, next address numbers, wallet format and Frostsnap versions |
 
-- **Never include signing state.** No private nonces, signing sessions or signer database. Restoring old signing state can make members reuse a nonce, which can expose their key shares. A restored participant starts with fresh signing state.
-- Keep the personal and collaborative parts distinct inside the file, so either can be restored without the other.
-- Offer separate recovery exports as an advanced option. A complete file is extremely sensitive: it can hold both personal spending authority and a share of each collaborative wallet. It needs its own security review.
-- Update the backup when a collaborative wallet is created or joined, when required recovery material changes, or when important metadata changes. How to do this without weakening the encryption is pending.
-- A backup made before joining a wallet cannot restore that wallet. Say clearly when a **new backup is required**, and which wallets the last one covers.
+**Encryption.** Use [age](https://age-encryption.org/v1), a published file encryption format with existing libraries. The file holds two locked parts: a random unlocking key, locked with the user's password, and the content, which only that key opens. The standard `age` program opened the test file, so recovery does not depend on Phalanx. Store labels as [BIP329](https://bips.dev/329/).
+
+**Password.** Undecided: the BIP39 passphrase, as in Ashigaru, or a separate backup password. A wallet without a passphrase needs a separate password either way.
+
+**Automatic updates.** The phone keeps only the public half of the key. It can write a new backup after a change, but stores no password and cannot open the file. Update when a collaborative wallet is created or joined, when required recovery material changes, or when important metadata changes.
+
+Rules:
+
+- **Never include signing state:** nonces, signing sessions, the signer's database or device keys. Restoring old signing state can make members reuse a nonce, which can expose their key shares. A restored phone makes a new device key and new nonces. Leave out the app PIN too.
+- Either part, personal or collaborative, can be restored or exported without the other. Offer separate exports as an advanced option. A complete file can hold personal spending authority and a share of each collaborative wallet, so it needs its own security review.
+- Refuse a newer version with a clear message.
+- Save, read back and compare a new file before dropping the previous one.
+- A backup made before joining a wallet cannot restore that wallet. Say clearly when a **new backup is required**. Show the last backup's date and the wallets it covers, because someone who can reach the file could replace it with an older one.
 
 Text for the backup screen:
 
@@ -77,29 +92,62 @@ Text for the backup screen:
 >
 > Your recovery words alone do not restore collaborative signing authority.
 
-## Importing an existing wallet
+## Ashigaru and Samourai backups
 
-| Format | Import | Export |
+`ashigaru.txt` is Samourai's format under a new name. Every version holds the seed data and the passphrase.
+
+| Version | Written by | Encryption |
 |---|---|---|
-| `samourai.txt` | Verified versions (pending) | Possibly, personal data only |
-| `ashigaru.txt` | Verified versions (pending) | Possibly, personal data only |
-| `phalanx.txt` | Yes | Yes |
+| No version number | Samourai, March 2016 to July 2017 | AES-256-CBC, key from 5,000 rounds of PBKDF2 with SHA-1 |
+| 1 | Samourai, July 2017 to December 2020 | The same, wrapped in JSON |
+| 2 | Samourai since December 2020, and Ashigaru | AES-256-CBC, key from 15,000 rounds of PBKDF2 with SHA-256 |
+
+| Claim | Evidence |
+|---|---|
+| All three versions open, with matching accounts and PayNym on mainnet and testnet | Tested with files made by Ashigaru 1.2.0's own code on a simulated Android |
+| A BIP86 account can be added without changing the file | Tested |
+| Samourai's app writes the same formats | Read in its source; the app was not run |
+| A file from the real app on a phone, and contacts on the live PayNym service | Not tested |
+
+- **The file's password is the BIP39 passphrase.** There is no separate one, and a wallet without a passphrase never gets a backup file.
+- **Accented passphrases need care.** Ashigaru and Samourai skip BIP39's text normalization for characters such as é, so other software opens a different wallet from the same words and passphrase. When importing a file, derive with the passphrase exactly as typed. When restoring from words with such a passphrase, check both wallets.
+- **Import only, proposed.** Do not export to `ashigaru.txt` or `samourai.txt`. It would write new files with weaker encryption that cannot hold collaborative wallets.
 
 An import must:
 
-1. Identify the format and version. Refuse unknown versions with a clear message.
-2. Decrypt and validate locally with the credentials the user supplies.
-3. Restore the personal wallet and its BIP47 identity.
-4. Look up the existing PayNym instead of registering another.
-5. Discover supported existing accounts, then derive the BIP86 account.
-6. Synchronize through the Dojo the user selects.
-7. Preserve supported metadata, such as labels and payment relationships.
-8. Offer a new Phalanx backup, then creating or joining collaborative wallets.
+1. Copy the file into memory and never write to the original.
+2. Identify the format and version. Refuse unknown versions with a clear message, but accept leftover text after a complete file, which Ashigaru can leave behind.
+3. Decrypt locally. Try the password as typed, then its other standard text forms.
+4. Check the result against the payment code stored in the file.
+5. Take the network from the file, not from the app.
+6. Restore the personal wallet and its BIP47 identity. Look up the existing PayNym instead of registering another.
+7. Discover supported existing accounts, then derive the BIP86 account.
+8. Preserve supported metadata, such as labels, frozen coins and payment relationships. Skip the app PIN, half-finished transactions, and Ricochet and Cahoots queues.
+9. Synchronize through the Dojo the user selects. Ask before using a Dojo pairing found in the file.
+10. Offer a new Phalanx backup, then creating or joining collaborative wallets.
 
-The original file is never overwritten or changed. Adding a BIP86 account does not need a change to it: if the file yields the original seed, any compatible wallet can derive that account again. Whether each version yields the seed is pending.
+### Special accounts
 
-**Specialized accounts.** Never merge accounts such as postmix into Deposit. Identify unsupported accounts, preserve their data and show that they exist, but do not offer them as spendable.
+Never merge these into Deposit. Identify them, preserve their data and show that they exist, but do not offer them as spendable. All use `m/84'/0'/N'`, with coin type `1'` on testnet.
 
-**Two apps, one wallet.** Someone may keep using Ashigaru with the same seed. Address indexes, BIP47 payment indexes, change addresses and pending transactions can then disagree. Test and document this before release.
+| Account | N | Note |
+|---|---|---|
+| Premix | 2147483645 | Whirlpool |
+| Postmix | 2147483646 | Whirlpool. Can also hold nested SegWit and legacy coins |
+| Bad bank | 2147483644 | Whirlpool leftovers |
+| Ricochet | 2147483647 | Payments passing through extra hops |
+| Swap deposit, refund and ASB | 2147483643, 2147483642, 2147483641 | Defined in Ashigaru's code but not recorded in its backup |
 
-**Disposable wallets only.** Until the independent review passes, never import a wallet or backup that has ever held real funds. An import gives Phalanx the keys to everything in it.
+### Two apps, one wallet
+
+Someone may keep using Ashigaru with the same seed. From reading the source, not from running both:
+
+- Two apps on one Dojo catch up once a payment appears, but can offer the same unused address before that. The result is address reuse, not lost money.
+- Check a contact's payment counter on the Dojo before each PayNym payment, as Ashigaru does.
+- Labels and frozen coins never travel between the apps, so Phalanx could spend a coin frozen in Ashigaru. Warn about this.
+
+Test both apps against one Dojo before release, including change addresses and pending transactions.
+
+### Disposable wallets only
+
+Until the independent review passes, never import a wallet or backup that has ever held real funds. An import gives Phalanx the keys to everything in it.

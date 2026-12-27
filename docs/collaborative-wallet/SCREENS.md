@@ -18,7 +18,7 @@ Show the logo, **PHALANX** and the line *Collective defence. Individual sovereig
 | Recovery words | Secure the app, enter words and passphrase, adjust account discovery if needed, choose a Dojo, find accounts and the existing PayNym |
 | Encrypted backup | Secure the app, pick the file, enter its credentials, show the detected format, version, network and accounts, confirm, choose a Dojo, find accounts and the existing PayNym, offer a Phalanx backup |
 
-Claiming a PayNym can wait. Say what each choice will not restore, especially that recovery words do not restore collaborative signing. Show unsupported accounts by name and explain that Phalanx keeps their data but cannot spend from them. Offer Ashigaru and Samourai backups only for versions that have been [verified](ACCOUNTS.md). Until the independent review, warn against entering real wallets.
+Claiming a PayNym can wait. Say what each choice will not restore, especially that recovery words do not restore collaborative signing. Show unsupported accounts by name and explain that Phalanx keeps their data but cannot spend from them. Offer Ashigaru and Samourai backups only for the [versions listed](ACCOUNTS.md), and explain that the file opens with the wallet's BIP39 passphrase. Until the independent review, warn against entering real wallets.
 
 ## 2. Account overview
 
@@ -82,7 +82,7 @@ Show each person's pepehash beside their name wherever people appear in a shared
 
 ## 12. Backup and recovery
 
-Show what the last backup covers, when it was made and which wallets it misses. Create or update the `phalanx.txt` backup, check a backup, view recovery words, and offer separate recovery exports as an advanced option. Use the backup text in [Accounts, backup and recovery](ACCOUNTS.md). When a **new backup is required**, say why.
+Show what the last backup covers, when it was made and which wallets it misses. Create or update the `phalanx.txt` backup, check a backup, view recovery words, and offer separate recovery exports as an advanced option. Use the backup text in [Accounts, backup and recovery](ACCOUNTS.md). When a **new backup is required**, say why. After restoring a share, explain that the lost phone's share still works.
 
 ## 13. Network and settings
 

@@ -9,24 +9,26 @@ First results are from 2026-12-27, on a desktop with private test chains. Nothin
 - [ ] 0C: Verify Dojo Bay onboarding permission, availability, networks, limits and authentication. Test personal Dojo separately. Prove discovery and historical recovery of the selected Taproot wallet representation, not just transaction decoding. **So far:** Dojo 1.30.0 tracks and broadcasts Taproot when addresses are registered one by one, and needs a full-history indexer. **Left:** a personal Dojo over Tor, and Dojo Bay permission and limits.
 - [ ] 0D: Test identity exchange without funds or notification transactions. Validate Soroban multi-party suitability, confidentiality, delivery and consistency requirements. Identify extensions versus existing interoperability. **So far:** unfunded identities exchange encrypted messages through one local Soroban server, and a 2-of-3 wallet was created and spent that way. **Left:** the live PayNym directory and several Soroban servers.
 - [ ] 0E: Document custody assumptions, recovery materials, device loss, relay and backend trust, address coordination, state rollback and interrupted signing. Review wallet format before freezing it. **So far:** restoring old signing state was shown to reuse nonces, so it must never be backed up. **Left:** format review.
-- [ ] 0F: Research backup compatibility, using disposable wallets only. In progress; no result yet.
+- [ ] 0F: Research backup compatibility, using disposable wallets only. Findings are in [Accounts, backup and recovery](ACCOUNTS.md).
 
-| 0F research task | Priority |
-|---|---|
-| Inspect Ashigaru encrypted backup serialization | Critical |
-| Inspect Samourai encrypted backup serialization | Critical |
-| Identify backup version differences | Critical |
-| Establish BIP39 passphrase handling | Critical |
-| Verify availability of reconstructible HD seed material | Critical |
-| Verify BIP47 metadata recovery | Critical |
-| Verify Frostsnap recovery serialization support | Critical |
-| Design versioned Phalanx backup format | Critical |
-| Test backup round-trip restoration | Critical |
-| Identify specialized account derivation paths | High |
-| Test BIP86 derivation after backup restoration | High |
-| Test concurrent Ashigaru and Phalanx wallet discovery | High |
+| 0F research task | Priority | Result so far |
+|---|---|---|
+| Inspect Ashigaru encrypted backup serialization | Critical | Done. Tested with Ashigaru 1.2.0's own code |
+| Inspect Samourai encrypted backup serialization | Critical | Read in source. The app was not run |
+| Identify backup version differences | Critical | Done. Three versions |
+| Establish BIP39 passphrase handling | Critical | Done. Accented passphrases need care |
+| Verify availability of reconstructible HD seed material | Critical | Done. Tested with 12 and 24 words |
+| Verify BIP47 metadata recovery | Critical | Tested offline. **Left:** the live PayNym service |
+| Verify Frostsnap recovery serialization support | Critical | Tested on a desktop. **Left:** add it to the signing library |
+| Design versioned Phalanx backup format | Critical | Proposed. **Left:** Jordan's approval and independent review |
+| Test backup round-trip restoration | Critical | Prototype tested on a computer. **Left:** on a phone |
+| Identify specialized account derivation paths | High | Done |
+| Test BIP86 derivation after backup restoration | High | Done |
+| Test concurrent Ashigaru and Phalanx wallet discovery | High | Read in source. **Left:** run both apps against one Dojo |
 
-**Exit:** publish a feasibility report with a decision for every blocker. Do not promise interoperability until demonstrated. 0F blocks phases 11 and 12, not shared custody. If a community service lacks a test network, use a controlled fixture and clearly mark live compatibility unverified.
+Also left: open a file made by the real Ashigaru app on a phone, and time unlocking on a slow phone.
+
+**Exit:** publish a feasibility report with a decision for every blocker. Do not promise interoperability until demonstrated. What is left of 0F blocks phases 11 and 12, not shared custody. If a community service lacks a test network, use a controlled fixture and clearly mark live compatibility unverified.
 
 ## Implementation milestones
 
@@ -42,7 +44,7 @@ Phases 2 to 8 deliver shared custody. Personal accounts, backup files and import
 | 4 | Three installations exchange invitations and agree on one configuration. Test delays, duplicates, cancellation, disagreement and process death. |
 | 5 | Create a software-only 2-of-3 wallet. Verify backups, matching receive/change derivation, independent monitoring and restored discovery on regtest. |
 | 6 | Each authorized pair spends with the third offline, including the initiator. Verify explicit review, rejection, fee/change checks and broadcast. |
-| 7 | Restore clean devices and simulate interrupted sessions and infrastructure loss. Confirm old signing sessions cannot resume unsafely. |
+| 7 | Restore clean devices and simulate interrupted sessions and infrastructure loss. Restore one lost phone's share while the others keep theirs. Confirm old signing sessions cannot resume unsafely. |
 | 8 | Run 2-of-2, 2-of-3 and 3-of-5 end-to-end on regtest, then testnet4. Test insufficient approval and distinct backends. |
 | 9 | Personal accounts from the same words: BIP84 receive and spend, BIP86 support, and discovery of funded BIP44, BIP49 and BIP86 accounts. Verify that addresses match other wallets and that balances stay separate from collaborative ones. |
 | 10 | PayNym payments: following, notification transactions, sending, and discovering received payments. Test against an existing wallet. |

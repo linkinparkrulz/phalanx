@@ -9,4 +9,4 @@ Build a standalone Android Bitcoin wallet with native support for collaborative 
 3. Follow the [Roadmap](ROADMAP.md). Record evidence before selecting dependencies or wallet formats.
 4. Follow [Design system](DESIGN.md) and [Screen specifications](SCREENS.md). The [Compose palette](samples/AppColors.kt) is a source template, not an installed module. Copy it into the design system's Kotlin source set and adapt the package declaration. It requires Compose UI graphics.
 
-This is a planning package, not a functioning wallet. No library, backend or protocol compatibility is implied. Backup import is still being researched. Never use real funds, real recovery words or real wallet backups in prototypes. No mainnet release without independent review.
+This is a planning package, not a functioning wallet. No library, backend or protocol compatibility is implied. Backup import has only been tested on a computer. Never use real funds, real recovery words or real wallet backups in prototypes. No mainnet release without independent review.
