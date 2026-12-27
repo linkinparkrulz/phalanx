@@ -62,6 +62,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # Android replaced its whole Keystore in version 12, so both kinds are tested.
       - name: Test signing and Tor on the oldest supported Android
+        # They take about 5 minutes. A hang should fail here, where its log can be read.
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 26
@@ -69,6 +71,7 @@ jobs:
           working-directory: android
           script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest :dojotest:connectedDebugAndroidTest
       - name: Test signing and Tor on a recent Android
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
