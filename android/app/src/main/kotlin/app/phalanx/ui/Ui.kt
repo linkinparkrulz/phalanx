@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import app.phalanx.Route
+import app.phalanx.designsystem.AmountDisplay
 import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.AppScaffold
 import app.phalanx.designsystem.EmptyState
@@ -44,6 +45,9 @@ class Ui(
     val back: () -> Unit,
     val openMenu: () -> Unit,
 )
+
+fun amountDisplay(state: DemoState) =
+    AmountDisplay(state.settings.hideBalances, state.settings.denomination, state.network.bitcoin)
 
 @Composable
 fun Screen(ui: Ui, route: Route) = when (route) {

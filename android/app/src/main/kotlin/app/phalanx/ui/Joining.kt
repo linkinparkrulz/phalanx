@@ -60,6 +60,7 @@ fun CreateWalletScreen(ui: Ui) {
         when (step) {
             CreateStep.Name -> {
                 AppTextField(name, { name = it.take(40) }, "Wallet name", support = "Only on this phone. Others can call it something else.")
+                AppCard { NavigationRow("Network", networkSummary(ui.state.network.bitcoin), AppIcons.Network) { ui.go(Route.Network) } }
                 PrimaryButton("Continue", goOn, enabled = name.isNotBlank())
             }
             CreateStep.Approval -> {
@@ -99,7 +100,7 @@ fun CreateWalletScreen(ui: Ui) {
                     RowDivider()
                     DetailRow("Identities", "All verified")
                     RowDivider()
-                    DetailRow("Network", "Demo, no Bitcoin network")
+                    DetailRow("Network", ui.state.network.bitcoin.title)
                 }
                 AppCard {
                     CheckRow(
@@ -194,11 +195,11 @@ private fun ParticipantRowLike(title: String, status: Pair<String, Tone>) = Deta
 @Composable
 fun JoinWalletScreen(ui: Ui) = DetailScreen(ui, "Join a wallet") {
     BodyText("Invitations arrive from people you've exchanged PayNyms with.")
-    if (ui.state.invitations.isEmpty()) {
+    if (ui.state.visibleInvitations.isEmpty()) {
         EmptyState(AppIcons.People, "No invitations", "Ask the person setting up the wallet to invite your PayNym.")
     } else {
         AppCard {
-            DividedRows(ui.state.invitations) {
+            DividedRows(ui.state.visibleInvitations) {
                 NavigationRow(it.walletName, "${it.threshold.label}, from ${ui.state.memberName(it.fromId)}", AppIcons.Wallet) {
                     ui.go(Route.InvitationReview(it.id))
                 }
@@ -213,6 +214,8 @@ fun InvitationScreen(ui: Ui, invitation: Invitation) = DetailScreen(ui, "Invitat
     val people = invitation.memberIds.map(ui.state::memberName)
     AppCard {
         DetailRow("Wallet", invitation.walletName)
+        RowDivider()
+        DetailRow("Network", invitation.network.title)
         RowDivider()
         DetailRow("From", "${ui.state.memberName(invitation.fromId)}, ${dateTime(invitation.receivedAt)}")
         RowDivider()

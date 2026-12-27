@@ -3,7 +3,6 @@ package app.phalanx
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
-import app.phalanx.designsystem.AmountDisplay
 import app.phalanx.designsystem.ControlGallery
 import app.phalanx.designsystem.HiddenWalletGallery
 import app.phalanx.designsystem.PeopleGallery
@@ -11,12 +10,14 @@ import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.designsystem.SatsWalletGallery
 import app.phalanx.designsystem.StateGallery
 import app.phalanx.designsystem.WalletGallery
+import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.DemoAction
 import app.phalanx.model.DemoState
 import app.phalanx.model.SampleData
 import app.phalanx.model.Scenario
 import app.phalanx.model.Threshold
 import app.phalanx.ui.Screen
+import app.phalanx.ui.amountDisplay
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -57,8 +58,7 @@ class ScreenshotTest(private val shot: Shot) {
         RuntimeEnvironment.setQualifiers(shot.size)
         RuntimeEnvironment.setFontScale(shot.fontScale)
         compose.setContent {
-            val settings = shot.state.settings
-            PhalanxTheme(AmountDisplay(settings.hideBalances, settings.denomination)) {
+            PhalanxTheme(amountDisplay(shot.state)) {
                 if (shot.route != null) Screen(testUi(shot.state), shot.route) else shot.content?.invoke()
             }
         }
@@ -80,31 +80,34 @@ class ScreenshotTest(private val shot: Shot) {
             )
             val transaction = sample().wallet(FAMILY)!!.transactions[1]
             val proposal = Route.ProposalReview(SampleData.FAMILY_PROPOSAL)
+            val testnet = sample(Scenario.Standard, DemoAction.SetBitcoinNetwork(BitcoinNetwork.Testnet))
             return listOf(
                 Shot("01-welcome", route = Route.Welcome, state = sample(Scenario.Start)),
                 Shot("02-wallets", route = Route.Wallets),
                 Shot("03-wallet", phone(1060), route = Route.WalletDetail(FAMILY)),
-                Shot("04-transaction", phone(1200), route = Route.TransactionDetail(FAMILY, transaction.id)),
-                Shot("05-receive", phone(1050), route = Route.Receive(FAMILY)),
+                Shot("04-transaction", phone(1260), route = Route.TransactionDetail(FAMILY, transaction.id)),
+                Shot("05-receive", phone(1110), route = Route.Receive(FAMILY)),
                 Shot("06-send", phone(1080), route = Route.Send(FAMILY)),
                 Shot("07-coins", route = Route.CoinControl(FAMILY)),
-                Shot("08-proposal", phone(1610), route = proposal),
+                Shot("08-proposal", phone(1670), route = proposal),
                 Shot("09-inspect-transaction", phone(1010), route = Route.ProposalTransaction(SampleData.FAMILY_PROPOSAL)),
                 Shot("10-wallet-setup", route = Route.WalletSetup("wallet-1"), state = setup),
                 Shot("11-activity", phone(950), route = Route.Activity, state = busy),
                 Shot("12-paynyms", route = Route.PayNyms),
                 Shot("13-contact", phone(930), route = Route.ContactDetail("erin")),
-                Shot("14-network", phone(1100), route = Route.Network),
+                Shot("14-network", phone(1370), route = Route.Network),
                 Shot("15-settings", phone(1040), route = Route.Settings),
                 Shot("16-identity-backup", route = Route.IdentityBackup(isOnboarding = true)),
                 Shot("20-wallets-hidden", route = Route.Wallets, state = hidden),
-                Shot("21-proposal-hidden", phone(1610), route = proposal, state = hidden),
+                Shot("21-proposal-hidden", phone(1670), route = proposal, state = hidden),
                 Shot("22-wallets-offline", route = Route.Wallets, state = offline),
                 Shot("23-wallets-empty", route = Route.Wallets, state = sample(Scenario.Empty)),
                 Shot("24-wallets-many-requests", route = Route.Wallets, state = busy),
+                Shot("25-wallets-testnet", route = Route.Wallets, state = testnet),
+                Shot("26-proposal-testnet", phone(1670), route = Route.ProposalReview("proposal-practice"), state = testnet),
                 Shot("30-wallets-large-type", small(1320), 2f, route = Route.Wallets),
                 Shot("31-wallet-large-type", small(2320), 2f, route = Route.WalletDetail(FAMILY)),
-                Shot("32-proposal-large-type", small(2820), 2f, route = proposal),
+                Shot("32-proposal-large-type", small(2920), 2f, route = proposal),
                 Shot("33-send-large-type", small(2100), 2f, route = Route.Send(FAMILY)),
                 Shot("40-components-wallets", GALLERY) { WalletGallery() },
                 Shot("41-components-hidden", GALLERY) { HiddenWalletGallery() },

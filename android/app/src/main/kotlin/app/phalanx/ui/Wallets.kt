@@ -53,6 +53,7 @@ import app.phalanx.designsystem.WalletCard
 import app.phalanx.model.AmountFormat
 import app.phalanx.model.BACKUP_REMINDER_MILLIS
 import app.phalanx.model.DemoAction
+import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.Denomination
 import app.phalanx.model.MemberState
 import app.phalanx.model.Sats
@@ -66,7 +67,7 @@ import app.phalanx.model.total
 @Composable
 fun WalletsScreen(ui: Ui) {
     var isOrdering by rememberSaveable { mutableStateOf(false) }
-    val wallets = ui.state.wallets
+    val wallets = ui.state.visibleWallets
     TopScreen(ui, if (isOrdering) "Reorder wallets" else "Wallets") {
         when {
             wallets.isEmpty() -> EmptyState(
@@ -83,7 +84,7 @@ fun WalletsScreen(ui: Ui) {
                 PrimaryButton("Done", { isOrdering = false })
             }
             else -> {
-                BalanceHeader("Total balance", wallets.map { it.confirmed }.total(), wallets.map { it.pending }.total())
+                BalanceHeader(if (ui.state.network.bitcoin == BitcoinNetwork.Testnet) "Total test coins, worth nothing" else "Total balance", wallets.map { it.confirmed }.total(), wallets.map { it.pending }.total())
                 wallets.forEach { wallet ->
                     val (status, tone) = walletStatus(ui.state, wallet)
                     WalletCard(
@@ -205,6 +206,8 @@ fun WalletInfoScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Wallet details"
         RowDivider()
         DetailRow("Approval", "${wallet.threshold.label}, set when the wallet was created")
         RowDivider()
+        DetailRow("Network", "${wallet.network.title}, set when the wallet was created")
+        RowDivider()
         DetailRow("Address type", "Taproot (P2TR)")
         RowDivider()
         DetailRow("Fingerprint", wallet.fingerprint, technical = true)
@@ -264,12 +267,15 @@ fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Receive") {
     var amount by rememberSaveable { mutableStateOf("") }
     var isVerified by rememberSaveable(wallet.receiveIndex) { mutableStateOf(false) }
     val denomination = ui.state.settings.denomination
+    val unit = denomination.unit(wallet.network)
     val isAmountValid = amount.isEmpty() || AmountFormat.parse(amount, denomination) != null
 
     StatusBanner("Sample address", "Nothing can be sent to it. The QR code can't be scanned.", Tone.Warning)
     QrCodeView(wallet.receiveAddress, Modifier.align(Alignment.CenterHorizontally))
     AppCard {
         DetailRow("Wallet", wallet.name)
+        RowDivider()
+        DetailRow("Network", wallet.network.title)
         RowDivider()
         DetailRow("Address ${wallet.receiveIndex}") { BitcoinAddress(wallet.receiveAddress) }
         RowDivider()
@@ -287,9 +293,9 @@ fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(ui, "Receive") {
         },
     )
     AppTextField(
-        amount, { amount = it }, "Amount (optional)", unit = denomination.unit, technical = true,
+        amount, { amount = it }, "Amount (optional)", unit = unit, technical = true,
         keyboardType = amountKeyboard(denomination),
-        error = if (isAmountValid) null else "Enter an amount in ${denomination.unit}",
+        error = if (isAmountValid) null else "Enter an amount in $unit",
     )
     AppTextField(label, { label = it.take(60) }, "Label (optional)", support = "Only you see this")
     SecondaryButton("Use a new address", { ui.act(DemoAction.NextAddress(wallet.id)) })
@@ -312,6 +318,8 @@ fun TransactionScreen(ui: Ui, wallet: Wallet, transaction: Transaction) =
         StatusLabel(status, tone)
         AppCard {
             NavigationRow("Label", transaction.label.ifEmpty { "Add a label" }, AppIcons.Edit) { isLabelling = true }
+            RowDivider()
+            DetailRow("Network", wallet.network.title)
             RowDivider()
             DetailRow("Time", dateTime(transaction.timestamp))
             RowDivider()

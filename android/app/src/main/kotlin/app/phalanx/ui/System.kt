@@ -54,6 +54,7 @@ fun NetworkScreen(ui: Ui) = TopScreen(ui, "Network") {
         }
     }
 
+    BitcoinNetworkChoice(ui)
     BodyText("The demo never connects to anything. These are sample readings.")
     AppCard {
         ServiceRow("Tor", network.isOnline)
@@ -91,6 +92,7 @@ fun NetworkScreen(ui: Ui) = TopScreen(ui, "Network") {
 
 private fun diagnostics(network: NetworkState) = """
     Phalanx demo
+    Bitcoin network: ${network.bitcoin.title}
     Backend type: ${network.backend.title}
     Connected: ${network.isOnline}
     Block height: ${network.blockHeight}
@@ -129,13 +131,13 @@ fun SettingsScreen(ui: Ui) = TopScreen(ui, "Settings") {
     }
     Section("Recovery") {
         NavigationRow("Identity backup", "Your PayNym and contacts", AppIcons.Person) { ui.go(Route.IdentityBackup(isOnboarding = false)) }
-        ui.state.wallets.forEach { wallet ->
+        ui.state.visibleWallets.forEach { wallet ->
             RowDivider()
             NavigationRow("${wallet.name} backup", "Your share of this wallet", AppIcons.Shield) { ui.go(Route.WalletBackup(wallet.id)) }
         }
     }
     Section("About") {
-        NavigationRow("Network", ui.state.network.backend.title, AppIcons.Network) { ui.go(Route.Network) }
+        NavigationRow("Network", "${ui.state.network.bitcoin.title}, ${ui.state.network.backend.title}", AppIcons.Network) { ui.go(Route.Network) }
         RowDivider()
         NavigationRow("Demo data", "Switch to another situation or start over", AppIcons.Settings) { ui.go(Route.DemoScenarios) }
         RowDivider()

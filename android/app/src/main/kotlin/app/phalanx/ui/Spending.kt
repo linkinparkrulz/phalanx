@@ -79,6 +79,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
     var chosenIds by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     val denomination = ui.state.settings.denomination
+    val unit = denomination.unit(wallet.network)
     val spendable = ui.state.spendableCoins(wallet.id)
     // A proposal made meanwhile can reserve a coin that was chosen here.
     val chosen = spendable.filter { it.id in chosenIds }
@@ -107,9 +108,9 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
             SecondaryButton("Use the sample recipient", { recipient = DemoText.address("sample-recipient") }, icon = AppIcons.Qr)
             if (!isSendingAll) {
                 AppTextField(
-                    amountText, { amountText = it }, "Amount", unit = denomination.unit, technical = true,
+                    amountText, { amountText = it }, "Amount", unit = unit, technical = true,
                     keyboardType = amountKeyboard(denomination),
-                    error = amountError(amountText, amount, denomination.unit, result),
+                    error = amountError(amountText, amount, unit, result),
                 )
             }
             AppCard {
@@ -171,6 +172,8 @@ private fun amountError(text: String, amount: Sats?, unit: String, result: PlanR
 private fun PlanSummary(wallet: Wallet, recipient: String, plan: SpendPlan) = AppCard {
     DetailRow("From", wallet.name)
     RowDivider()
+    DetailRow("Network", wallet.network.title)
+    RowDivider()
     DetailRow("To") { BitcoinAddress(recipient) }
     RowDivider()
     DetailRow("They receive") { BitcoinAmount(plan.amount) }
@@ -205,7 +208,7 @@ private enum class CoinFilter(val title: String, val matches: (Coin) -> Boolean)
     All("All coins", { true }),
     Confirmed("Confirmed", { it.isConfirmed }),
     Unconfirmed("Unconfirmed", { !it.isConfirmed }),
-    Large("0.01 BTC or more", { it.amount >= Sats(1_000_000) }),
+    Large("0.01 or more", { it.amount >= Sats(1_000_000) }),
 }
 
 @Composable

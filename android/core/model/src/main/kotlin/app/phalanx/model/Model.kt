@@ -83,6 +83,7 @@ enum class WalletStage {
 data class Wallet(
     val id: String,
     val name: String,
+    val network: BitcoinNetwork,
     val threshold: Threshold,
     val members: List<Member>,
     val stage: WalletStage,
@@ -147,6 +148,7 @@ data class Contact(
 data class Invitation(
     val id: String,
     val walletName: String,
+    val network: BitcoinNetwork,
     val fromId: String,
     val threshold: Threshold,
     val memberIds: List<String>,
@@ -165,9 +167,13 @@ enum class Backend(val title: String, val detail: String) {
 data class NetworkState(
     val isOnline: Boolean,
     val backend: Backend,
-    val blockHeight: Int,
+    /** The network being looked at. Only its wallets, invitations and activity are shown. */
+    val bitcoin: BitcoinNetwork,
+    val blockHeights: Map<BitcoinNetwork, Int>,
     val lastSync: Long,
-)
+) {
+    val blockHeight get() = blockHeights.getValue(bitcoin)
+}
 
 data class Settings(
     val hideBalances: Boolean = false,
@@ -187,6 +193,9 @@ data class DemoState(
     /** Source of ids for things created during the demo. */
     val sequence: Int = 1,
 ) {
+    val visibleWallets get() = wallets.filter { it.network == network.bitcoin }
+    val visibleInvitations get() = invitations.filter { it.network == network.bitcoin }
+
     fun wallet(id: String) = wallets.find { it.id == id }
     fun proposal(id: String) = proposals.find { it.id == id }
     fun contact(id: String) = contacts.find { it.id == id }

@@ -22,9 +22,9 @@ class DemoEngineTest {
     fun `sample wallets match the screen specification`() {
         assertEquals(
             listOf("Family Savings" to 12_840_000L, "Business Treasury" to 45_210_000L, "Joint Account" to 2_250_000L),
-            sample.wallets.map { it.name to it.confirmed.value },
+            sample.visibleWallets.map { it.name to it.confirmed.value },
         )
-        assertEquals(listOf("2-of-3", "3-of-5", "2-of-2"), sample.wallets.map { it.threshold.label })
+        assertEquals(listOf("2-of-3", "3-of-5", "2-of-2"), sample.visibleWallets.map { it.threshold.label })
     }
 
     @Test
@@ -136,6 +136,27 @@ class DemoEngineTest {
         state = state.run(DemoAction.VerifyBackup(id))
         assertEquals(WalletStage.Ready, stage())
         assertTrue(state.wallet(id)!!.canReceive)
+    }
+
+    @Test
+    fun `networks never mix`() {
+        val testnet = sample.run(DemoAction.SetBitcoinNetwork(BitcoinNetwork.Testnet))
+        assertEquals(listOf(SampleData.PRACTICE), testnet.visibleWallets.map { it.id })
+        assertTrue(testnet.visibleInvitations.isEmpty())
+        assertEquals(listOf("Practice payment"), testnet.activity(now).map { it.title })
+
+        val created = testnet.run(DemoAction.CreateWallet("Test", Threshold(2, 2), listOf("alice")))
+        assertEquals(BitcoinNetwork.Testnet, created.wallets.last().network)
+        val moved = created.run(DemoAction.MoveWallet(created.wallets.last().id, -1))
+        assertEquals(listOf("Test", "Practice Wallet"), moved.visibleWallets.map { it.name })
+        assertEquals(sample.visibleWallets, moved.run(DemoAction.SetBitcoinNetwork(BitcoinNetwork.Mainnet)).visibleWallets)
+
+        val id = "proposal-practice"
+        var state = testnet.run(DemoAction.ApproveProposal(id))
+        repeat(4) { state = state.run(DemoAction.AdvanceProposal(id)) }
+        assertEquals(ProposalStage.Confirmed, state.proposal(id)!!.stage)
+        assertEquals(sample.wallet(SampleData.FAMILY), state.wallet(SampleData.FAMILY))
+        assertEquals(sample.network.blockHeights[BitcoinNetwork.Mainnet], state.network.blockHeights[BitcoinNetwork.Mainnet])
     }
 
     @Test

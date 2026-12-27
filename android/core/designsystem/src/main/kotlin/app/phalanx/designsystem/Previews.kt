@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.Denomination
 import app.phalanx.model.DemoText
 import app.phalanx.model.Sats
@@ -48,6 +49,10 @@ fun HiddenWalletGallery() = Gallery(AmountDisplay(isHidden = true)) { Wallets() 
 @Preview(name = "Sats", widthDp = 360)
 @Composable
 fun SatsWalletGallery() = Gallery(AmountDisplay(denomination = Denomination.Sats)) { Wallets() }
+
+@Preview(name = "Testnet", widthDp = 360)
+@Composable
+fun TestnetWalletGallery() = Gallery(AmountDisplay(network = BitcoinNetwork.Testnet)) { Wallets() }
 
 @Composable
 private fun Wallets() {

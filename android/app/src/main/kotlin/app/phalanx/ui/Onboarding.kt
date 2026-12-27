@@ -24,6 +24,7 @@ import app.phalanx.designsystem.AppType
 import app.phalanx.designsystem.BodyText
 import app.phalanx.designsystem.CheckRow
 import app.phalanx.designsystem.ChoiceRow
+import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.DividedRows
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.PrimaryButton
@@ -35,6 +36,7 @@ import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.SwitchRow
 import app.phalanx.designsystem.Tone
 import app.phalanx.model.Backend
+import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.DemoAction
 import app.phalanx.model.Scenario
 
@@ -62,7 +64,7 @@ fun WelcomeScreen(ui: Ui) = AppScaffold(
         RowDivider()
         NavigationRow("Restore a wallet share", "Your part of a shared wallet", AppIcons.Shield) { ui.go(Route.RestoreShare) }
         RowDivider()
-        NavigationRow("Network", ui.state.network.backend.title, AppIcons.Network) { ui.go(Route.OnboardingNetwork) }
+        NavigationRow("Network", "${ui.state.network.bitcoin.title}, ${ui.state.network.backend.title}", AppIcons.Network) { ui.go(Route.OnboardingNetwork) }
     }
 }
 
@@ -147,7 +149,8 @@ private fun NeverTypeRealWords() = StatusBanner(
 )
 
 @Composable
-fun OnboardingNetworkScreen(ui: Ui) = DetailScreen(ui, "Choose a Dojo") {
+fun OnboardingNetworkScreen(ui: Ui) = DetailScreen(ui, "Network") {
+    BitcoinNetworkChoice(ui)
     BodyText("A Dojo is the server that reads the blockchain for you. All traffic to it goes through Tor.")
     BackendChoice(ui)
     BodyText("You can switch at any time. The app never changes server on its own.")
@@ -156,6 +159,22 @@ fun OnboardingNetworkScreen(ui: Ui) = DetailScreen(ui, "Choose a Dojo") {
     } else {
         PrimaryButton("Save", ui.back)
     }
+}
+
+fun networkSummary(network: BitcoinNetwork) = when (network) {
+    BitcoinNetwork.Mainnet -> "Mainnet: real Bitcoin, once the app is finished"
+    BitcoinNetwork.Testnet -> "Testnet: practice coins with no value"
+}
+
+@Composable
+fun BitcoinNetworkChoice(ui: Ui) = Section("Bitcoin network") {
+    DividedRows(BitcoinNetwork.entries) {
+        ChoiceRow(it.title, networkSummary(it).substringAfter(": ").replaceFirstChar(Char::uppercase), ui.state.network.bitcoin == it) {
+            ui.act(DemoAction.SetBitcoinNetwork(it))
+        }
+    }
+    RowDivider()
+    DetailRow("Kept apart", "Each network has its own wallets and total. A wallet stays on the network it was created for.")
 }
 
 @Composable

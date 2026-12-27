@@ -62,14 +62,14 @@ fun BitcoinAmount(
     val display = LocalAmountDisplay.current
     val number = AmountFormat.format(amount, display.denomination)
     val signed = if (showPlus && amount > Sats.Zero) "+$number" else number
-    val spoken = if (display.isHidden) "Amount hidden" else "$signed ${display.denomination.unit}"
+    val spoken = if (display.isHidden) "Amount hidden" else "$signed ${display.unit}"
     val text = buildAnnotatedString {
         if (display.isHidden) {
             append(HIDDEN_AMOUNT)
         } else {
             append(signed)
             withStyle(SpanStyle(fontSize = 0.7.em, color = AppColors.TextSecondary)) {
-                append(" ${display.denomination.unit}")
+                append(" ${display.unit}")
             }
         }
     }

@@ -136,7 +136,7 @@ fun MyPayNymScreen(ui: Ui) = DetailScreen(ui, "My PayNym") {
 fun ContactScreen(ui: Ui, contact: Contact) = DetailScreen(ui, contact.name) {
     var isVerifying by remember { mutableStateOf(false) }
     var isRemoving by remember { mutableStateOf(false) }
-    val shared = ui.state.wallets.filter { wallet -> wallet.members.any { it.id == contact.id } }
+    val shared = ui.state.visibleWallets.filter { wallet -> wallet.members.any { it.id == contact.id } }
 
     if (contact.isVerified) {
         StatusBanner("Identity verified", "You confirmed this payment code with them.", Tone.Success)

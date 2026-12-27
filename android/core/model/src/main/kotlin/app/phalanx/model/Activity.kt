@@ -20,9 +20,9 @@ data class ActivityItem(
 
 const val BACKUP_REMINDER_MILLIS = 90L * 24 * 60 * 60 * 1000
 
-/** Builds the activity list from the current state. No amounts appear, so hiding balances holds. */
+/** Builds the activity list for the network being looked at. No amounts appear, so hiding balances holds. */
 fun DemoState.activity(now: Long): List<ActivityItem> = buildList {
-    invitations.forEach {
+    visibleInvitations.forEach {
         add(
             ActivityItem(
                 ActivityGroup.ActionRequired,
@@ -33,8 +33,10 @@ fun DemoState.activity(now: Long): List<ActivityItem> = buildList {
             ),
         )
     }
-    wallets.forEach { wallet -> walletItem(wallet, now)?.let(::add) }
-    proposals.forEach { add(proposalItem(it)) }
+    visibleWallets.forEach { wallet ->
+        walletItem(wallet, now)?.let(::add)
+        proposalsFor(wallet.id).forEach { add(proposalItem(it)) }
+    }
 }.sortedByDescending { it.timestamp }
 
 private fun walletItem(wallet: Wallet, now: Long): ActivityItem? {

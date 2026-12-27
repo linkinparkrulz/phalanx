@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.Denomination
 
 private val Inter = FontFamily(
@@ -60,7 +61,10 @@ object AppShapes {
 data class AmountDisplay(
     val isHidden: Boolean = false,
     val denomination: Denomination = Denomination.Btc,
-)
+    val network: BitcoinNetwork = BitcoinNetwork.Mainnet,
+) {
+    val unit get() = denomination.unit(network)
+}
 
 val LocalAmountDisplay = staticCompositionLocalOf { AmountDisplay() }
 

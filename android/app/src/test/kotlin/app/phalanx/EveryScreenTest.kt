@@ -8,12 +8,12 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import app.phalanx.designsystem.AmountDisplay
 import app.phalanx.designsystem.DEMO_NOTICE
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.model.DemoAction
 import app.phalanx.model.Scenario
 import app.phalanx.ui.Screen
+import app.phalanx.ui.amountDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,7 +61,7 @@ class EveryScreenTest {
         val routes = allRoutes(state)
         val route = mutableStateOf(routes.first())
         compose.setContent {
-            PhalanxTheme(AmountDisplay(state.settings.hideBalances, state.settings.denomination)) {
+            PhalanxTheme(amountDisplay(state)) {
                 key(route.value) { Screen(testUi(state), route.value) }
             }
         }

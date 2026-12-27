@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.phalanx.model.BitcoinNetwork
 
 const val DEMO_NOTICE = "Demo — no real funds"
 
@@ -103,7 +104,7 @@ fun AppTopBar(
 
 @Composable
 private fun DemoNotice() = Text(
-    DEMO_NOTICE,
+    if (LocalAmountDisplay.current.network == BitcoinNetwork.Testnet) "$DEMO_NOTICE · Testnet" else DEMO_NOTICE,
     Modifier.fillMaxWidth().background(AppColors.SlateBlue).padding(horizontal = 16.dp, vertical = 4.dp),
     style = AppType.section,
     color = AppColors.TextPrimary,

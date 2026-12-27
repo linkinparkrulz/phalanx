@@ -11,6 +11,7 @@ sealed interface DemoAction {
     data class SetBlockScreenshots(val enabled: Boolean) : DemoAction
 
     data class SetBackend(val backend: Backend) : DemoAction
+    data class SetBitcoinNetwork(val network: BitcoinNetwork) : DemoAction
     data class SetOnline(val online: Boolean) : DemoAction
     data object Refresh : DemoAction
 
@@ -59,7 +60,7 @@ object DemoEngine {
             )
         DemoAction.VerifyIdentityBackup ->
             state.copy(identity = state.identity?.copy(isBackupVerified = true))
-        is DemoAction.LoadScenario -> SampleData.load(action.scenario, now, state.settings)
+        is DemoAction.LoadScenario -> SampleData.load(action.scenario, now, state.settings, state.network.bitcoin)
 
         DemoAction.ToggleBalances -> state.settings { copy(hideBalances = !hideBalances) }
         is DemoAction.SetDenomination -> state.settings { copy(denomination = action.denomination) }
@@ -67,6 +68,7 @@ object DemoEngine {
         is DemoAction.SetBlockScreenshots -> state.settings { copy(blockScreenshots = action.enabled) }
 
         is DemoAction.SetBackend -> state.copy(network = state.network.copy(backend = action.backend))
+        is DemoAction.SetBitcoinNetwork -> state.copy(network = state.network.copy(bitcoin = action.network))
         is DemoAction.SetOnline -> state.copy(
             network = state.network.copy(
                 isOnline = action.online,
@@ -143,6 +145,7 @@ object DemoEngine {
         val wallet = Wallet(
             id = "wallet-${state.sequence}",
             name = action.name.trim(),
+            network = state.network.bitcoin,
             threshold = action.threshold,
             members = listOf(Member(Member.YOU, "You", MemberState.Ready)) +
                 contacts.mapIndexed { index, contact ->
@@ -156,12 +159,19 @@ object DemoEngine {
     }
 
     private fun moveWallet(state: DemoState, action: DemoAction.MoveWallet): DemoState {
-        val from = state.wallets.indexOfFirst { it.id == action.id }
-        val to = from + action.by
-        if (from < 0 || to !in state.wallets.indices) return state
-        val wallets = state.wallets.toMutableList()
-        wallets.add(to, wallets.removeAt(from))
-        return state.copy(wallets = wallets)
+        // Positions count only the wallets on screen, so swap with a neighbour from the same network.
+        val visible = state.visibleWallets
+        val wallet = visible.find { it.id == action.id } ?: return state
+        val neighbour = visible.getOrNull(visible.indexOf(wallet) + action.by) ?: return state
+        return state.copy(
+            wallets = state.wallets.map {
+                when (it.id) {
+                    wallet.id -> neighbour
+                    neighbour.id -> wallet
+                    else -> it
+                }
+            },
+        )
     }
 
     private fun advanceSetup(state: DemoState, id: String): DemoState {
@@ -186,6 +196,7 @@ object DemoEngine {
         val wallet = Wallet(
             id = "wallet-${state.sequence}",
             name = invitation.walletName,
+            network = invitation.network,
             threshold = invitation.threshold,
             members = invitation.memberIds.map {
                 Member(it, state.memberName(it), MemberState.Ready)
@@ -289,11 +300,12 @@ object DemoEngine {
     }
 
     private fun confirm(state: DemoState, proposal: Proposal): DemoState {
-        val height = state.network.blockHeight + 1
+        val network = state.wallet(proposal.walletId)?.network ?: return state
+        val height = state.network.blockHeights.getValue(network) + 1
         val transactionId = proposal.transactionId ?: return state
-        // A new block adds a confirmation to everything already in one.
+        // A new block adds a confirmation to everything on that network already in one.
         val wallets = state.wallets.map { wallet ->
-            wallet.copy(
+            if (wallet.network != network) wallet else wallet.copy(
                 coins = wallet.coins.map {
                     if (it.isConfirmed || it.id.startsWith(transactionId)) it.copy(confirmations = it.confirmations + 1) else it
                 },
@@ -306,7 +318,7 @@ object DemoEngine {
                 },
             )
         }
-        return state.copy(wallets = wallets, network = state.network.copy(blockHeight = height))
+        return state.copy(wallets = wallets, network = state.network.copy(blockHeights = state.network.blockHeights + (network to height)))
             .updateProposal(proposal.id) { it.copy(stage = ProposalStage.Confirmed) }
     }
 

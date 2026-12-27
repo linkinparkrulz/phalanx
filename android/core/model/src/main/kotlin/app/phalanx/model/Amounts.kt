@@ -19,7 +19,17 @@ value class Sats(val value: Long) : Comparable<Sats> {
 
 fun Iterable<Sats>.total(): Sats = fold(Sats.Zero, Sats::plus)
 
-enum class Denomination(val unit: String) { Btc("BTC"), Sats("sats") }
+/** Which Bitcoin a wallet uses. Testnet coins have no value, so the two are never added together. */
+enum class BitcoinNetwork(val title: String) { Mainnet("Mainnet"), Testnet("Testnet") }
+
+enum class Denomination(private val unit: String) {
+    Btc("BTC"),
+    Sats("sats"),
+    ;
+
+    /** Testnet units start with a "t", so an amount alone shows that it has no value. */
+    fun unit(network: BitcoinNetwork) = if (network == BitcoinNetwork.Testnet) "t$unit" else unit
+}
 
 object AmountFormat {
     /** BTC always shows eight decimals. Sats are grouped in thousands. No locale is involved. */

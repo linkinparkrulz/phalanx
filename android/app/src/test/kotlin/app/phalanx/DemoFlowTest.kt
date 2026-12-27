@@ -2,6 +2,7 @@ package app.phalanx
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -9,8 +10,10 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -83,6 +86,19 @@ class DemoFlowTest {
         see("Wallet ready")
         tap("Open wallet")
         see("No transactions yet")
+    }
+
+    @Test
+    fun `testnet has its own wallets and total`() {
+        tap("Explore with sample wallets")
+        compose.onNodeWithContentDescription("Network: connected").performClick()
+        compose.onNode(hasText("Testnet") and isSelectable()).performClick()
+        see("Demo — no real funds · Testnet")
+        compose.onNodeWithContentDescription("Open menu").performClick()
+        compose.onNode(hasText("Wallets") and hasClickAction()).performClick()
+        see("Practice Wallet")
+        compose.onNodeWithText("Family Savings").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("1.50000000 tBTC").assertCountEquals(2)
     }
 
     @Test

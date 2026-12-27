@@ -12,11 +12,12 @@ object SampleData {
     private const val MINUTE = 60_000L
     private const val HOUR = 60 * MINUTE
     private const val DAY = 24 * HOUR
-    private const val HEIGHT = 900_000
+    private val heights = mapOf(BitcoinNetwork.Mainnet to 900_000, BitcoinNetwork.Testnet to 130_000)
 
     const val FAMILY = "family"
     const val BUSINESS = "business"
     const val JOINT = "joint"
+    const val PRACTICE = "practice"
     const val FAMILY_PROPOSAL = "proposal-roof"
 
     val contacts = listOf(
@@ -27,11 +28,12 @@ object SampleData {
         Contact("erin", "Erin Featherstonehaugh-Montgomery", isVerified = false, youFollow = true, followsYou = true),
     )
 
-    fun load(scenario: Scenario, now: Long, settings: Settings = Settings()): DemoState {
+    fun load(scenario: Scenario, now: Long, settings: Settings = Settings(), bitcoin: BitcoinNetwork = BitcoinNetwork.Mainnet): DemoState {
         val network = NetworkState(
             isOnline = scenario != Scenario.Offline,
             backend = Backend.DojoBay,
-            blockHeight = HEIGHT,
+            bitcoin = if (scenario == Scenario.Start) BitcoinNetwork.Mainnet else bitcoin,
+            blockHeights = heights,
             lastSync = if (scenario == Scenario.Offline) now - 5 * HOUR else now - 2 * MINUTE,
         )
         if (scenario == Scenario.Start) return DemoState(network = network, settings = settings)
@@ -42,10 +44,11 @@ object SampleData {
             settings = settings,
         )
         if (scenario == Scenario.Empty) return base
-        val sample = base.copy(wallets = listOf(family(now), business(now), joint(now)))
+        val sample = base.copy(wallets = listOf(family(now), business(now), joint(now), practice(now)))
         val withProposals = sample
             .propose(FAMILY_PROPOSAL, FAMILY, "bob", "Roof repair", 2_500_000, 6, now - 3 * HOUR, approvedBy = setOf("bob"))
             .propose("proposal-hosting", BUSINESS, Member.YOU, "Hosting invoice", 1_200_000, 4, now - 20 * HOUR, approvedBy = setOf(Member.YOU, "dana"))
+            .propose("proposal-practice", PRACTICE, "alice", "Practice payment", 5_000_000, 2, now - 2 * HOUR, approvedBy = setOf("alice"))
             .propose("proposal-laptop", BUSINESS, "dana", "New laptop", 3_000_000, 4, now - 9 * DAY, stage = ProposalStage.Rejected)
             .copy(invitations = listOf(invitation("invite-club", "Climbing Club", "charlie", Threshold(2, 3), listOf("charlie", "alice"), now - DAY)))
         return if (scenario == Scenario.Busy) busy(withProposals, now) else withProposals
@@ -89,12 +92,22 @@ object SampleData {
         },
     )
 
+    private fun practice(now: Long) = wallet(
+        PRACTICE, "Practice Wallet", Threshold(2, 3), listOf("alice", "bob"), now - 20 * DAY, now - 19 * DAY,
+        History(PRACTICE, now, BitcoinNetwork.Testnet).apply {
+            receive("Test coins", 80_000_000, daysAgo = 18)
+            spend("First test payment", 10_000_000, feeRate = 1, daysAgo = 11)
+            receiveUpTo("More test coins", 150_000_000, daysAgo = 4)
+        },
+    )
+
     private fun wallet(
         id: String, name: String, threshold: Threshold, others: List<String>,
         createdAt: Long, backupAt: Long, history: History,
     ) = Wallet(
         id = id,
         name = name,
+        network = history.network,
         threshold = threshold,
         members = listOf(Member(Member.YOU, "You", MemberState.Ready)) + others.mapIndexed { index, other ->
             val state = if (index > 0 && index == others.lastIndex) MemberState.Offline else MemberState.Ready
@@ -109,7 +122,7 @@ object SampleData {
     )
 
     private fun invitation(id: String, name: String, from: String, threshold: Threshold, members: List<String>, at: Long) =
-        Invitation(id, name, from, threshold, members, at)
+        Invitation(id, name, BitcoinNetwork.Mainnet, from, threshold, members, at)
 
     private fun DemoState.propose(
         id: String, walletId: String, by: String, label: String, amount: Long, feeRate: Long, at: Long,
@@ -172,7 +185,11 @@ object SampleData {
         }
 
     /** Plays receipts and payments in order, so the coins and history always agree. */
-    private class History(private val walletId: String, private val now: Long) {
+    private class History(
+        private val walletId: String,
+        private val now: Long,
+        val network: BitcoinNetwork = BitcoinNetwork.Mainnet,
+    ) {
         var coins = listOf<Coin>()
             private set
         val transactions = mutableListOf<Transaction>()
@@ -220,7 +237,7 @@ object SampleData {
                 feeRate = feeRate,
                 vsize = vsize,
                 confirmations = blocks,
-                blockHeight = if (blocks == 0) null else HEIGHT - blocks + 1,
+                blockHeight = if (blocks == 0) null else heights.getValue(network) - blocks + 1,
             )
         }
 

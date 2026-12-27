@@ -15,7 +15,8 @@ cd android
 ./gradlew installDebug
 ```
 
-On the first screen, choose **Explore with sample wallets**. **Settings > Demo data** switches to
+On the first screen, choose **Explore with sample wallets**. **Network** switches between mainnet and
+testnet, which keep separate wallets and totals. Both are simulated. **Settings > Demo data** switches to
 other situations, such as no connection or many pending requests.
 
 ## Check it

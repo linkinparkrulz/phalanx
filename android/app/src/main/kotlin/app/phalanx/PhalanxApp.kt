@@ -41,7 +41,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import app.phalanx.designsystem.AmountDisplay
 import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.AppShapes
@@ -51,6 +50,7 @@ import app.phalanx.model.ActivityGroup
 import app.phalanx.model.activity
 import app.phalanx.ui.Screen
 import app.phalanx.ui.Ui
+import app.phalanx.ui.amountDisplay
 import kotlinx.coroutines.launch
 
 private class MenuEntry(val route: Route.TopLevel, val title: String, val icon: ImageVector)
@@ -96,7 +96,7 @@ fun PhalanxApp(viewModel: DemoViewModel = viewModel()) {
         }
     }
 
-    PhalanxTheme(AmountDisplay(state.settings.hideBalances, state.settings.denomination)) {
+    PhalanxTheme(amountDisplay(state)) {
         ModalNavigationDrawer(
             drawerState = drawer,
             gesturesEnabled = drawer.isOpen || menu.any { destination?.hasRoute(it.route::class) == true },
