@@ -77,7 +77,7 @@ class ScreensTest {
     @Test fun signed() {
         lateinit var result: OldCopyResult
         val screen = practice { confirmCodes(); result = tryOldCopy(File(folder.root, "scratch")) }
-        show("signed", screen.copy(oldCopy = result, recovery = Recovery(listOf("bob", "carol"), true)))
+        show("signed", screen.copy(oldCopy = result, replacement = ReplacementResult("carol", setOf("F968 9E65 7E24 815C"), true), recovery = Recovery(listOf("bob", "carol"), true)))
         compose.onNodeWithText("The old copy was refused").assertExists()
     }
 

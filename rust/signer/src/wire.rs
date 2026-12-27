@@ -1,6 +1,6 @@
 //! What members agree on and send each other.
 
-use crate::VaultError;
+use crate::{VaultError, WalletRecord};
 use bincode::{Decode, Encode};
 use bitcoin::hashes::{sha256, Hash};
 use frostsnap_core::message::{CoordinatorToDeviceMessage, DeviceToCoordinatorMessage};
@@ -89,6 +89,22 @@ pub fn plan_from_bytes(bytes: Vec<u8>) -> Result<Plan, VaultError> {
     let plan: Plan = decode(&bytes)?;
     plan.check()?;
     Ok(plan)
+}
+
+/// For a backup file. Begins with its format's version.
+#[uniffi::export]
+pub fn record_to_bytes(record: WalletRecord) -> Vec<u8> {
+    encode(&(VERSION, record))
+}
+
+#[uniffi::export]
+pub fn record_from_bytes(bytes: Vec<u8>) -> Result<WalletRecord, VaultError> {
+    if bytes.first() != Some(&VERSION) {
+        return Err(VaultError::invalid("this backup is from a different app version"));
+    }
+    let (_, record): (u8, WalletRecord) = decode(&bytes)?;
+    record.plan.check()?;
+    Ok(record)
 }
 
 impl Plan {

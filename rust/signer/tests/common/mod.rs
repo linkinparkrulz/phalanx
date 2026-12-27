@@ -180,6 +180,13 @@ impl Group {
         panic!("the phones never stopped talking");
     }
 
+    /// For when some phones keep writing to others that don't listen.
+    pub fn deliver_for_a_while(&mut self) {
+        for _ in 0..12 {
+            self.round(&mut |_, _, bytes| vec![bytes]);
+        }
+    }
+
     /// Lets every phone write to every other once. False if none had anything to say.
     pub fn round(&mut self, relay: &mut impl FnMut(&str, &str, Vec<u8>) -> Vec<Vec<u8>>) -> bool {
         let mut any = false;
