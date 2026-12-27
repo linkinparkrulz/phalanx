@@ -1,0 +1,285 @@
+package app.phalanx.designsystem
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+private val buttonPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+
+@Composable
+private fun ButtonLabel(text: String, icon: ImageVector?) {
+    if (icon != null) {
+        Icon(icon, contentDescription = null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(text, style = AppType.button, textAlign = TextAlign.Center)
+}
+
+@Composable
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+) = Button(
+    onClick = onClick,
+    modifier = modifier.fillMaxWidth().heightIn(min = 50.dp),
+    enabled = enabled,
+    shape = AppShapes.control,
+    contentPadding = buttonPadding,
+    colors = ButtonDefaults.buttonColors(
+        containerColor = AppColors.DeepBlue,
+        contentColor = AppColors.White,
+        disabledContainerColor = AppColors.LightGunmetal,
+        disabledContentColor = AppColors.TextMuted,
+    ),
+) { ButtonLabel(text, icon) }
+
+@Composable
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+) = OutlineButton(text, onClick, modifier, enabled, icon, AppColors.TextPrimary, AppColors.MutedSteel)
+
+@Composable
+fun DestructiveButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = OutlineButton(text, onClick, modifier, enabled, null, AppColors.Error, AppColors.Error)
+
+@Composable
+private fun OutlineButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    icon: ImageVector?,
+    content: Color,
+    border: Color,
+) = OutlinedButton(
+    onClick = onClick,
+    modifier = modifier.fillMaxWidth().heightIn(min = 50.dp),
+    enabled = enabled,
+    shape = AppShapes.control,
+    contentPadding = buttonPadding,
+    border = BorderStroke(1.dp, if (enabled) border else AppColors.Steel),
+    colors = ButtonDefaults.outlinedButtonColors(
+        contentColor = content,
+        disabledContentColor = AppColors.TextDisabled,
+    ),
+) { ButtonLabel(text, icon) }
+
+@Composable
+fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    TextButton(onClick, modifier.heightIn(min = 48.dp), shape = AppShapes.control) {
+        Text(text, style = AppType.button, color = AppColors.IceBlue)
+    }
+
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    support: String? = null,
+    error: String? = null,
+    unit: String? = null,
+    technical: Boolean = false,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val message = error ?: support
+    val style: TextStyle = if (technical) AppType.amount else AppType.body
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        textStyle = style,
+        label = { Text(label) },
+        supportingText = message?.let { { Text(it, style = AppType.secondary) } },
+        isError = error != null,
+        suffix = unit?.let { { Text(it, style = AppType.secondary) } },
+        trailingIcon = trailing,
+        singleLine = singleLine,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        visualTransformation = visualTransformation,
+        shape = AppShapes.control,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AppColors.ArcticBlue,
+            unfocusedBorderColor = AppColors.MutedSteel,
+            disabledBorderColor = AppColors.Steel,
+            focusedLabelColor = AppColors.IceBlue,
+            unfocusedLabelColor = AppColors.TextSecondary,
+            focusedSupportingTextColor = AppColors.TextSecondary,
+            unfocusedSupportingTextColor = AppColors.TextSecondary,
+            disabledTextColor = AppColors.TextMuted,
+            disabledLabelColor = AppColors.TextMuted,
+            disabledSupportingTextColor = AppColors.TextSecondary,
+        ),
+    )
+}
+
+/** For passphrases and credentials. The keyboard is told not to learn what's typed. */
+@Composable
+fun SecureTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    support: String? = null,
+    enabled: Boolean = true,
+) {
+    var isVisible by remember { mutableStateOf(false) }
+    AppTextField(
+        value, onValueChange, label, modifier,
+        support = support,
+        enabled = enabled,
+        technical = true,
+        keyboardType = KeyboardType.Password,
+        visualTransformation = if (isVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailing = {
+            IconButton({ isVisible = !isVisible }, enabled = enabled) {
+                Icon(
+                    if (isVisible) AppIcons.EyeOff else AppIcons.Eye,
+                    contentDescription = if (isVisible) "Hide $label" else "Show $label",
+                )
+            }
+        },
+    )
+}
+
+@Composable
+fun ConfirmationDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    dismiss: String = "Go back",
+    isDestructive: Boolean = false,
+) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title, style = AppType.screenTitle) },
+    text = { Text(text, style = AppType.body, color = AppColors.TextSecondary) },
+    confirmButton = {
+        TextButton(onConfirm) {
+            Text(confirm, style = AppType.button, color = if (isDestructive) AppColors.Error else AppColors.IceBlue)
+        }
+    },
+    dismissButton = {
+        TextButton(onDismiss) { Text(dismiss, style = AppType.button, color = AppColors.TextPrimary) }
+    },
+    shape = AppShapes.dialog,
+    containerColor = AppColors.DarkGunmetal,
+)
+
+/** Asks for one line of text, such as a label or name. */
+@Composable
+fun TextEntryDialog(
+    title: String,
+    label: String,
+    initial: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+    allowEmpty: Boolean = false,
+) {
+    var text by remember { mutableStateOf(initial) }
+    val canSave = allowEmpty || text.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = AppType.screenTitle) },
+        text = { AppTextField(text, { text = it }, label) },
+        confirmButton = {
+            TextButton({ onSave(text) }, enabled = canSave) { Text("Save", style = AppType.button) }
+        },
+        dismissButton = {
+            TextButton(onDismiss) { Text("Cancel", style = AppType.button, color = AppColors.TextPrimary) }
+        },
+        shape = AppShapes.dialog,
+        containerColor = AppColors.DarkGunmetal,
+    )
+}
+
+@Composable
+fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).rowPadding(),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    RowText(title, detail, Modifier.weight(1f))
+    Spacer(Modifier.width(12.dp))
+    Switch(checked, onCheckedChange = null)
+}
+
+@Composable
+fun ChoiceRow(title: String, detail: String, selected: Boolean, onSelect: () -> Unit) = Row(
+    Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect).rowPadding(),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    RadioButton(selected, onClick = null)
+    Spacer(Modifier.width(12.dp))
+    RowText(title, detail, Modifier.weight(1f))
+}
+
+@Composable
+fun CheckRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) = Row(
+    Modifier.fillMaxWidth()
+        .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange).rowPadding(),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Checkbox(checked, onCheckedChange = null, enabled = enabled)
+    Spacer(Modifier.width(12.dp))
+    RowText(title, detail, Modifier.weight(1f))
+}
