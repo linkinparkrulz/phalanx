@@ -9,6 +9,8 @@ Dojo of their own, and change it at any time.
 
 1. **Finding the coins.** The app asks the Dojo about the wallet's addresses, receiving and change, until 20 in a row were never used.
    If the Dojo leaves an address unanswered, nothing is shown: a missing coin would look like a smaller balance.
+   A Dojo that misses a newer payment to an address it already knows gives no sign of it, so the balance can still be too small.
+   Another Dojo can show the rest.
 2. **Choosing.** Largest coins first, at most 30. Confirmed coins count, and change from the wallet's own payments. Coins in an open
    proposal are left alone.
 3. **Checking.** The library works out the exact fee and change. The member sees them, the address and who will sign, before

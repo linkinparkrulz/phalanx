@@ -149,7 +149,9 @@ class PhoneTest {
                     val coin = (report as? AddressReport.Used)?.coins?.find { it.txid == payment.txid && it.sats == payment.sats }
                     Log.i(TAG, "  ${if (payment.isConfirmed) "In a block" else "Unconfirmed"}: ${report?.javaClass?.simpleName}, coin found: ${coin != null}, ${coin?.confirmations} confirmations")
                     // An answer that admits it isn't complete is no mistake.
-                    coin == null && report !is AddressReport.Unknown
+                    (coin == null && report !is AddressReport.Unknown && isStillUnspent(payment)).also { isMissing ->
+                        if (isMissing) Log.i(TAG, "  ${difference(payment, report)}")
+                    }
                 }
                 missing.any { it.isConfirmed }
             } catch (e: DojoException) {
@@ -172,6 +174,19 @@ class PhoneTest {
         val confirmed = (height - 6 downTo height - 30).asSequence().flatMap { transactions("block/${explorer("block-height/$it")}/txs/0") }
         val waiting = JSONArray(explorer("mempool/recent")).objects().asSequence().map { JSONObject(explorer("tx/${it.getString("txid")}")) }
         return confirmed.unspentTaproot().take(5).toList() + waiting.unspentTaproot().take(3).toList()
+    }
+
+    /** The test takes minutes, and the coins belong to other people, who can spend them meanwhile. */
+    private fun isStillUnspent(payment: Payment) =
+        JSONArray(explorer("address/${payment.address}/utxo")).objects().any { it.getString("txid") == payment.txid }
+
+    /** Tells a Dojo that missed a newer payment to an address that it already watched from one that has nothing. */
+    private fun difference(payment: Payment, report: AddressReport?): String {
+        val known = JSONObject(explorer("address/${payment.address}"))
+        val counts = listOf("chain_stats", "mempool_stats").map { known.getJSONObject(it).getInt("tx_count") }
+        val used = report as? AddressReport.Used
+        return "Missing ${payment.txid} to ${payment.address}. The Dojo knows ${used?.transactions ?: 0} transactions and the coins " +
+            "${used?.coins.orEmpty().map { it.txid }}, the explorer ${counts[0]} in blocks and ${counts[1]} waiting"
     }
 
     private fun transactions(path: String) = JSONArray(explorer(path)).objects()
