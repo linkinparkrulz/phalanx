@@ -1,5 +1,8 @@
 package app.phalanx.messagingtest
 
+import android.app.ActivityManager
+import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,6 +101,30 @@ class PhoneTest {
             tor.stop()
             folder.deleteRecursively()
         }
+    }
+
+    /** Newer versions of Android refuse such a service unless the manifest says what it is for. */
+    @Test fun aServiceKeepsTheAppListening() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun isRunning(): Boolean {
+            // Deprecated, because it only shows an app its own services.
+            @Suppress("DEPRECATION")
+            return context.getSystemService(ActivityManager::class.java).getRunningServices(10).any { it.foreground }
+        }
+        fun await(isOn: Boolean) {
+            val end = SystemClock.uptimeMillis() + 30_000
+            while (isRunning() != isOn) {
+                assertTrue("running: ${!isOn}", SystemClock.uptimeMillis() < end)
+                Thread.sleep(100)
+            }
+        }
+        ListeningService.set(context, true)
+        await(true)
+        ListeningService.set(context, false)
+        await(false)
+        instrumentation.runOnMainSync(activity::finish)
     }
 
     private suspend fun Phone.until(what: (Screen) -> Boolean) = withTimeout(8.minutes) { screen.first(what) }
