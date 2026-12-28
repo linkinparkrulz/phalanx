@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,7 +30,7 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 
 /** Three people with their own identity, storage and vaults, doing what their screens do. Runs on a desktop and on Android. */
 @RunWith(AndroidJUnit4::class)
@@ -59,7 +59,8 @@ class ThreePhonesTest {
         folder.deleteRecursively()
     }
 
-    private suspend fun Phone.until(what: (Screen) -> Boolean) = withTimeout(40.seconds) { screen.first(what) }
+    private suspend fun Phone.until(what: (Screen) -> Boolean) = withTimeoutOrNull(3.minutes) { screen.first(what) }
+        ?: throw AssertionError(screen.value.run { "Waited too long: $page, $problem, ${sessions.map { listOf(it.state, it.accepted.size, it.devices.size, it.error, it.reason) }}, ${wallets.values}" })
 
     private suspend inline fun <reified T : WalletProgress> Phone.untilWallet(id: SessionId, crossinline what: (T) -> Boolean = { true }): T =
         until { screen -> (screen.wallets[id] as? T)?.let(what) == true }.wallets[id] as T

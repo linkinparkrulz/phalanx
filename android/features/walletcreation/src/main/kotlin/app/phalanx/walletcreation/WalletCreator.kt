@@ -137,6 +137,8 @@ class WalletCreator(
         if (session.devices.size < session.terms.participants.size) return show(session.id, WalletProgress.MakingKeys)
         if (status.stage == Stage.NoPlan) vault.join(plan(session))
         for (letter in session.letters) vault.receive(letter.from.value, decode(letter.content))
+        // Before any letter goes out, or someone else's answer to it would hide the reason.
+        (vault.status().stage as? Stage.Failed)?.let { return manager.fail(session.id, CollaborationError.SETUP_FAILED, it.reason) }
         val refusal = vault.takeEvents().firstNotNullOfOrNull { it as? Event.MessageRefused }
 
         val letters = session.others.mapNotNull { person ->
@@ -150,7 +152,6 @@ class WalletCreator(
 
         val stage = vault.status().stage
         when {
-            stage is Stage.Failed -> manager.fail(session.id, CollaborationError.SETUP_FAILED, stage.reason)
             stage == Stage.Ready -> {
                 show(session.id, WalletProgress.Finishing)
                 manager.walletReady(session.id, fingerprint(vault.descriptors()))

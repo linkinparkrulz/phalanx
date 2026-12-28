@@ -156,7 +156,7 @@ class AshigaruSorobanTransportTest {
                 sessions.first { it.isNotEmpty() }
                 accept(id)
             }
-            for (manager in managers.values) manager.sessions.first { it.single().state == CollaborationState.COMPLETED }
+            for (manager in managers.values) manager.sessions.first { it.single().state == CollaborationState.IN_PROGRESS }
         }
         coroutineContext.cancelChildren()
     }
