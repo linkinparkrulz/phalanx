@@ -30,6 +30,8 @@ jobs:
         include:
           - module: dojotest
             test: app.phalanx.dojotest.PhoneTest#aRealTestnetDojoAnswers
+          - module: dojotest
+            test: app.phalanx.dojotest.PhoneTest#realTestnetDojosFindTaprootCoins
           - module: messagingtest
             test: app.phalanx.messagingtest.PhoneTest#threePeopleMakeAWalletOverARealSoroban
     runs-on: ubuntu-latest

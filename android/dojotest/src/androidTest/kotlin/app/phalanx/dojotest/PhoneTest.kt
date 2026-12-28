@@ -3,6 +3,7 @@ package app.phalanx.dojotest
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
 import app.phalanx.dojo.DojoException
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,6 +28,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.net.URL
 import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -104,6 +108,72 @@ class PhoneTest {
         compare(sorobans)
         tor.stop()
         assertTrue("None of the listed testnet Dojos worked", working > 0)
+    }
+
+    /**
+     * Compares what every listed testnet Dojo says about taproot addresses with a public explorer. Other people's payments
+     * of the last hours are used, so it needs no coins. Runs when asked for, like the one above.
+     */
+    @Test
+    fun realTestnetDojosFindTaprootCoins() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "true")
+        val tor = Tor(File(context.noBackupFilesDir, "live-taproot-tor"))
+        tor.start()
+        withTimeout(5.minutes) { tor.state.first { it is TorState.On } }
+        val list = DojoBay(tor).list().testnet
+        Log.i(TAG, "${list.size} testnet Dojos, ${list.count { it.isUp }} of them up")
+        val payments = taprootPayments()
+        assertTrue("The explorer had no taproot payments", payments.any { it.isConfirmed })
+        val complete = list.filter { it.isUp }.count { listing ->
+            val dojo = Dojo(listing.pairing, tor)
+            try {
+                val status = dojo.connect()
+                Log.i(TAG, "${listing.pairing.label}: Dojo ${status.version} at block ${status.blockHeight}, the explorer at ${explorer("blocks/tip/height")}")
+                val reports = dojo.lookUp(payments.map { it.address }).associateBy { it.address }
+                val missing = payments.filter { payment ->
+                    val report = reports[payment.address]
+                    val coin = (report as? AddressReport.Used)?.coins?.find { it.txid == payment.txid && it.sats == payment.sats }
+                    Log.i(TAG, "  ${if (payment.isConfirmed) "In a block" else "Unconfirmed"}: ${report?.javaClass?.simpleName}, coin found: ${coin != null}, ${coin?.confirmations} confirmations")
+                    coin == null
+                }
+                missing.none { it.isConfirmed }
+            } catch (e: DojoException) {
+                Log.i(TAG, "${listing.pairing.label}: ${e.problem.text}")
+                false
+            } finally {
+                dojo.close()
+            }
+        }
+        tor.stop()
+        assertTrue("No listed testnet Dojo found every confirmed coin", complete > 0)
+    }
+
+    private class Payment(val address: String, val txid: String, val sats: Long, val isConfirmed: Boolean)
+
+    /** Unspent taproot coins, some from blocks deep enough to stay and some that wait for one. */
+    private fun taprootPayments(): List<Payment> {
+        val height = explorer("blocks/tip/height").toInt()
+        val confirmed = (height - 6 downTo height - 30).asSequence().flatMap { transactions("block/${explorer("block-height/$it")}/txs/0") }
+        val waiting = JSONArray(explorer("mempool/recent")).objects().asSequence().map { JSONObject(explorer("tx/${it.getString("txid")}")) }
+        return confirmed.unspentTaproot().take(5).toList() + waiting.unspentTaproot().take(3).toList()
+    }
+
+    private fun transactions(path: String) = JSONArray(explorer(path)).objects()
+
+    private fun Sequence<JSONObject>.unspentTaproot() = mapNotNull { transaction ->
+        val txid = transaction.getString("txid")
+        val output = transaction.getJSONArray("vout").objects().firstOrNull { it.getString("scriptpubkey_type") == "v1_p2tr" && it.getLong("value") > 0 }
+        val address = output?.getString("scriptpubkey_address") ?: return@mapNotNull null
+        val known = JSONArray(explorer("address/$address/utxo")).objects().find { it.getString("txid") == txid } ?: return@mapNotNull null
+        Payment(address, txid, known.getLong("value"), known.getJSONObject("status").getBoolean("confirmed"))
+    }.distinctBy { it.address }
+
+    private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+
+    /** Not through Tor, and only about other people's payments. */
+    private fun explorer(path: String): String {
+        Thread.sleep(300)
+        return URL("https://mempool.space/testnet4/api/$path").readText()
     }
 
     /**
