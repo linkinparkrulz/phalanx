@@ -46,7 +46,7 @@ fun testVaultKeys(person: String): SealKeys = object : SealKeys {
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneTest {
-    @Test fun threePeopleMakeAWalletOverARealSoroban() = runBlocking {
+    @Test fun threePeopleMakeAWalletOverARealSoroban() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "true")
         val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
         val tor = Tor(File(folder, "tor"))
