@@ -66,15 +66,10 @@ class PhoneTest {
             }
             val (alice, bob, charlie) = people
             alice.findServers()
-            val finder = alice.until { !it.isSearching }.servers.find { it.findsCoins }
-            if (finder == null) {
-                log("No Dojo can find coins right now, so only a Soroban is chosen")
-                val relay = alice.screen.value.servers.firstNotNullOf { it.relay }
-                people.forEach { it.useRelay(relay) }
-            } else {
-                // Alice picks it from the list, and the others paste it.
-                people.forEach { it.useDojo(finder.dojo) }
-            }
+            val all = alice.until { !it.isSearching }.servers
+            val server = all.find { it.findsCoins } ?: all.first { it.relay != null }
+            // Alice picks it from the list, and the others paste it.
+            people.forEach { it.useDojo(server.dojo) }
             for (person in people) {
                 val screen = person.until { it.isSetUp || it.problem != null && !it.isConnecting }
                 assertTrue("${screen.problem}", screen.isSetUp)
@@ -108,7 +103,7 @@ class PhoneTest {
             assertEquals(1, addresses.toSet().size)
 
             // The wallet has no coins, so this only shows that the Dojo looks at each address.
-            if (finder == null) return@runBlocking
+            if (!server.findsCoins) return@runBlocking log("No Dojo can find coins right now")
             val id = alice.screen.value.sessions.single().id
             alice.lookUp(id)
             val screen = alice.until { it.looking == null }

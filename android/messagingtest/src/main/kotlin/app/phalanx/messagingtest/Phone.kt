@@ -199,7 +199,7 @@ class Phone(
         connecting = scope.launch {
             val problem = problemOf {
                 val server = state.value.servers.find { it.dojo == pairing } ?: network.look(pairing)
-                if (!server.findsCoins) throw PaymentProblem("This Dojo can't find coins right now. Its index may be off. Choose another one, or try again later.")
+                if (!server.findsCoins && server.relay == null) throw PaymentProblem("This Dojo can't find coins right now, and shares no Soroban. Choose another one, or try again later.")
                 val relay = server.relay ?: profile?.relay ?: anyRelay()
                 lock.withLock {
                     val old = profile ?: return@withLock

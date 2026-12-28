@@ -101,8 +101,8 @@ The testnet Dojos' Sorobans don't pass notes on to each other ([more](dojo-conne
 Ashigaru's online Cahoots always uses one fixed address for this. Here, people only connect to a Dojo, and the rest follows:
 
 1. **Connecting to a Dojo is the first step in the app.** It also chooses your Soroban: the Dojo's own if it shares one that works.
-   Otherwise the app takes the first one on Dojo Bay that answers, and says that it isn't your Dojo's. On 2026-12-28 the only testnet Dojo that
-   found coins didn't share a Soroban, so this is the usual case for now.
+   Otherwise the app takes the first one on Dojo Bay that answers, and says that it isn't your Dojo's. On 2026-12-28 there were
+   times when the only testnet Dojo that found coins shared none. A Dojo that can't find coins right now can be chosen for its Soroban.
 2. **Your card names your Soroban**, and that is where you look for invitations. An invitation is left there, wherever its sender's is.
 3. **The invitation names the inviter's Soroban**, and all other messages of that wallet go through it. A phone listens at every
    Soroban that it needs, at the same time, so people with different Dojos can share a wallet.

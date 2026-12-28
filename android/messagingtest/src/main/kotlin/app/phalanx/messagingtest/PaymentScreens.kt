@@ -62,14 +62,18 @@ internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
     }
     if (screen.servers.isNotEmpty()) {
         Section("From Dojo Bay") {
-            for (server in screen.servers.filter { it.findsCoins }) {
-                val text = if (server.relay != null) "Finds coins and passes on messages" else "Finds coins. Another Dojo's Soroban will pass on messages"
-                NavigationRow(server.name, text, icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
+            for (server in screen.servers.sortedByDescending { it.findsCoins }) {
+                val text = when {
+                    server.findsCoins && server.relay != null -> "Finds coins and passes on messages"
+                    server.findsCoins -> "Finds coins. Another Dojo's Soroban will pass on messages"
+                    server.relay != null -> "Passes on messages, but can't find coins right now"
+                    else -> null
+                }
+                if (text == null) DetailRow(server.name, "Not working now") else NavigationRow(server.name, text, icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
             }
-            for (server in screen.servers.filterNot { it.findsCoins }) DetailRow(server.name, "Can't find coins now")
         }
         if (!screen.isSearching && screen.servers.none { it.findsCoins }) {
-            BodyText("None of these Dojos can find coins right now. Try again later, or use your own.")
+            BodyText("None of these can find coins right now. That can change within minutes. You can still make a wallet, and change the Dojo later.")
         }
     }
     var text by rememberSaveable { mutableStateOf("") }

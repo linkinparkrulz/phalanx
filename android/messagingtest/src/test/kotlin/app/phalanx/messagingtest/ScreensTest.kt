@@ -156,11 +156,12 @@ class ScreensTest {
     }
 
     @Test fun firstStep() {
-        show("2-connect-to-a-dojo", Screen(Page.Dojo, alice.copy(relay = null), servers = listOf(Server("With a Soroban", "one", relay), Server("Without a Soroban", "two", null))))
+        show("2-connect-to-a-dojo", Screen(Page.Dojo, alice.copy(relay = null), servers = listOf(Server("With a Soroban", "one", relay), Server("Without a Soroban", "two", null), Server("No coins", "three", relay, findsCoins = false))))
         compose.onNodeWithText("Connect to a Dojo").assertExists()
         compose.onNodeWithContentDescription("Back").assertDoesNotExist()
         tap("Without a Soroban")
-        assertEquals(listOf("dojo two"), taps)
+        tap("No coins")
+        assertEquals(listOf("dojo two", "dojo three"), taps)
     }
 
     @Test fun connecting() {
@@ -280,7 +281,7 @@ class ScreensTest {
     @Test fun dojos() {
         show("12-dojo", home.copy(page = Page.Dojo, servers = listOf(Server("Behind", "other", null, findsCoins = false), Server("Test Dojo", "pairing", null))))
         tap("Test Dojo")
-        compose.onNodeWithText("Can't find coins now").assertExists()
+        compose.onNodeWithText("Not working now").assertExists()
         assertEquals(listOf("dojo pairing"), taps)
     }
 

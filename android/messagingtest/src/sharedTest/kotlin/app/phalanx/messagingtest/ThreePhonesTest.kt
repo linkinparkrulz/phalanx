@@ -80,7 +80,7 @@ class ThreePhonesTest {
         override suspend fun connect() = Unit
         override fun http(address: String) = sorobans[address]
         override fun bitcoin(dojo: String): Bitcoin = chain
-        override fun servers(): Flow<Server> = flowOf(Server("Without a Soroban", export(DOJO), null), Server("Bob's", BOBS_DOJO, BOBS_RELAY), Server("No coins", "other", RELAY, findsCoins = false))
+        override fun servers(): Flow<Server> = flowOf(Server("Without a Soroban", export(DOJO), null), Server("Bob's", BOBS_DOJO, BOBS_RELAY), Server("Nothing works", "other", null, findsCoins = false))
 
         /** One whose owner pasted its details. */
         override suspend fun look(dojo: String) = when (dojo) {

@@ -33,7 +33,7 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
   counts if `/seen` also says that the address was never used. Otherwise the balance is "unknown".
 - **Not every Dojo finds coins.** On 2026-12-28 all four testnet Dojos on Dojo Bay were at the newest block, but only one found payments
   that a public explorer showed. Two never answered and one returned nothing, which fits an index that is off. `findsCoins` checks this
-  with a stranger's old payment, and the messages test only offers Dojos that pass.
+  with a stranger's old payment, and the messages test says which Dojos pass.
 - **Sending twice is safe.** If the connection breaks while sending, the app says that it doesn't know. The same
   transaction can be sent again.
 - **Dojo Bay is checked.** Its known operator must have signed for the address, and each Dojo's owner for the pairing details.
