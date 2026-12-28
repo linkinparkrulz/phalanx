@@ -15,6 +15,34 @@ accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-
 
 The first two have no network permission, and the Dojo test has no wallet keys. Never type real recovery words or mainnet credentials into them.
 
+## How it fits together
+
+Leaving aside the different address prefix (shared accounts use Taproot, so `bc1p`), Phalanx is an exercise in showing
+how robust an ecosystem already exists. This is how the finished wallet should work, and how far each step is:
+
+| Step | Today |
+|---|---|
+| **Start.** Import your wallet from Ashigaru or Samourai, or create a new one. Either way you have a PayNym, your BIP47 payment code. | Sample screens in the demo |
+| **Connect.** No node? Pick a Dojo from Dojo Bay. It gives you wallet data, and usually a Soroban to send messages through. | Works on testnet, in the Dojo test |
+| **Invite.** Share your PayNym with the people you want in a collaborative wallet. | Works on testnet with throwaway payment codes, in the messages test |
+| **Create.** Your phones pass encrypted messages through one Soroban, over Tor, and build the wallet together. Everyone keeps their own key share, and the full key never exists in one place. | Works on testnet, in the messages test |
+
+So you get to use cool tech (FROST) by harnessing all of the other things we contribute to. If you have heard of FROST
+but never used Ashigaru, Sentinel or Dojo, this is a touch point with everything we are building.
+
+What each project brings:
+
+- **[Frostsnap](https://github.com/frostsnap/frostsnap)**: the FROST library that makes the key shares and signs with them
+- **Ashigaru**: the BIP47 and Soroban client code, used unchanged
+- **[Sentinel](https://github.com/tetragrammalol/sentinel-android-dojobay)**: the Tor, Dojo Bay and PayNym lookup code this was adapted from, and the look of the app
+- **Dojo**: the server that looks up addresses and sends transactions
+- **Dojo Bay**: the public list of Dojos that people share
+- **Soroban**: carries the encrypted messages between phones
+- **[paynym.rs](https://paynym.rs)**: names and pictures for payment codes. So far only for the people who run Dojos
+- **bip47db**: a possible addition later
+
+None of this has been independently reviewed.
+
 ## Try it
 
 You need JDK 21, the Android SDK (platform 37.1), its NDK 28.2.13676358, and
