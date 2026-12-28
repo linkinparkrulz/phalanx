@@ -274,7 +274,8 @@ fn saved_files_are_encrypted_and_locked() {
     assert_eq!(phone.try_open().err(), Some(VaultError::InUse));
     let bytes = std::fs::read(phone.folder.path().join("vault.db")).unwrap();
     assert!(bytes.len() > 4096);
-    for plain in [&b"SQLite format"[..], b"Shared", b"signer_log", b"alice", b"bob"] {
+    // Not "bob": three letters turn up by chance in one of 160 encrypted files of this size.
+    for plain in [&b"SQLite format"[..], b"CREATE TABLE peers", b"Shared", b"signer_log", b"alice"] {
         assert!(!bytes.windows(plain.len()).any(|w| w == plain), "found {}", String::from_utf8_lossy(plain));
     }
     let folder = phone.folder.path().to_str().unwrap().to_string();
