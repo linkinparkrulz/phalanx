@@ -3,6 +3,7 @@ name = "phalanx-signer"
 description = "One member's share of a Phalanx wallet: setup, signing, backup and storage"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lib]

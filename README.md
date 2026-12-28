@@ -82,5 +82,17 @@ To test against a real Dojo and two Sorobans on your own computer, see
 
 Fonts are Inter and IBM Plex Mono, under the SIL Open Font License. The "EFF Long
 Wordlist" is by the [Electronic Frontier Foundation](https://www.eff.org/dice), used unchanged under
-[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/). The project has no license yet, but Ashigaru's code limits the choice for an app that
-contains it: see [its README](android/infrastructure/ashigaru-client/README.md).
+[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/).
+
+## License
+
+Phalanx is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). It comes without any warranty.
+These parts keep their own terms:
+
+| Part | License |
+|---|---|
+| `android/infrastructure/ashigaru-client` | GPLv3, AGPLv3 and Apache 2.0. See [its README](android/infrastructure/ashigaru-client/README.md) |
+| Fonts | SIL Open Font License 1.1 |
+| EFF Long Wordlist | CC BY 3.0 US |
+
+An app that contains Ashigaru's client may only be given to others together with its whole source code, on these terms.
