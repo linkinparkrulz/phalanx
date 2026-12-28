@@ -49,7 +49,7 @@ New wallets are created with a passphrase, normally rolled with dice. The passph
 | Bitcoin | P2TR key-path spends for collaborative wallets, P2WPKH and P2TR for personal accounts, PSBT with Taproot support, Dojo |
 | Network | Tor by default; explicit Dojo Bay or personal Dojo selection |
 | Distribution | Direct APK, F-Droid compatibility target, no Google Play Services or analytics |
-| License | GPL-3.0 preferred, subject to review; not a license grant |
+| License | GPL-3.0-only, because it fits everything Phalanx includes. See the README |
 
 Keep Rust independent of Android, Compose, Dojo and Soroban. Keep secret operations behind a narrow native interface. Separate personal wallet, identity, participant, signer, transport and coordinator. The personal seed and collaborative shares never mix: each has its own storage and keys, and signing with one never unlocks the other. Do not assume signing material is always exportable to Android. Preserve that boundary for future hardware options without building hardware modules now.
 

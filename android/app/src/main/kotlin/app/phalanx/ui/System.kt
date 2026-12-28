@@ -174,5 +174,5 @@ fun LicensesScreen(ui: Ui) = DetailScreen(ui, "Licenses") {
                 "creativecommons.org/licenses/by/3.0/us",
         )
     }
-    Text("Phalanx itself has no license yet.", style = AppType.secondary, color = AppColors.TextSecondary)
+    Text("Phalanx itself is free software under the GNU General Public License, version 3, without any warranty.", style = AppType.secondary, color = AppColors.TextSecondary)
 }
