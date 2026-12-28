@@ -18,13 +18,26 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.Tor
+import app.phalanx.signer.VaultStore
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.File
 
 class PhoneModel(app: Application) : AndroidViewModel(app) {
     private val tor = tor(app)
-    val phone = Phone(Storage(app.noBackupFilesDir, ::keystoreKey), TorNetwork(tor), viewModelScope)
+    val phone = Phone(Storage(app.noBackupFilesDir, ::keystoreKey), VaultStore(app), TorNetwork(tor), viewModelScope)
 
-    override fun onCleared() = tor.stop()
+    init {
+        viewModelScope.launch {
+            phone.screen.map { it.isListening }.distinctUntilChanged().collect { ListeningService.set(app, it) }
+        }
+    }
+
+    override fun onCleared() {
+        ListeningService.set(getApplication(), false)
+        tor.stop()
+    }
 
     private companion object {
         private var shared: Tor? = null
@@ -44,7 +57,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val phone = viewModel<PhoneModel>().phone
             val screen by phone.screen.collectAsStateWithLifecycle()
-            // Android stops an app soon after the screen goes dark, and with it the listening.
+            // In its deep sleep, a phone stops all apps from using the network.
             LaunchedEffect(screen.isListening) {
                 if (screen.isListening) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

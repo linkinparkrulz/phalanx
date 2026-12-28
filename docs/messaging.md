@@ -1,11 +1,12 @@
 # Messages between phones
 
 People who share a wallet have to agree on it, and later on every payment, from different phones. This is the part that carries
-those messages. It works today for one thing: inviting people to a wallet, until everybody has confirmed the same terms.
-**No wallet is made, and no FROST message is sent.**
+those messages. It works today for one thing: making a shared wallet on Testnet4, from the invitation until everybody has the same
+wallet. **Payments aren't signed over it yet.**
 
 ```
 messagingtest            screens, Tor, storage
+features/walletcreation  makes the wallet: carries letters between a session and the signing library
 core/collaboration       Phalanx's own protocol and sessions. Plain Kotlin, knows nothing of Soroban, Tor or Android
 infrastructure/soroban   carries its messages through a Soroban
 infrastructure/ashigaru-client   Ashigaru's encryption, message format and server calls, unchanged
@@ -40,24 +41,27 @@ What is encrypted holds the sender, the recipient, the session, a message ID and
 because Ashigaru's key is the same in both directions: without them, a Soroban could send you your own message back as the other
 person's answer. A note that was altered, moved to another board, or sent by an outsider is ignored.
 
-The content is JSON with `protocol`, `version`, `type`, `network` and `payload`. Version 1 has these types: `INVITATION`,
-`INVITATION_ACCEPTED`, `INVITATION_DECLINED`, `SESSION_CANCELLED`, `WALLET_READY`, `ERROR`, `ACKNOWLEDGEMENT`. Reserved, not written yet:
-`SESSION_EXPIRED`, `WALLET_SETUP`, `TRANSACTION_PROPOSAL`, `PROPOSAL_ACCEPTED`, `PROPOSAL_REJECTED`, `SIGNING`, `TRANSACTION_FINALIZED`,
+The content is JSON with `protocol`, `version`, `type`, `network` and `payload`. Version 2 has these types: `INVITATION`,
+`INVITATION_ACCEPTED`, `INVITATION_DECLINED`, `SESSION_CANCELLED`, `WALLET_SETUP`, `WALLET_READY`, `ERROR`, `ACKNOWLEDGEMENT`. Reserved, not
+written yet: `SESSION_EXPIRED`, `TRANSACTION_PROPOSAL`, `PROPOSAL_ACCEPTED`, `PROPOSAL_REJECTED`, `SIGNING`, `TRANSACTION_FINALIZED`,
 `TRANSACTION_BROADCAST`. An unknown type or version is ignored and not confirmed.
+In version 1, `WALLET_READY` only meant that everybody had accepted, so test apps 0.1 and 0.2 can't share a session.
 
 ## Sessions
 
 1. Alice sends the terms to each person: name, sizes, everyone's payment codes, network and end time.
 2. Whoever accepts tells **everyone**, with a hash of the terms they saw. A different hash stops the session on every phone, so a
    dishonest inviter can't show two people different wallets.
-3. A phone that has seen everybody accept says that it is ready. The session is complete once everybody has said so.
+3. Each phone that has seen everybody accept makes a key for this wallet and sends it to everyone. The phones then make the wallet.
+4. A phone whose wallet is finished says so, with a hash of the wallet's public descriptors. The session is complete once everybody
+   has sent the same hash. Only then does the app show an address.
 
 | State | Meaning on this phone |
 |---|---|
 | `INVITING` | The Soroban hasn't taken all invitations yet |
 | `AWAITING_REVIEW` | Invited, and not answered yet |
 | `AWAITING_PARTICIPANTS` | Accepted, and waiting for others |
-| `IN_PROGRESS` | Everyone accepted. Making the wallet will go here |
+| `IN_PROGRESS` | Everyone accepted, and the phones are making the wallet |
 | `COMPLETED`, `DECLINED`, `CANCELLED`, `EXPIRED`, `FAILED` | Over |
 
 - **Sent isn't delivered.** The Soroban's "success" changes nothing on screen about a person. Only their own message does.
@@ -65,8 +69,27 @@ The content is JSON with `protocol`, `version`, `type`, `network` and `payload`.
 - What arrives is saved before it is confirmed or deleted. A repeated message is confirmed again and otherwise ignored.
 - Sessions are kept apart by their ID, on their own boards. The order of messages doesn't matter.
 - A session ends after 30 minutes unless it is set otherwise, with 24 hours at most. Later messages are ignored.
-- After a phone has said "ready" it can't cancel, because others may already rely on it.
+- After people have compared the code, the phones get 24 hours more to finish. One that is ready keeps going until everybody is.
+- After a phone has said that its wallet is ready it can't cancel, because others may already use the wallet. Its share then stays,
+  whatever others say, until its owner deletes it. In any other session that ends early, the unfinished share is deleted.
 - At most 20 unanswered invitations are kept, since anyone who knows a payment code can send one.
+
+## Making the wallet
+
+The cryptography is all in [the signing library](signing-library.md). `WalletCreator` only gives it a plan and carries its letters.
+
+- **Nobody hands out the plan.** Each phone writes it from the terms that everyone accepted and the keys that everyone sent directly. The
+  libraries compare their plans before anyone sees a code, so someone who tells two people different keys is noticed.
+- A letter to someone holds everything they haven't answered yet, so a new one replaces one that is still waiting. Letters were at most
+  6 kB, and go in `WALLET_SETUP` messages.
+- An arrived letter is saved with the session until the library has taken it. If the app stops in between, the library gets it twice
+  and ignores the second.
+- **People compare a code** outside the app before the wallet is finished. It would differ if someone had swapped the cards
+  that people sent each other at the start. The app can't check that people really did it.
+- Key generation is only in memory. **If an app closes before its share is saved, the setup ends for everyone** and needs a new invitation.
+  After that, a restart doesn't matter. So the app keeps running with a notification while it listens.
+
+The session's file and the letters in it are encrypted with a Keystore key. Shares are only in the signing library's own storage.
 
 ## One Soroban for everyone
 
@@ -105,14 +128,17 @@ that somebody recorded), and what happens when a phone's clock is wrong by more 
 |---|---|
 | All online, one offline, declining, repeated, out of order, lost connection, restart, different terms, two sessions at once, too late | `CollaborationManagerTest`, with 25 random patterns of loss |
 | Altered, returned, moved and outsiders' notes | `AshigaruSorobanTransportTest` |
-| Three programs and a real Soroban server, one killed and restarted | `infrastructure/soroban-test/test.sh` |
-| Three identities in the app's own code, on a desktop and on Android 8 and 15 | `ThreePhonesTest` |
-| Tor and a real testnet Dojo's Soroban, from an emulator | `PhoneTest`, in the workflow "Real testnet Dojo". Dojos can be down |
+| Real wallets of every size, a restart before and after the shares are saved, a wrong code, different keys for different people | `WalletCreatorTest` |
+| Three programs make a wallet through a real Soroban server, one killed and restarted | `infrastructure/soroban-test/test.sh` |
+| Three identities make a wallet in the app's own code, on a desktop and on Android 8 and 15 | `ThreePhonesTest` |
+| The same over Tor and a real testnet Dojo's Soroban, from an emulator | `PhoneTest`, in the workflow "Real testnet Dojo". Dojos can be down |
 
 Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one under the same name. `PayNymIdentity` replaces it for this app.
 
 ## Not done yet
 
-- Three real phones.
+- Wallet creation on three real phones. The invitations have worked on real Android over Tor.
+- Signing payments over these messages, and seeing or sending coins.
+- A backup in this app. Deleting it, or its data, loses that phone's share.
 - Names and pictures from PayNym. The test app draws stand-in frogs, and names come from the cards.
 - Cards as QR codes.

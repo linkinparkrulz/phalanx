@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the real Soroban server, starts it on this computer only, and lets three separate programs with new identities agree
-# on a wallet through it. Needs Go, git and JDK 21. Usage: test.sh [folder to keep the server in]
+# Builds the real Soroban server, starts it on this computer only, and lets three separate programs with new identities make
+# a testnet wallet through it. Needs Go, git, JDK 21, the Android SDK and rustup. Usage: test.sh [folder to keep the server in]
 set -euo pipefail
 
 COMMIT=e1b826eba1f52be5a5f59153eb7474e1f0dc8ca7 # 0.4.2
@@ -24,4 +24,4 @@ for _ in $(seq 50); do
 done
 
 cd "$ANDROID"
-SOROBAN_TEST="http://127.0.0.1:$PORT" ./gradlew :infrastructure:soroban:test --tests '*LocalSorobanTest'
+SOROBAN_TEST="http://127.0.0.1:$PORT" ./gradlew :features:walletcreation:testDebugUnitTest --tests '*LocalSorobanTest'

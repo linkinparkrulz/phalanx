@@ -23,6 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Base64
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -40,6 +41,10 @@ class CollaborationManagerTest {
         lateinit var manager: CollaborationManager
         private var job: Job? = null
 
+        /** What this phone finds as the wallet's hash. Null if it doesn't make one. */
+        var wallet: String? = "wallet"
+        val taken = mutableMapOf<ParticipantId, List<String>>()
+
         init {
             on()
         }
@@ -47,7 +52,23 @@ class CollaborationManagerTest {
         fun on() {
             transport = InMemoryTransport(id, relay)
             manager = CollaborationManager(id, network, transport, storage) { START + scope.currentTime }
-            job = scope.backgroundScope.launch { manager.run() }
+            job = scope.backgroundScope.launch {
+                launch { manager.run() }
+                manager.sessions.collect { sessions -> sessions.forEach { makeWallet(it.id) } }
+            }
+        }
+
+        /** Stands in for the wallet library: everyone sends everyone one letter, and is done once all have arrived. */
+        private suspend fun makeWallet(id: SessionId) {
+            val session = session(id)?.takeIf { it.state == IN_PROGRESS && wallet != null } ?: return
+            manager.offerDevice(id, "key of ${this.id.value}")
+            if (session.devices.size < session.terms.participants.size) return
+            for (letter in session.letters) taken[letter.from] = taken[letter.from].orEmpty() + String(Base64.getDecoder().decode(letter.content))
+            val isFirst = !session.isCodeConfirmed
+            val letters = if (isFirst) session.others.associateWith { "to ${it.value}".encodeToByteArray() } else emptyMap()
+            if (isFirst || session.letters.isNotEmpty()) manager.exchange(id, session.letters.map { it.id }.toSet(), letters)
+            manager.confirmCode(id)
+            if (taken.keys.containsAll(session.others)) manager.walletReady(id, wallet!!)
         }
 
         fun off() = job!!.cancel()
@@ -74,7 +95,7 @@ class CollaborationManagerTest {
 
     private fun type(post: InMemoryRelay.Post) = Envelope.decode(post.message.payload)!!.type
 
-    @Test fun `everyone accepts, and everyone sees that all are ready`() = test { people ->
+    @Test fun `everyone accepts, and everyone ends up with the same wallet`() = test { people ->
         val id = people.invite()
         assertEquals(INVITING, people.alice.state(id))
         pass()
@@ -138,12 +159,24 @@ class CollaborationManagerTest {
         assertEquals(DECLINED, people.bob.state(id))
     }
 
-    @Test fun `cancelling ends it for everyone, but not once this phone has confirmed`() = test { people ->
+    @Test fun `cancelling ends it for everyone, but not once this phone's wallet is ready`() = test { people ->
         val id = people.invite()
         pass()
         people.alice.manager.cancel(id)
         pass()
         assertEquals(listOf(CANCELLED, CANCELLED, CANCELLED), people.states(id))
+
+        people.bob.wallet = null
+        val third = people.invite()
+        pass()
+        people.bob.manager.accept(third)
+        people.charlie.manager.accept(third)
+        pass()
+        assertEquals(listOf(IN_PROGRESS, IN_PROGRESS, IN_PROGRESS), people.states(third))
+        people.bob.manager.cancel(third)
+        pass()
+        assertEquals(listOf(CANCELLED, CANCELLED, CANCELLED), people.states(third))
+        people.bob.wallet = "wallet"
 
         val second = people.invite()
         pass()
@@ -232,6 +265,97 @@ class CollaborationManagerTest {
         pass()
         assertEquals(listOf(FAILED, FAILED, FAILED), people.states(id))
         assertEquals(CollaborationError.INCONSISTENT_TERMS, people.bob.session(id)!!.error)
+    }
+
+    @Test fun `different wallets, codes or keys end it for everyone`() {
+        fun fails(error: CollaborationError, change: suspend TestScope.(People, SessionId) -> Unit) = test { people ->
+            people.charlie.wallet = null
+            val id = people.invite()
+            pass()
+            people.bob.manager.accept(id)
+            people.charlie.manager.accept(id)
+            pass()
+            people.charlie.manager.offerDevice(id, "key of charlie")
+            pass()
+            assertEquals(listOf(IN_PROGRESS, IN_PROGRESS, IN_PROGRESS), people.states(id))
+            change(people, id)
+            pass()
+            assertEquals(listOf(FAILED, FAILED, FAILED), people.states(id))
+            assertTrue(people.all.all { it.session(id)!!.error == error })
+        }
+        fails(CollaborationError.DIFFERENT_WALLET) { people, id ->
+            people.charlie.manager.exchange(id, emptySet(), listOf(people.alice, people.bob).associate { it.id to ByteArray(1) })
+            pass()
+            assertTrue(people.alice.session(id)!!.isReady)
+            people.charlie.manager.walletReady(id, "another")
+        }
+        fails(CollaborationError.DIFFERENT_CODE) { people, id -> people.charlie.manager.fail(id, CollaborationError.DIFFERENT_CODE) }
+        fails(CollaborationError.INCONSISTENT_KEYS) { people, id ->
+            val body = Setup(people.alice.session(id)!!.fingerprint, "another key")
+            val payload = Envelope.of(CollaborationMessageType.WALLET_SETUP, "testnet4", body).encode()
+            for (other in listOf(people.alice, people.bob)) {
+                relay.put(InMemoryRelay.Post(people.charlie.id, other.id, TransportMessage(MessageId.random(), id, payload)))
+            }
+            pass()
+        }
+    }
+
+    @Test fun `a newer letter replaces one that hasn't arrived, and each is taken in order`() = test { people ->
+        people.all.forEach { it.wallet = null }
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        people.charlie.manager.accept(id)
+        pass()
+        people.all.forEach { it.manager.offerDevice(id, it.id.value) }
+        pass()
+        suspend fun write(text: String) = people.alice.manager.exchange(id, emptySet(), mapOf(people.bob.id to text.encodeToByteArray()))
+        write("one")
+        pass()
+        relay.isDown = true
+        write("two")
+        write("two, three")
+        assertEquals(1, people.alice.storage.saved.outbox.size)
+        relay.isDown = false
+        pass(1.minutes)
+        val letters = people.bob.session(id)!!.letters
+        assertEquals(listOf("one", "two, three"), letters.map { String(Base64.getDecoder().decode(it.content)) })
+        people.bob.manager.exchange(id, setOf(letters.first().id), emptyMap())
+        assertEquals(letters.drop(1), people.bob.session(id)!!.letters)
+    }
+
+    @Test fun `someone who only misses the last message still finishes days later`() = test { people ->
+        // Charlie's app stops before Bob's word that his wallet is ready arrives.
+        relay.deliver = { if (it.recipient == people.charlie.id && it.sender == people.bob.id && type(it) == CollaborationMessageType.WALLET_READY) emptyList() else listOf(it) }
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        people.charlie.manager.accept(id)
+        pass()
+        assertEquals(listOf(COMPLETED, COMPLETED, IN_PROGRESS), people.states(id))
+        people.charlie.off()
+        pass((3 * 24 * 60).minutes)
+        relay.deliver = { listOf(it) }
+        people.charlie.on()
+        pass(2.minutes)
+        assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
+        pass((3 * 24 * 60).minutes)
+        assertTrue(people.all.all { it.transport.followed.isEmpty() })
+    }
+
+    @Test fun `a phone that disappears after the code ends it a day later, and nobody has a wallet`() = test { people ->
+        people.charlie.wallet = null
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        people.charlie.manager.accept(id)
+        people.charlie.manager.confirmCode(id)
+        pass()
+        people.charlie.manager.offerDevice(id, "key")
+        pass(40.minutes)
+        assertEquals("the invitation's time is over", IN_PROGRESS, people.alice.state(id))
+        pass((25 * 60).minutes)
+        assertEquals(listOf(EXPIRED, EXPIRED), listOf(people.alice, people.bob).map { it.state(id) })
     }
 
     @Test fun `two sessions at once stay apart`() = test { people ->

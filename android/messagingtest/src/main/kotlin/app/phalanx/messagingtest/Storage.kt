@@ -72,9 +72,12 @@ class Storage(folder: File, key: () -> SecretKey) {
         }
     }
 
+    /** An earlier version saved things that this one doesn't know. */
+    private val format = Json { ignoreUnknownKeys = true }
+
     private suspend fun <T> SecretFile.read(type: KSerializer<T>): T? = withContext(Dispatchers.IO) {
         try {
-            load()?.let { Json.decodeFromString(type, it) }
+            load()?.let { format.decodeFromString(type, it) }
         } catch (e: SerializationException) {
             throw IOException("Saved by another version", e)
         }

@@ -7,13 +7,18 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import java.security.MessageDigest
 
-/** The messages of the Phalanx Collaboration Protocol, version 1. The rest of the planned ones are in docs/messaging.md. */
+/** The messages of the Phalanx Collaboration Protocol, version 2. The rest of the planned ones are in docs/messaging.md. */
 @Serializable
 enum class CollaborationMessageType {
     INVITATION,
     INVITATION_ACCEPTED,
     INVITATION_DECLINED,
     SESSION_CANCELLED,
+
+    /** Carries the sender's device key, and what their wallet library says to the recipient's. */
+    WALLET_SETUP,
+
+    /** The sender's share is saved, and their wallet can be used. */
     WALLET_READY,
     ERROR,
     ACKNOWLEDGEMENT,
@@ -65,6 +70,22 @@ data class WalletTerms(
 internal class Agreement(val fingerprint: String)
 
 @Serializable
+internal class Setup(
+    val fingerprint: String,
+    /** The sender's public key for this wallet. Always the same one. */
+    val device: String,
+    /** In base64. The first message has none. */
+    val letter: String? = null,
+)
+
+@Serializable
+internal class Ready(
+    val fingerprint: String,
+    /** A hash of the wallet's public descriptors, so that everybody can tell they have the same wallet. */
+    val wallet: String,
+)
+
+@Serializable
 internal class Acknowledgement(val messageId: MessageId)
 
 @Serializable
@@ -85,7 +106,11 @@ internal class Envelope(
 
     companion object {
         const val PROTOCOL = "phalanx"
-        const val VERSION = 1
+        /**
+         * In version 1, WALLET_READY only meant that everybody had accepted. The two can't share a session, so each
+         * ignores the other's invitations.
+         */
+        const val VERSION = 2
         private const val MAX_BYTES = 64 * 1024
 
         val format = Json {

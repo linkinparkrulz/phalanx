@@ -10,10 +10,10 @@ accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-
   members all live on one phone. It can't see or send coins, so never pay to its addresses.
 - **Phalanx Dojo Test** connects to a real testnet Dojo through Tor. It looks up addresses and sends transactions
   that another wallet signed. It has no wallet keys.
-- **Phalanx Messages Test** lets three phones agree on a shared wallet, with encrypted messages through a Soroban over
-  Tor. It makes a throwaway payment code, and stops where making the wallet would begin.
+- **Phalanx Messages Test** lets three phones make a real shared wallet on Testnet4, with encrypted messages through a
+  Soroban over Tor. It makes a throwaway payment code. It can't see or send coins and has no backup, so never pay to its addresses.
 
-The first two have no network permission, and the other two have no wallet keys. Never type real recovery words or mainnet credentials into them.
+The first two have no network permission, and the Dojo test has no wallet keys. Never type real recovery words or mainnet credentials into them.
 
 ## Try it
 
@@ -64,8 +64,9 @@ To test against a real Dojo and two Sorobans on your own computer, see
 | `android/core/collaboration` | Invitations and sessions between people, whatever carries the messages. See [how it works](docs/messaging.md) |
 | `android/infrastructure/soroban` | Carries those messages through Soroban, encrypted by Ashigaru's client |
 | `android/infrastructure/ashigaru-client` | The parts of Ashigaru's own source that this needs, unchanged. GPLv3 |
+| `android/features/walletcreation` | Makes a shared wallet, by carrying the signing library's letters through a session |
 | `android/messagingtest` | The messages test app |
-| `infrastructure/soroban-test` | Runs three programs against a real Soroban server on this computer |
+| `infrastructure/soroban-test` | Lets three programs make a wallet through a real Soroban server on this computer |
 | `infrastructure/dojo-test` | Starts a real Dojo, two Sorobans and Bitcoin on a private Tor network |
 | `android/core/model` | Plain Kotlin: amounts, coin selection, dice passphrases, sample data and what each action does |
 | `android/core/designsystem` | Theme, icons, components and their previews |
@@ -87,6 +88,8 @@ Wordlist" is by the [Electronic Frontier Foundation](https://www.eff.org/dice), 
 ## License
 
 Phalanx is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). It comes without any warranty.
+The messages test app lists the licenses of everything inside it. After changing its libraries, run
+`android/messagingtest/licenses/collect.py`.
 These parts keep their own terms:
 
 | Part | License |

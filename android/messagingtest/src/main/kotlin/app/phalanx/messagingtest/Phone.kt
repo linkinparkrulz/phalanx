@@ -9,9 +9,12 @@ import app.phalanx.collaboration.WalletTerms
 import app.phalanx.dojo.DojoException
 import app.phalanx.dojo.SorobanRelay
 import app.phalanx.dojo.TorState
+import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.AshigaruSorobanTransport
 import app.phalanx.soroban.PayNymIdentity
 import app.phalanx.soroban.SorobanConfiguration
+import app.phalanx.walletcreation.WalletCreator
+import app.phalanx.walletcreation.WalletProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +37,7 @@ data class Screen(
     val me: Card? = null,
     val people: List<Card> = emptyList(),
     val sessions: List<CollaborationSession> = emptyList(),
+    val wallets: Map<SessionId, WalletProgress> = emptyMap(),
     val isListening: Boolean = false,
     val tor: TorState = TorState.Off,
     val relay: TransportState = TransportState.DISCONNECTED,
@@ -51,11 +55,14 @@ sealed interface Page {
     data object Relay : Page
     data object NewWallet : Page
     data class Session(val id: SessionId) : Page
+    data object Licenses : Page
+    data class License(val index: Int) : Page
 }
 
 /** One person's app without its screens, so that a test can run three of them. */
 class Phone(
     private val storage: Storage,
+    private val vaults: VaultStore,
     private val network: Network,
     private val scope: CoroutineScope,
     private val pollEvery: Duration = 5.seconds,
@@ -67,6 +74,7 @@ class Phone(
     private var profile: Profile? = null
     private var identity: PayNymIdentity? = null
     private var manager: CollaborationManager? = null
+    private var creator: WalletCreator? = null
     private var listening: Job? = null
     private var watching: Job? = null
     private var searching: Job? = null
@@ -83,7 +91,14 @@ class Phone(
 
     fun back() {
         searching?.cancel()
-        state.update { it.copy(page = Page.Home, isSearching = false, problem = null) }
+        state.update {
+            val page = when {
+                it.page is Page.License -> Page.Licenses
+                profile == null -> Page.Name
+                else -> Page.Home
+            }
+            it.copy(page = page, isSearching = false, problem = null)
+        }
     }
 
     fun chooseName(text: String) = act {
@@ -148,8 +163,14 @@ class Phone(
 
     fun cancel(id: SessionId) = act { manager?.cancel(id); startListening() }
 
-    fun dismiss(id: SessionId) = act {
-        manager?.dismiss(id)
+    /** The owner compared [code] with the others, outside the app. */
+    fun confirmCode(id: SessionId, code: String) = act { creator?.confirmCode(id, code); startListening() }
+
+    fun codeIsDifferent(id: SessionId) = act { creator?.codeIsDifferent(id); startListening() }
+
+    /** With this phone's share of the wallet, if there is one. */
+    fun delete(id: SessionId) = act {
+        creator?.delete(id)
         back()
     }
 
@@ -165,7 +186,10 @@ class Phone(
         val transport = AshigaruSorobanTransport(person, network.http(new.relay), SorobanConfiguration(NETWORK, pollEvery))
         val manager = CollaborationManager(person.id, NETWORK, transport, storage.repository).also { this.manager = it }
         manager.open()
+        val creator = WalletCreator(manager, vaults).also { this.creator = it }
         watching = scope.launch {
+            launch { creator.run() }
+            launch { creator.wallets.collect { new -> state.update { it.copy(wallets = new) } } }
             launch { transport.connectionState.collect { new -> state.update { it.copy(relay = new) } } }
             manager.sessions.collect { new -> state.update { it.copy(sessions = new) } }
         }

@@ -1,16 +1,25 @@
 package app.phalanx.messagingtest
 
+import android.app.ActivityManager
+import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.dojo.Tor
+import app.phalanx.signer.KeystoreKeys
+import app.phalanx.signer.SealKeys
+import app.phalanx.signer.VaultStore
+import app.phalanx.walletcreation.WalletProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,13 +31,22 @@ import kotlin.time.TimeSource
 /** On Android the files are protected by its Keystore. */
 fun testKey() = keystoreKey()
 
+/** Several people in one app share its Keystore, and their vaults for one wallet have the same name. */
+fun testVaultKeys(person: String): SealKeys = object : SealKeys {
+    private val all = KeystoreKeys()
+    override fun create(name: String) = all.create("$person $name")
+    override fun find(name: String) = all.find("$person $name")
+    override fun names() = all.names().filter { it.startsWith("$person ") }.map { it.removePrefix("$person ") }.toSet()
+    override fun destroy(name: String) = all.destroy("$person $name")
+}
+
 /**
  * The real Tor network and a real testnet Dojo's Soroban, with new identities each time. It leaves encrypted notes there that
  * expire within minutes. It runs when asked for: -Pandroid.testInstrumentationRunnerArguments.live=true
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneTest {
-    @Test fun threePeopleAgreeOverARealSoroban() = runBlocking {
+    @Test fun threePeopleMakeAWalletOverARealSoroban() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "true")
         val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
         val tor = Tor(File(folder, "tor"))
@@ -39,7 +57,8 @@ class PhoneTest {
             // They share one Tor here, because one app can't run three. Everything else is separate.
             val network = TorNetwork(tor)
             val people = listOf("Alice", "Bob", "Charlie").map { name ->
-                val phone = Phone(Storage(File(folder, name).apply { mkdirs() }, ::keystoreKey), network, scope)
+                val own = File(folder, name).apply { mkdirs() }
+                val phone = Phone(Storage(own, ::keystoreKey), VaultStore(File(own, "vaults"), testVaultKeys(own.path)), network, scope)
                 phone.until { it.page == Page.Name }
                 phone.chooseName(name)
                 phone.until { it.me != null }
@@ -63,15 +82,49 @@ class PhoneTest {
                 log("${other.screen.value.me!!.name} got the invitation")
                 other.accept(session.id)
             }
-            for (person in people) {
-                person.until { it.sessions.single().state == CollaborationState.COMPLETED }
-                log("${person.screen.value.me!!.name} sees all three ready")
+            val codes = people.map { person ->
+                val screen = person.until { (it.wallets.values.singleOrNull() as? WalletProgress.CompareCode)?.everyoneMatches == true }
+                (screen.wallets.values.single() as WalletProgress.CompareCode).code
             }
+            log("The codes to compare: $codes")
+            assertEquals(1, codes.toSet().size)
+            for (person in people) person.confirmCode(person.screen.value.sessions.single().id, codes.first())
+            val addresses = people.map { person ->
+                val screen = person.until { it.wallets.values.singleOrNull() is WalletProgress.Made }
+                assertEquals(CollaborationState.COMPLETED, screen.sessions.single().state)
+                (screen.wallets.values.single() as WalletProgress.Made).address
+            }
+            log("The first receive addresses: $addresses")
+            assertEquals(1, addresses.toSet().size)
         } finally {
             scope.cancel()
             tor.stop()
             folder.deleteRecursively()
         }
+    }
+
+    /** Newer versions of Android refuse such a service unless the manifest says what it is for. */
+    @Test fun aServiceKeepsTheAppListening() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun isRunning(): Boolean {
+            // Deprecated, because it only shows an app its own services.
+            @Suppress("DEPRECATION")
+            return context.getSystemService(ActivityManager::class.java).getRunningServices(10).any { it.foreground }
+        }
+        fun await(isOn: Boolean) {
+            val end = SystemClock.uptimeMillis() + 30_000
+            while (isRunning() != isOn) {
+                assertTrue("running: ${!isOn}", SystemClock.uptimeMillis() < end)
+                Thread.sleep(100)
+            }
+        }
+        ListeningService.set(context, true)
+        await(true)
+        ListeningService.set(context, false)
+        await(false)
+        instrumentation.runOnMainSync(activity::finish)
     }
 
     private suspend fun Phone.until(what: (Screen) -> Boolean) = withTimeout(8.minutes) { screen.first(what) }

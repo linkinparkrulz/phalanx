@@ -3,8 +3,12 @@ package app.phalanx.messagingtest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.phalanx.collaboration.CollaborationState
+import app.phalanx.collaboration.SessionId
 import app.phalanx.dojo.TorState
+import app.phalanx.signer.SealKeys
+import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.FakeSoroban
+import app.phalanx.walletcreation.WalletProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -15,7 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,14 +30,15 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 
-/** Three people with their own identity and storage, doing what their screens do. Runs on a desktop and on Android. */
+/** Three people with their own identity, storage and vaults, doing what their screens do. Runs on a desktop and on Android. */
 @RunWith(AndroidJUnit4::class)
 class ThreePhonesTest {
     private val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
     private val soroban = FakeSoroban()
     private val scopes = mutableListOf<CoroutineScope>()
+    private val keys = mutableMapOf<String, SealKeys>()
 
     private val network = object : Network {
         override val tor = MutableStateFlow<TorState>(TorState.On(InetSocketAddress(0)))
@@ -44,7 +49,9 @@ class ThreePhonesTest {
 
     private fun phone(name: String): Pair<Phone, CoroutineScope> {
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1)).also { scopes += it }
-        return Phone(Storage(File(folder, name).apply { mkdirs() }, ::testKey), network, scope, 100.milliseconds) to scope
+        val own = File(folder, name).apply { mkdirs() }
+        val vaults = VaultStore(File(own, "vaults"), keys.getOrPut(name) { testVaultKeys(own.path) })
+        return Phone(Storage(own, ::testKey), vaults, network, scope, 100.milliseconds) to scope
     }
 
     @After fun stop() {
@@ -52,9 +59,19 @@ class ThreePhonesTest {
         folder.deleteRecursively()
     }
 
-    private suspend fun Phone.until(what: (Screen) -> Boolean) = withTimeout(40.seconds) { screen.first(what) }
+    private suspend fun Phone.until(what: (Screen) -> Boolean) = withTimeoutOrNull(3.minutes) { screen.first(what) }
+        ?: throw AssertionError(screen.value.run { "Waited too long: $page, $problem, ${sessions.map { listOf(it.state, it.accepted.size, it.devices.size, it.error, it.reason) }}, ${wallets.values}" })
+
+    private suspend inline fun <reified T : WalletProgress> Phone.untilWallet(id: SessionId, crossinline what: (T) -> Boolean = { true }): T =
+        until { screen -> (screen.wallets[id] as? T)?.let(what) == true }.wallets[id] as T
 
     private suspend fun Phone.start(name: String) = apply {
+        until { it.page == Page.Name }
+        // Back leads out of the licenses again, also before there is a name.
+        open(Page.License(0))
+        back()
+        until { it.page == Page.Licenses }
+        back()
         until { it.page == Page.Name }
         chooseName(name)
         until { it.me != null }
@@ -76,10 +93,10 @@ class ThreePhonesTest {
         alice.until { it.people.size == 2 }
     }
 
-    @Test fun aliceInvitesBobAndCharlie() = runBlocking {
+    @Test fun aliceBobAndCharlieMakeAWallet() = runBlocking {
         val alice = phone("alice").first.start("Alice")
         val (bob, bobScope) = phone("bob").let { it.first.start("Bob") to it.second }
-        val charlie = phone("charlie").first.start("Charlie")
+        val (charlie, charlieScope) = phone("charlie").let { it.first.start("Charlie") to it.second }
         meet(alice, bob, charlie)
         assertEquals(3, listOf(alice, bob, charlie).map { it.screen.value.me!!.code }.toSet().size)
 
@@ -101,17 +118,33 @@ class ThreePhonesTest {
         bobAgain.listen(true)
 
         charlie.accept(charlie.until { it.sessions.isNotEmpty() }.sessions.single().id)
-        for (person in listOf(alice, bobAgain, charlie)) {
-            val session = person.until { it.sessions.single().state == CollaborationState.COMPLETED }.sessions.single()
+        val everyone = listOf(alice, bobAgain, charlie)
+        val codes = everyone.map { it.untilWallet<WalletProgress.CompareCode>(invitation.id) { code -> code.everyoneMatches }.code }
+        assertEquals("$codes", 1, codes.toSet().size)
+        everyone.forEach { it.confirmCode(invitation.id, codes.first()) }
+        val wallets = everyone.map { it.untilWallet<WalletProgress.Made>(invitation.id) }
+        assertEquals("$wallets", 1, wallets.toSet().size)
+        assertTrue(wallets.first().address.startsWith("tb1p"))
+        for (person in everyone) {
+            val session = person.screen.value.sessions.single()
+            assertEquals(CollaborationState.COMPLETED, session.state)
             assertEquals(3, session.ready.size)
             assertEquals(invitation.fingerprint, session.fingerprint)
         }
-        assertFalse(soroban.history.any { "Family" in it.second })
+        assertFalse(soroban.history.any { "Family" in it.second || wallets.first().address in it.second })
+
+        // It is still there without listening, and goes when its owner deletes it.
+        charlieScope.coroutineContext.job.cancelAndJoin()
+        val charlieAgain = phone("charlie").first
+        assertEquals(wallets.first(), charlieAgain.untilWallet<WalletProgress.Made>(invitation.id))
+        charlieAgain.delete(invitation.id)
+        charlieAgain.until { it.sessions.isEmpty() && it.page == Page.Home }
+        assertTrue(File(folder, "charlie/vaults").list().orEmpty().isEmpty())
         // They may still be saving their last confirmations, and a file that is being replaced can't be read.
         scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
         val files = folder.walk().filter { it.isFile }.toList()
         assertTrue(files.size >= 6)
-        assertFalse(files.any { file -> file.readBytes().decodeToString().let { "Family" in it || "Alice" in it || code in it } })
+        assertFalse(files.any { file -> file.readBytes().decodeToString().let { "Family" in it || "Alice" in it || code in it || wallets.first().address in it } })
     }
 
     @Test fun charlieDeclines() = runBlocking {

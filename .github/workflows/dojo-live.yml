@@ -11,6 +11,7 @@ on:
       - android/dojotest/src/androidTest/**
       - android/core/collaboration/src/main/**
       - android/infrastructure/*/src/main/**
+      - android/features/walletcreation/src/main/**
       - android/messagingtest/src/**
       - .github/workflows/dojo-live.yml
 
@@ -30,9 +31,9 @@ jobs:
           - module: dojotest
             test: app.phalanx.dojotest.PhoneTest#aRealTestnetDojoAnswers
           - module: messagingtest
-            test: app.phalanx.messagingtest.PhoneTest#threePeopleAgreeOverARealSoroban
+            test: app.phalanx.messagingtest.PhoneTest#threePeopleMakeAWalletOverARealSoroban
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: android
@@ -44,7 +45,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Install Rust and the Android compiler
+        run: |
+          (cd ../rust && (rustup show active-toolchain || rustup toolchain install))
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
       - uses: gradle/actions/setup-gradle@v5
+      # Rust and the Android compiler leave too little for the emulator.
+      - name: Make room for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

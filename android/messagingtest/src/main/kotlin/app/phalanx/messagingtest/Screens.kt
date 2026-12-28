@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import app.phalanx.collaboration.CollaborationError
 import app.phalanx.collaboration.CollaborationSession
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.collaboration.CollaborationState.AWAITING_PARTICIPANTS
@@ -30,6 +31,7 @@ import app.phalanx.designsystem.BodyText
 import app.phalanx.designsystem.ButtonPair
 import app.phalanx.designsystem.CheckRow
 import app.phalanx.designsystem.ChoiceRow
+import app.phalanx.designsystem.ConfirmationDialog
 import app.phalanx.designsystem.DestructiveButton
 import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.IconAction
@@ -44,10 +46,11 @@ import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.Tone
 import app.phalanx.dojo.SorobanRelay
 import app.phalanx.dojo.TorState
+import app.phalanx.walletcreation.WalletProgress
 import java.text.DateFormat
 import java.util.Date
 
-const val NOTICE = "Messages test · No Bitcoin, no wallet keys"
+const val NOTICE = "Testnet4 test · Never send real Bitcoin"
 
 class Actions(
     val open: (Page) -> Unit = {},
@@ -61,12 +64,14 @@ class Actions(
     val accept: (SessionId) -> Unit = {},
     val decline: (SessionId) -> Unit = {},
     val cancel: (SessionId) -> Unit = {},
-    val dismiss: (SessionId) -> Unit = {},
+    val confirmCode: (SessionId, String) -> Unit = { _, _ -> },
+    val codeIsDifferent: (SessionId) -> Unit = {},
+    val delete: (SessionId) -> Unit = {},
     val share: (String) -> Unit = {},
 ) {
     constructor(phone: Phone, share: (String) -> Unit) : this(
         phone::open, phone::back, phone::chooseName, phone::addPerson, phone::useRelay, phone::findRelays, phone::listen,
-        phone::createWallet, phone::accept, phone::decline, phone::cancel, phone::dismiss, share,
+        phone::createWallet, phone::accept, phone::decline, phone::cancel, phone::confirmCode, phone::codeIsDifferent, phone::delete, share,
     )
 }
 
@@ -82,6 +87,8 @@ fun TestApp(screen: Screen, actions: Actions) = when (val page = screen.page) {
     is Page.Session -> Inner("Collaborative wallet", screen, actions) {
         screen.sessions.find { it.id == page.id }?.let { SessionPage(it, screen, actions) }
     }
+    Page.Licenses -> Inner("Licenses", screen, actions) { LicensesPage(actions) }
+    is Page.License -> Inner("License", screen, actions) { LicensePage(page.index) }
 }
 
 @Composable
@@ -105,12 +112,13 @@ private fun Problem(screen: Screen) {
 @Composable
 private fun ColumnScope.NamePage(actions: Actions) {
     BodyText(
-        "This app tests how phones agree on a shared wallet, with encrypted messages through a Soroban over Tor. It makes a " +
-            "new payment code just for this test. It has no Bitcoin and makes no wallet.",
+        "This app tests how phones make a shared wallet, with encrypted messages through a Soroban over Tor. It makes a " +
+            "new payment code just for this test, and wallets for Testnet4 only.",
     )
     var name by rememberSaveable { mutableStateOf("") }
     AppTextField(name, { name = it }, "Your name", support = "People you share your card with will see it. For example: Alice.")
     PrimaryButton("Create test identity", { actions.chooseName(name) }, enabled = name.isNotBlank())
+    LicensesRow(actions)
 }
 
 @Composable
@@ -123,7 +131,7 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
         if (me.relay != null) ToggleRow("Listen for invitations", listeningText(screen), screen.isListening, actions.listen)
     }
     if (screen.sessions.isNotEmpty()) {
-        Section("Sessions") {
+        Section("Shared wallets") {
             for (session in screen.sessions) {
                 NavigationRow(session.terms.walletName, summary(session, screen), paymentCode = session.initiator.value) {
                     actions.open(Page.Session(session.id))
@@ -143,6 +151,7 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
         NavigationRow("Add a person", "Paste the card that their phone shares", icon = AppIcons.Add) { actions.open(Page.AddPerson) }
     }
     if (screen.people.isNotEmpty() && me.relay != null) PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
+    LicensesRow(actions)
 }
 
 private fun listeningText(screen: Screen) = when {
@@ -150,7 +159,7 @@ private fun listeningText(screen: Screen) = when {
     screen.tor is TorState.Starting -> "Connecting to Tor, ${screen.tor.percent}%"
     screen.tor !is TorState.On -> "Waiting for Tor"
     else -> when (screen.relay) {
-        TransportState.CONNECTED -> "Listening. Keep the app open"
+        TransportState.CONNECTED -> "Listening. You can switch to another app"
         TransportState.DEGRADED -> "The Soroban missed an answer. Trying again"
         TransportState.ERROR -> "The Soroban doesn't answer. Trying again"
         TransportState.CONNECTING, TransportState.DISCONNECTED -> "Connecting to the Soroban"
@@ -227,7 +236,7 @@ private fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
         "Create collaborative wallet", { actions.createWallet(name, threshold, chosen.toList()) },
         enabled = WalletTerms.isNameValid(name.trim()) && chosen.size == count - 1,
     )
-    BodyText("This only tests the invitations. No wallet is made yet.")
+    BodyText("Everyone needs version 0.2 of this app, and has to be there at the same time: at the end you compare a code with each other.")
 }
 
 @Composable
@@ -236,17 +245,31 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
     if (session.state == AWAITING_REVIEW && screen.nameOf(session.initiator) == null) {
         StatusBanner("You don't have this person's card", "Anyone who knows your payment code can invite you. Accept only if you expected it.", Tone.Warning)
     }
+    val progress = screen.wallets[session.id]
+    if (session.state == IN_PROGRESS && progress is WalletProgress.CompareCode) CompareCode(session, progress, actions)
     Section("Terms") {
         DetailRow("Approvals", "${session.terms.threshold} of ${session.terms.participants.size}")
         DetailRow("Network", "Testnet4")
         DetailRow("Invited by", screen.title(session.initiator, session))
-        if (!session.state.isOver) DetailRow("Ends", "At ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(session.terms.expiresAt))}")
+        if (!session.state.isOver && !session.isCodeConfirmed) DetailRow("Ends", "At ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(session.terms.expiresAt))}")
     }
     Section("People") {
         for (person in session.terms.participants) {
             val (status, tone) = status(person, session)
             ParticipantRow(screen.title(person, session), person.value, short(person.value), status, tone)
         }
+    }
+    when {
+        session.state == COMPLETED && progress is WalletProgress.Made -> Section("Wallet") {
+            DetailRow("First receive address", progress.address.chunked(4).joinToString(" "), technical = true)
+            DetailRow("Watch-only descriptor", progress.descriptor, technical = true)
+        }
+        session.state == COMPLETED && progress is WalletProgress.Unusable -> StatusBanner("This phone can't open its share", progress.reason, Tone.Error)
+    }
+    session.reason?.let { BodyText(screen.withNames(it, session)) }
+    if (progress is WalletProgress.Made) {
+        SecondaryButton("Share the address", { actions.share(progress.address) }, icon = AppIcons.Share)
+        BodyText("Every phone should show the same address. Don't pay to it yet: this app can't see or send coins, and has no backup.")
     }
     if (!screen.isListening && !session.state.isOver) {
         StatusBanner("Not listening", "Nothing is sent or received until you listen.", Tone.Warning, action = "Listen", onAction = { actions.listen(true) })
@@ -257,14 +280,51 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
             { PrimaryButton("Accept", { actions.accept(session.id) }, it) },
         )
         session.canCancel -> DestructiveButton("Cancel for everyone", { actions.cancel(session.id) })
-        session.state.isOver -> SecondaryButton("Remove from the list", { actions.dismiss(session.id) })
+        session.state.isOver && session.isReady -> DeleteWallet(session, actions)
+        session.state.isOver -> SecondaryButton("Remove from the list", { actions.delete(session.id) })
+    }
+}
+
+@Composable
+private fun ColumnScope.CompareCode(session: CollaborationSession, progress: WalletProgress.CompareCode, actions: Actions) {
+    Section("Compare this code") {
+        DetailRow("Code", progress.code, technical = true)
+    }
+    if (!progress.everyoneMatches) {
+        BodyText("Waiting until the other phones show their code too.")
+        return
+    }
+    BodyText(
+        "Read the code to everyone in a call or in person, not only in a chat. It has to be the same on all " +
+            "${session.terms.participants.size} phones. If it isn't, someone has interfered. Don't close the app before everyone has confirmed.",
+    )
+    ButtonPair(
+        { SecondaryButton("It's different", { actions.codeIsDifferent(session.id) }, it) },
+        { PrimaryButton("All the same", { actions.confirmCode(session.id, progress.code) }, it) },
+    )
+}
+
+@Composable
+private fun DeleteWallet(session: CollaborationSession, actions: Actions) {
+    var isAsking by rememberSaveable { mutableStateOf(false) }
+    DestructiveButton("Delete this phone's share", { isAsking = true })
+    if (isAsking) {
+        ConfirmationDialog(
+            title = "Delete your share of ${session.terms.walletName}?",
+            text = "It can't be brought back, because this app has no backup. The others keep theirs.",
+            confirm = "Delete",
+            onConfirm = { isAsking = false; actions.delete(session.id) },
+            onDismiss = { isAsking = false },
+            isDestructive = true,
+        )
     }
 }
 
 private fun status(person: ParticipantId, session: CollaborationSession): Pair<String, Tone> = when {
     person == session.endedBy && session.state == DECLINED -> "Declined" to Tone.Error
     person == session.endedBy && session.state == CANCELLED -> "Cancelled" to Tone.Error
-    person in session.ready -> "Ready" to Tone.Success
+    person in session.ready -> "Wallet ready" to Tone.Success
+    session.state == IN_PROGRESS -> "Making the wallet" to Tone.Info
     person in session.accepted -> "Accepted" to Tone.Info
     session.state.isOver -> "Didn't answer" to Tone.Neutral
     person == session.self -> "Your answer is needed" to Tone.Pending
@@ -278,12 +338,23 @@ private fun summary(session: CollaborationSession, screen: Screen): String {
         INVITING -> "Sending the invitations"
         AWAITING_REVIEW -> "${screen.title(session.initiator, session)} invites you"
         AWAITING_PARTICIPANTS -> "${session.accepted.size} of $count accepted"
-        IN_PROGRESS -> "Everyone accepted. ${session.ready.size} of $count are ready"
-        COMPLETED -> "All $count are ready"
+        IN_PROGRESS -> when (val progress = screen.wallets[session.id]) {
+            is WalletProgress.CompareCode -> if (progress.everyoneMatches) "Compare the code with everyone" else "Making the keys together"
+            is WalletProgress.Finishing -> "Finishing. ${session.ready.size} of $count wallets are ready"
+            is WalletProgress.Unusable -> "This phone can't open its share"
+            else -> "Everyone accepted. Making the keys together"
+        }
+        COMPLETED -> if (session.isReady) "The wallet is ready on all $count phones" else "Everyone accepted. The earlier app version made no wallet"
         DECLINED -> if (by == "You") "You declined" else "$by declined"
         CANCELLED -> if (by == "You") "You cancelled it" else "$by cancelled it"
         EXPIRED -> "Time ran out"
-        FAILED -> "Stopped, because not everyone was shown the same terms"
+        FAILED -> when (session.error) {
+            CollaborationError.SETUP_FAILED -> "Stopped, because ${if (by == "You") "this phone" else "$by's phone"} couldn't finish. Start again with a new invitation"
+            CollaborationError.DIFFERENT_CODE -> if (by == "You") "You saw a different code" else "$by saw a different code"
+            CollaborationError.INCONSISTENT_KEYS -> "Stopped, because someone sent two different keys"
+            CollaborationError.DIFFERENT_WALLET -> "Stopped, because the phones ended up with different wallets"
+            CollaborationError.INCONSISTENT_TERMS, null -> "Stopped, because not everyone was shown the same terms"
+        }
     }
 }
 
@@ -299,6 +370,10 @@ private fun Screen.nameOf(person: ParticipantId) = people.find { it.code == pers
 
 private fun Screen.title(person: ParticipantId, session: CollaborationSession) =
     if (person == session.self) "You" else nameOf(person) ?: "Someone unknown"
+
+/** The wallet library only knows people by their payment codes. */
+private fun Screen.withNames(text: String, session: CollaborationSession) =
+    session.others.fold(text) { result, person -> result.replace(person.value, title(person, session)) }
 
 private fun relayLabel(address: String) = SorobanRelay.address(address)?.let(SorobanRelay::label) ?: address
 

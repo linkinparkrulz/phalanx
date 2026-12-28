@@ -15,15 +15,17 @@ android {
         }
     }
     defaultConfig {
-        // Its own app, so that no app with network permission shares storage with one that has wallet keys.
+        // Its own app, so that its test keys never share storage with a future release.
         applicationId = "app.phalanx.messagingtest" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Messages Test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Strips the native library.
+    ndkVersion = "28.2.13676358"
     buildFeatures {
         compose = true
     }
@@ -60,9 +62,19 @@ configurations.configureEach {
     exclude(group = "org.json", module = "json")
 }
 
+val hostLibrary = configurations.dependencyScope("hostLibrary")
+val hostLibraryFolder = configurations.resolvable("hostLibraryFolder") { extendsFrom(hostLibrary.get()) }
+
+tasks.withType<Test>().configureEach {
+    val library: FileCollection = hostLibraryFolder.get()
+    inputs.files(library).withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders.add { listOf("-Djna.library.path=${library.singleFile.path}") }
+}
+
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:dojo"))
+    implementation(project(":features:walletcreation"))
     implementation(project(":infrastructure:soroban"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
@@ -70,7 +82,10 @@ dependencies {
     implementation(libs.secp256k1.android)
     debugImplementation(libs.compose.test.manifest)
 
+    hostLibrary(project(path = ":core:signer", configuration = "hostLibrary"))
+    testImplementation(testFixtures(project(":core:signer")))
     testImplementation(testFixtures(project(":infrastructure:soroban")))
+    testImplementation(libs.jna)
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.secp256k1.jvm)
