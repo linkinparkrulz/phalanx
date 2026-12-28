@@ -19,8 +19,8 @@ android {
         applicationId = "app.phalanx.messagingtest" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
         manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Messages Test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

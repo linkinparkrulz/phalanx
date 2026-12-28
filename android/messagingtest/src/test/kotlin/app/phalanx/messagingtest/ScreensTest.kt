@@ -248,8 +248,9 @@ class ScreensTest {
         show(name, paying(payment) { Page.Payment(it, payment.proposal.id) }.change())
 
     @Test fun dojos() {
-        show("12-dojo", home.copy(page = Page.Dojo, servers = listOf(Server("Test Dojo", "pairing", null))))
+        show("12-dojo", home.copy(page = Page.Dojo, servers = listOf(Server("Behind", "other", null, findsCoins = false), Server("Test Dojo", "pairing", null))))
         tap("Test Dojo")
+        compose.onNodeWithText("Can't find coins now").assertExists()
         assertEquals(listOf("dojo pairing"), taps)
     }
 

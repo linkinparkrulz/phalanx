@@ -17,6 +17,8 @@ import okhttp3.HttpUrl
 import okhttp3.RequestBody
 import java.net.InetSocketAddress
 import kotlin.math.ceil
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** A Bitcoin network, known by its first block. */
 internal class Chain(val title: String, val genesis: String) {
@@ -81,6 +83,21 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
         )
     }
 
+    /**
+     * Whether the Dojo's index answers, and rightly. A Dojo can be up to date with the blocks and still not find coins: on
+     * 2026-12-28 that was so for three of the four public testnet Dojos. This asks about a payment that everybody can see and
+     * that has nothing to do with a wallet.
+     */
+    suspend fun findsCoins(): Boolean {
+        checkNetwork()
+        return try {
+            seen(listOf(KNOWN_PAYMENT), 30.seconds)[KNOWN_PAYMENT] == true
+        } catch (e: DojoException) {
+            // It answered just before, so it is the index that takes too long.
+            if (e.problem == Problem.TimedOut) false else throw e
+        }
+    }
+
     /** Finds what was paid to [addresses]. The Dojo starts watching them, so its owner can see them. */
     suspend fun lookUp(addresses: List<String>): List<AddressReport> {
         checkNetwork()
@@ -112,8 +129,8 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
      * What the Dojo's index knows. When the index is down, /wallet reports a balance of 0 and no error, but this leaves
      * the address out. It is a page address and so gets logged, but only for addresses that the Dojo was just given.
      */
-    private suspend fun seen(addresses: List<String>): Map<String, Boolean> {
-        val answer = ask("seen", query = "addresses" to addresses.joinToString("|"))
+    private suspend fun seen(addresses: List<String>, timeout: Duration = 60.seconds): Map<String, Boolean> {
+        val answer = ask("seen", query = "addresses" to addresses.joinToString("|"), timeout = timeout)
         return if (answer.isOk) answer.read<Map<String, Boolean>>().orEmpty() else emptyMap()
     }
 
@@ -163,14 +180,19 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
     }
 
     /** A signed-in request. Sign-ins expire after some minutes, so it signs in again once if the Dojo asks for that. */
-    private suspend fun ask(vararg path: String, query: Pair<String, String>? = null, form: Pair<String, String>? = null): Answer {
+    private suspend fun ask(
+        vararg path: String,
+        query: Pair<String, String>? = null,
+        form: Pair<String, String>? = null,
+        timeout: Duration = 60.seconds,
+    ): Answer {
         val url = pairing.url.with(*path).newBuilder().apply { query?.let { addQueryParameter(it.first, it.second) } }.build()
         val body = form?.let { FormBody.Builder().add(it.first, it.second).build() }
         val current = lock.withLock { token ?: signIn() }
-        val answer = http.send(url, body, current)
+        val answer = http.send(url, body, current, timeout = timeout)
         if (answer.code != 401) return answer
         val renewed = lock.withLock { token.takeIf { it != current } ?: signIn() }
-        return http.send(url, body, renewed).also { if (it.code == 401) fail(Problem.BadKey) }
+        return http.send(url, body, renewed, timeout = timeout).also { if (it.code == 401) fail(Problem.BadKey) }
     }
 
     private suspend fun signIn(): String {
@@ -231,6 +253,9 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
 
     companion object {
         private const val ADDRESSES_AT_ONCE = 25
+
+        /** A stranger's taproot address, paid in testnet4's block 60000. */
+        internal const val KNOWN_PAYMENT = "tb1pndxkmm3ukuljjr6yc6e3h9vs37yl76qh2qwmdpz9a0efzdh9usmqy77qet"
         private val TOKEN = Regex("[A-Za-z0-9._=-]{1,4096}")
 
         /** The address as a Dojo spells it, or null if it isn't one for testnet. */

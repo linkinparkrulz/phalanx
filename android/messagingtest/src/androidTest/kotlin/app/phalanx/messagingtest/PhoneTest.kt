@@ -66,7 +66,7 @@ class PhoneTest {
             }
             val (alice, bob, charlie) = people
             alice.findServers()
-            val server = alice.until { screen -> screen.servers.any { it.relay != null } || !screen.isSearching }.servers.first { it.relay != null }
+            val server = alice.until { !it.isSearching }.servers.first { it.relay != null }
             log("Using a testnet Dojo's Soroban")
             alice.useRelay(server.relay!!)
             alice.until { it.me?.relay != null }
@@ -97,8 +97,10 @@ class PhoneTest {
             log("The first receive addresses: $addresses")
             assertEquals(1, addresses.toSet().size)
 
-            // The wallet has no coins, so this only shows that the Dojo looks at each address.
-            alice.useDojo(server.dojo)
+            // The wallet has no coins, so this only shows that the Dojo looks at each address. It needn't be the one with the Soroban.
+            val finder = alice.screen.value.servers.find { it.findsCoins }
+            if (finder == null) return@runBlocking log("No Dojo can find coins right now")
+            alice.useDojo(finder.dojo)
             alice.until { it.dojo != null }
             val id = alice.screen.value.sessions.single().id
             alice.lookUp(id)

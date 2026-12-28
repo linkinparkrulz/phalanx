@@ -100,6 +100,7 @@ class Phone(
     private var payments: SharedPayments? = null
     private var bitcoin: Bitcoin? = null
     private var looking: Job? = null
+    private var lookProblem: String? = null
 
     /** Payments that this phone has already tried to send by itself. */
     private val tried = mutableSetOf<String>()
@@ -117,7 +118,7 @@ class Phone(
 
     fun open(page: Page) {
         state.update { it.copy(page = page, problem = null) }
-        if (page is Page.Session && bitcoin != null && screen.value.payments[page.id]?.let { it.coins == null } == true) lookUp(page.id)
+        if (page is Page.Session) lookAgain(page.id)
     }
 
     fun back() {
@@ -218,19 +219,28 @@ class Phone(
 
     fun codeIsDifferent(id: SessionId) = act { creator?.codeIsDifferent(id); startListening() }
 
+    /** Like [lookUp], but without being asked, so it says nothing if there is no Dojo or no wallet yet. */
+    fun lookAgain(id: SessionId) {
+        if (bitcoin != null && id in state.value.payments) lookUp(id, isAsked = false)
+    }
+
     /** Asks the Dojo for the wallet's coins. */
-    fun lookUp(id: SessionId) {
+    fun lookUp(id: SessionId) = lookUp(id, isAsked = true)
+
+    private fun lookUp(id: SessionId, isAsked: Boolean) {
         val bitcoin = bitcoin ?: return say("Choose a Dojo first.")
         val payments = payments ?: return
         if (state.value.looking != null) return
-        state.update { it.copy(looking = id, problem = null) }
+        state.update { it.copy(looking = id, problem = it.problem.takeUnless { isAsked }) }
         looking = scope.launch {
             try {
                 val problem = problemOf {
                     network.connect()
                     payments.refresh(id, bitcoin)
                 }
-                problem?.let(::say)
+                // What the last look said is out of date now. Another problem stays for its owner to read.
+                state.update { if (problem != null || it.problem == lookProblem) it.copy(problem = problem) else it }
+                lookProblem = problem
             } finally {
                 state.update { it.copy(looking = null) }
             }

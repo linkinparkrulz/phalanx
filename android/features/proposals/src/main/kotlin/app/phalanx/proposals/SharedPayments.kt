@@ -5,6 +5,8 @@ import app.phalanx.collaboration.CollaborationSession
 import app.phalanx.collaboration.ParticipantId
 import app.phalanx.collaboration.SessionId
 import app.phalanx.dojo.Dojo
+import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.Problem
 import app.phalanx.dojo.SignedTransaction
 import app.phalanx.signer.Answer
 import app.phalanx.signer.Chain
@@ -118,6 +120,9 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
             look(Chain.RECEIVE) to look(Chain.CHANGE)
         } catch (_: IncompleteAnswer) {
             throw PaymentProblem("The Dojo can't look up every address right now, so the balance isn't known. Try again later, or choose another Dojo.")
+        } catch (e: DojoException) {
+            if (e.problem != Problem.TimedOut) throw e
+            throw PaymentProblem("The Dojo took too long to look up the addresses, so the balance isn't known. Its index may be off. Choose another Dojo, or try again later.")
         }
         val feeRate = bitcoin.feeRate().coerceAtMost(MAX_FEE_RATE)
         using(id) { vault, session ->

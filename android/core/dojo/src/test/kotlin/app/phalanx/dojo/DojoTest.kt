@@ -13,6 +13,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,6 +63,23 @@ class DojoTest {
         assertEquals(120_000, status.blockHeight)
         assertEquals(SorobanAddress.of("http://$ONION/rpc", null), status.soroban)
         assertTrue("the key never goes into a page address", onion.requests.none { "key1" in it.path!! || "token" in it.path!! })
+    }
+
+    @Test
+    fun `a dojo whose index is off, wrong or silent doesn't find coins`() = runBlocking {
+        val known = Dojo.KNOWN_PAYMENT
+        answers["seen"] = """{"$known":true}"""
+        assertTrue(dojo.findsCoins())
+        assertEquals(listOf(known), onion.requests.last().requestUrl!!.queryParameterValues("addresses"))
+        for (answer in listOf("""{"$known":false}""", "{}")) {
+            answers["seen"] = answer
+            assertFalse(answer, dojo.findsCoins())
+        }
+        answers.remove("seen")
+        assertFalse("without an importer it gives an error", dojo.findsCoins())
+        rightKey = "key2"
+        signIns = 9
+        assertEquals("that says nothing about the index", Problem.BadKey, problemOf { dojo.findsCoins() })
     }
 
     @Test

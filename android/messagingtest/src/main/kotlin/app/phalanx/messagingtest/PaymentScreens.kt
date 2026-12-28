@@ -58,7 +58,11 @@ internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
     }
     if (screen.servers.isNotEmpty()) {
         Section("From Dojo Bay") {
-            for (server in screen.servers) NavigationRow(server.name, "Works, and is on Testnet4", icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
+            for (server in screen.servers.filter { it.findsCoins }) NavigationRow(server.name, "Finds coins on Testnet4", icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
+            for (server in screen.servers.filterNot { it.findsCoins }) DetailRow(server.name, "Can't find coins now")
+        }
+        if (!screen.isSearching && screen.servers.none { it.findsCoins }) {
+            BodyText("None of these Dojos can find coins right now. Try again later, or use your own.")
         }
     }
     var text by rememberSaveable { mutableStateOf("") }

@@ -4,6 +4,8 @@ import app.phalanx.collaboration.InMemoryRelay
 import app.phalanx.collaboration.SessionId
 import app.phalanx.collaboration.TransportMessage
 import app.phalanx.dojo.AddressReport
+import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.Problem
 import app.phalanx.dojo.SignedTransaction
 import app.phalanx.signer.Chain
 import app.phalanx.signer.OutputOwner
@@ -210,6 +212,10 @@ class SharedPaymentsTest {
         assertEquals(SHOP, offer(alice, 1_000, alice, bob, to = " ${SHOP.uppercase()} ").payment.to)
         bitcoin.isIndexDown = true
         assertTrue(problemOf { alice.payments.refresh(id, bitcoin) }!!.startsWith("The Dojo can't look up"))
+        val slow = object : Bitcoin by bitcoin {
+            override suspend fun lookUp(addresses: List<String>) = throw DojoException(Problem.TimedOut)
+        }
+        assertTrue(problemOf { alice.payments.refresh(id, slow) }!!.startsWith("The Dojo took too long"))
     }
 
     /** Bob's app is changed to send Alice nonsense, and to hide change far away. */

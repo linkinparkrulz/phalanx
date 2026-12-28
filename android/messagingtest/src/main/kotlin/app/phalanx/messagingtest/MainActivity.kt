@@ -13,16 +13,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.Tor
 import app.phalanx.signer.VaultStore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.time.Duration.Companion.minutes
 
 class PhoneModel(app: Application) : AndroidViewModel(app) {
     private val tor = tor(app)
@@ -61,6 +65,16 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(screen.isListening) {
                 if (screen.isListening) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            // A payment to the wallet should show up without a tap, also after a look at another app.
+            val wallet = (screen.page as? Page.Session)?.id
+            LaunchedEffect(wallet) {
+                if (wallet != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (true) {
+                        phone.lookAgain(wallet)
+                        delay(1.minutes)
+                    }
+                }
             }
             PhalanxTheme(notice = NOTICE) {
                 BackHandler(enabled = screen.page !in setOf(Page.Opening, Page.Name, Page.Home), onBack = phone::back)

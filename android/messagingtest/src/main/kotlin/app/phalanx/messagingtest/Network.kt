@@ -13,6 +13,7 @@ import app.phalanx.dojo.TorState
 import app.phalanx.proposals.Bitcoin
 import app.phalanx.proposals.DojoBitcoin
 import app.phalanx.soroban.SorobanHttp
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,8 +23,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 
-/** A testnet Dojo that its owner shares on Dojo Bay. [dojo] is its pairing details, and [relay] the address of its Soroban if that works too. */
-data class Server(val name: String, val dojo: String, val relay: String?)
+/**
+ * A testnet Dojo that its owner shares on Dojo Bay. [dojo] is its pairing details, and [relay] the address of its Soroban if that
+ * works too. Not every Dojo that answers also [findsCoins].
+ */
+data class Server(val name: String, val dojo: String, val relay: String?, val findsCoins: Boolean = true)
 
 /** The way to the relays. Tests put something else in its place. */
 interface Network {
@@ -71,8 +75,10 @@ class TorNetwork(private val client: Tor) : Network {
             for (listing in list.testnet.filter { it.isUp }) launch {
                 val dojo = Dojo(listing.pairing, client)
                 try {
-                    val relay = dojo.connect().soroban?.takeIf { answers(it) }
-                    send(Server(listing.name ?: "Unnamed", listing.pairing.export(), relay?.let(SorobanRelay::text)))
+                    val soroban = dojo.connect().soroban
+                    val findsCoins = async { dojo.findsCoins() }
+                    val relay = soroban?.takeIf { answers(it) }
+                    send(Server(listing.name ?: "Unnamed", listing.pairing.export(), relay?.let(SorobanRelay::text), findsCoins.await()))
                 } catch (_: DojoException) {
                     // One that doesn't work isn't offered.
                 } finally {

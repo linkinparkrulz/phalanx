@@ -124,11 +124,18 @@ class PhoneTest {
         Log.i(TAG, "${list.size} testnet Dojos, ${list.count { it.isUp }} of them up")
         val payments = taprootPayments()
         assertTrue("The explorer had no taproot payments", payments.any { it.isConfirmed })
-        val complete = list.filter { it.isUp }.count { listing ->
+        var working = 0
+        val wrong = list.filter { it.isUp }.filter { listing ->
             val dojo = Dojo(listing.pairing, tor)
             try {
                 val status = dojo.connect()
                 Log.i(TAG, "${listing.pairing.label}: Dojo ${status.version} at block ${status.blockHeight}, the explorer at ${explorer("blocks/tip/height")}")
+                Log.i(TAG, "  Shares its Soroban: ${status.soroban != null}")
+                if (!dojo.findsCoins()) {
+                    Log.i(TAG, "  It can't find coins")
+                    return@filter false
+                }
+                working++
                 val reports = dojo.lookUp(payments.map { it.address }).associateBy { it.address }
                 val missing = payments.filter { payment ->
                     val report = reports[payment.address]
@@ -136,7 +143,7 @@ class PhoneTest {
                     Log.i(TAG, "  ${if (payment.isConfirmed) "In a block" else "Unconfirmed"}: ${report?.javaClass?.simpleName}, coin found: ${coin != null}, ${coin?.confirmations} confirmations")
                     coin == null
                 }
-                missing.none { it.isConfirmed }
+                missing.any { it.isConfirmed }
             } catch (e: DojoException) {
                 Log.i(TAG, "${listing.pairing.label}: ${e.problem.text}")
                 false
@@ -145,7 +152,8 @@ class PhoneTest {
             }
         }
         tor.stop()
-        assertTrue("No listed testnet Dojo found every confirmed coin", complete > 0)
+        assertTrue("No listed testnet Dojo can find coins", working > 0)
+        assertEquals("Said it finds coins, but missed some", emptyList<String>(), wrong.map { it.pairing.label })
     }
 
     private class Payment(val address: String, val txid: String, val sats: Long, val isConfirmed: Boolean)
