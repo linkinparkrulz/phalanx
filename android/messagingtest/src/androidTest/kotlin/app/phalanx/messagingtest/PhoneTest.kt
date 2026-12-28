@@ -99,7 +99,10 @@ class PhoneTest {
 
             // The wallet has no coins, so this only shows that the Dojo looks at each address. It needn't be the one with the Soroban.
             val finder = alice.screen.value.servers.find { it.findsCoins }
-            if (finder == null) return@runBlocking log("No Dojo can find coins right now")
+            if (finder == null) {
+                log("No Dojo can find coins right now")
+                return@runBlocking
+            }
             alice.useDojo(finder.dojo)
             alice.until { it.dojo != null }
             val id = alice.screen.value.sessions.single().id
