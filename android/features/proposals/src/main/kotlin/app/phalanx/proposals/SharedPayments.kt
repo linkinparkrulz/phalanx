@@ -119,7 +119,7 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
         val (receive, change) = try {
             look(Chain.RECEIVE) to look(Chain.CHANGE)
         } catch (e: IncompleteAnswer) {
-            throw PaymentProblem(if (e.isPaid) "The Dojo knows of a payment to this wallet, but hasn't loaded it. Try again in a minute, or choose another Dojo." else "The Dojo can't look up every address right now, so the balance isn't known. Try again later, or choose another Dojo.")
+            throw PaymentProblem(if (e.isPaid) "The Dojo knows of a payment to this wallet, but hasn't loaded it. Choose another Dojo, or try again later." else "The Dojo can't look up every address right now, so the balance isn't known. Try again later, or choose another Dojo.")
         } catch (e: DojoException) {
             if (e.problem != Problem.TimedOut) throw e
             throw PaymentProblem("The Dojo took too long to look up the addresses, so the balance isn't known. Its index may be off. Choose another Dojo, or try again later.")
