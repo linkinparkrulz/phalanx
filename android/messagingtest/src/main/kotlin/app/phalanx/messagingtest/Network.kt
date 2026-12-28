@@ -3,14 +3,16 @@ package app.phalanx.messagingtest
 import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
 import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.Pairing
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.Soroban
 import app.phalanx.dojo.SorobanAddress
 import app.phalanx.dojo.SorobanRelay
 import app.phalanx.dojo.Tor
 import app.phalanx.dojo.TorState
+import app.phalanx.proposals.Bitcoin
+import app.phalanx.proposals.DojoBitcoin
 import app.phalanx.soroban.SorobanHttp
-import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,8 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 
-/** A testnet Dojo's Soroban that its owner shares. */
-data class Offer(val name: String, val address: String)
+/** A testnet Dojo that its owner shares on Dojo Bay. [dojo] is its pairing details, and [relay] the address of its Soroban if that works too. */
+data class Server(val name: String, val dojo: String, val relay: String?)
 
 /** The way to the relays. Tests put something else in its place. */
 interface Network {
@@ -33,8 +35,11 @@ interface Network {
     /** To the relay at [address], which [SorobanRelay] has read before. */
     fun http(address: String): SorobanHttp
 
-    /** Asks the testnet Dojos on Dojo Bay for their Sorobans, and passes on each that answers. */
-    fun offers(): Flow<Offer>
+    /** The Dojo with these pairing details, which [Pairing] has read before. */
+    fun bitcoin(dojo: String): Bitcoin
+
+    /** Tries the testnet Dojos on Dojo Bay and their Sorobans, and passes on each Dojo that answers. */
+    fun servers(): Flow<Server>
 }
 
 class TorNetwork(private val client: Tor) : Network {
@@ -52,7 +57,9 @@ class TorNetwork(private val client: Tor) : Network {
         return SorobanHttp(relay::post)
     }
 
-    override fun offers() = channelFlow {
+    override fun bitcoin(dojo: String) = DojoBitcoin(Dojo((Pairing.read(dojo) as Pairing.Valid).pairing, client))
+
+    override fun servers() = channelFlow {
         connect()
         val directory = DojoBay(client)
         val list = try {
@@ -64,7 +71,8 @@ class TorNetwork(private val client: Tor) : Network {
             for (listing in list.testnet.filter { it.isUp }) launch {
                 val dojo = Dojo(listing.pairing, client)
                 try {
-                    dojo.connect().soroban?.let { offer(listing.name ?: "Unnamed", it) }
+                    val relay = dojo.connect().soroban?.takeIf { answers(it) }
+                    send(Server(listing.name ?: "Unnamed", listing.pairing.export(), relay?.let(SorobanRelay::text)))
                 } catch (_: DojoException) {
                     // One that doesn't work isn't offered.
                 } finally {
@@ -74,11 +82,13 @@ class TorNetwork(private val client: Tor) : Network {
         }
     }
 
-    private suspend fun ProducerScope<Offer>.offer(name: String, address: SorobanAddress) {
+    private suspend fun answers(address: SorobanAddress): Boolean {
         val soroban = Soroban(address, client)
-        try {
+        return try {
             soroban.check()
-            send(Offer(name, SorobanRelay.text(address)))
+            true
+        } catch (_: DojoException) {
+            false
         } finally {
             soroban.close()
         }

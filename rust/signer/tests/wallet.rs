@@ -61,6 +61,8 @@ fn a_proposer_need_not_sign() {
 fn a_signer_sees_what_it_would_sign() {
     let mut group = Group::ready(2, 3);
     let payment = group.payment(&[0, 1], 70_000);
+    let quote = group.phones[0].vault.quote(payment.clone()).unwrap();
+    assert!(group.phones[0].vault.proposals().unwrap().is_empty(), "asking the price proposes nothing");
     let id = group.phones[0].vault.propose(payment.clone()).unwrap();
     group.deliver();
     let seen = group.phones[1].proposal(&id);
@@ -70,6 +72,7 @@ fn a_signer_sees_what_it_would_sign() {
     assert_eq!((paid.address.as_ref(), paid.sats, &paid.owner), (Some(&payment.to), 70_000, &OutputOwner::SomeoneElse));
     assert_eq!(change.owner, OutputOwner::Change { index: 4 });
     assert_eq!(120_000, paid.sats + change.sats + seen.fee_sats);
+    assert_eq!(quote, Quote { fee_sats: seen.fee_sats, change_sats: change.sats });
     assert!((2.0..2.1).contains(&seen.fee_rate), "{}", seen.fee_rate);
     assert_eq!(group.phones[1].events.last(), Some(&Event::ApprovalAsked { id, contact: "alice".into() }));
     assert!(group.phones[2].vault.proposals().unwrap().is_empty(), "charlie wasn't asked");
@@ -79,11 +82,13 @@ fn a_signer_sees_what_it_would_sign() {
 fn small_change_goes_to_the_fee() {
     let mut group = Group::ready(2, 2);
     let mut payment = group.payment(&[0, 1], 119_500);
+    assert_eq!(group.phones[0].vault.quote(payment.clone()), Ok(Quote { fee_sats: 500, change_sats: 0 }));
     let id = group.phones[0].vault.propose(payment.clone()).unwrap();
     group.deliver();
     let seen = group.phones[1].proposal(&id);
     assert_eq!((seen.outputs.len(), seen.fee_sats), (1, 500));
     payment.sats = 119_900;
+    assert_eq!(group.phones[0].vault.quote(payment.clone()), Err(VaultError::NotEnough));
     assert_eq!(group.phones[0].vault.propose(payment), Err(VaultError::NotEnough));
 }
 

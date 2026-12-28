@@ -3,7 +3,7 @@
 A planned Android Bitcoin wallet: a personal wallet and PayNym, with shared 2-of-2, 2-of-3 or 3-of-5
 accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-wallet](docs/collaborative-wallet/README.md).
 
-**Nothing here can hold Bitcoin yet.** There are four separate apps:
+**Nothing here is for real Bitcoin yet.** There are four separate apps:
 
 - **Phalanx Demo** shows every planned screen with sample data. It has no keys and no signing.
 - **Phalanx Signing Test** has the real signing library and secure storage, with a practice wallet whose
@@ -11,7 +11,8 @@ accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-
 - **Phalanx Dojo Test** connects to a real testnet Dojo through Tor. It looks up addresses and sends transactions
   that another wallet signed. It has no wallet keys.
 - **Phalanx Messages Test** lets three phones make a real shared wallet on Testnet4, with encrypted messages through a
-  Soroban over Tor. It makes a throwaway payment code. It can't see or send coins and has no backup, so never pay to its addresses.
+  Soroban over Tor, and pay from it: one person proposes, others approve, and the payment goes out through a testnet Dojo. It makes
+  a throwaway payment code. It has no backup, so only use testnet coins that you can lose.
 
 The first two have no network permission, and the Dojo test has no wallet keys. Never type real recovery words or mainnet credentials into them.
 
@@ -65,6 +66,7 @@ To test against a real Dojo and two Sorobans on your own computer, see
 | `android/infrastructure/soroban` | Carries those messages through Soroban, encrypted by Ashigaru's client |
 | `android/infrastructure/ashigaru-client` | The parts of Ashigaru's own source that this needs, unchanged. GPLv3 |
 | `android/features/walletcreation` | Makes a shared wallet, by carrying the signing library's letters through a session |
+| `android/features/proposals` | Pays from a shared wallet: finds its coins through a Dojo, and carries proposals and approvals. See [how it works](docs/payments.md) |
 | `android/messagingtest` | The messages test app |
 | `infrastructure/soroban-test` | Lets three programs make a wallet through a real Soroban server on this computer |
 | `infrastructure/dojo-test` | Starts a real Dojo, two Sorobans and Bitcoin on a private Tor network |

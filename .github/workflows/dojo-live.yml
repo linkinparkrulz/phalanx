@@ -11,7 +11,7 @@ on:
       - android/dojotest/src/androidTest/**
       - android/core/collaboration/src/main/**
       - android/infrastructure/*/src/main/**
-      - android/features/walletcreation/src/main/**
+      - android/features/*/src/main/**
       - android/messagingtest/src/**
       - .github/workflows/dojo-live.yml
 

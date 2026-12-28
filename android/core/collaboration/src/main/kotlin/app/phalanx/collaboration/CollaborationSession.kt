@@ -52,7 +52,7 @@ enum class CollaborationError {
     DIFFERENT_WALLET,
 }
 
-/** What someone's wallet library says to mine. Kept until mine has taken it. */
+/** What someone's wallet library says to mine, first to make the wallet and later about payments. Kept until mine has taken it. */
 @Serializable
 data class SetupLetter(
     val id: MessageId,
@@ -79,6 +79,8 @@ data class CollaborationSession(
     /** The hash of the finished wallet, from everyone who has one. */
     val wallets: Map<ParticipantId, String> = emptyMap(),
     val completedAt: Long? = null,
+    /** Payments that were sent, by transaction ID, with whoever said so first. Only the network can prove it. */
+    val broadcasts: Map<String, ParticipantId> = emptyMap(),
     /** Who declined, cancelled or reported the error. */
     val endedBy: ParticipantId? = null,
     val error: CollaborationError? = null,
@@ -99,6 +101,9 @@ data class CollaborationSession(
      * and its share has to be kept, whatever anyone says later.
      */
     val isReady get() = self in ready
+
+    /** The wallet is finished on every phone, so it can pay. */
+    val canPay get() = state == CollaborationState.COMPLETED && isReady && !isDismissed
 
     val canCancel get() = !isReady &&
         state in setOf(CollaborationState.INVITING, CollaborationState.AWAITING_PARTICIPANTS, CollaborationState.IN_PROGRESS)

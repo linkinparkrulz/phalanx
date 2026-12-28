@@ -16,6 +16,7 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.RequestBody
 import java.net.InetSocketAddress
+import kotlin.math.ceil
 
 /** A Bitcoin network, known by its first block. */
 internal class Chain(val title: String, val genesis: String) {
@@ -114,6 +115,12 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
     private suspend fun seen(addresses: List<String>): Map<String, Boolean> {
         val answer = ask("seen", query = "addresses" to addresses.joinToString("|"))
         return if (answer.isOk) answer.read<Map<String, Boolean>>().orEmpty() else emptyMap()
+    }
+
+    /** What Bitcoin Core expects a payment to need to get into one of the next 6 blocks, in sats per virtual byte. At least 1. */
+    suspend fun feeRate(): Long {
+        val rate = ask("fees").require<Map<String, Double?>>()["6"] ?: return 1
+        return if (rate.isFinite()) ceil(rate).toLong().coerceAtLeast(1) else 1
     }
 
     /** Sends a signed transaction and returns its ID. Sending the same one twice is harmless. */

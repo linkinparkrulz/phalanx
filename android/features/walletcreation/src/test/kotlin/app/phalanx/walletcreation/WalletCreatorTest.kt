@@ -14,6 +14,7 @@ import app.phalanx.collaboration.SessionId
 import app.phalanx.collaboration.TransportMessage
 import app.phalanx.signer.Chain
 import app.phalanx.signer.FakeKeys
+import app.phalanx.signer.OpenVaults
 import app.phalanx.signer.VaultStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +61,7 @@ class WalletCreatorTest {
 
         fun on() {
             manager = CollaborationManager(id, "testnet4", InMemoryTransport(id, relay), storage)
-            creator = WalletCreator(manager, store)
+            creator = WalletCreator(manager, OpenVaults(store))
             job = scope.launch {
                 launch { manager.run() }
                 creator.run()

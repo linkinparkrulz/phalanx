@@ -6,6 +6,8 @@ import app.phalanx.collaboration.CollaborationMessageType.INVITATION
 import app.phalanx.collaboration.CollaborationMessageType.INVITATION_ACCEPTED
 import app.phalanx.collaboration.CollaborationMessageType.INVITATION_DECLINED
 import app.phalanx.collaboration.CollaborationMessageType.SESSION_CANCELLED
+import app.phalanx.collaboration.CollaborationMessageType.SIGNING
+import app.phalanx.collaboration.CollaborationMessageType.TRANSACTION_BROADCAST
 import app.phalanx.collaboration.CollaborationMessageType.WALLET_READY
 import app.phalanx.collaboration.CollaborationMessageType.WALLET_SETUP
 import app.phalanx.collaboration.CollaborationState.AWAITING_PARTICIPANTS
@@ -42,8 +44,10 @@ import kotlin.time.Duration.Companion.seconds
  * The transport may lose, repeat or reorder messages. So each message is saved before it is sent, sent again until its
  * recipient confirms it, and acted on once. What people said is kept as a set of facts, so the order doesn't matter.
  *
- * It doesn't make the wallet. Whoever does follows [sessions], and uses [offerDevice], [exchange], [confirmCode],
- * [walletReady] and [fail].
+ * It doesn't make the wallet or sign with it. Whoever does follows [sessions], and uses [offerDevice], [exchange],
+ * [confirmCode], [walletReady], [announce] and [fail].
+ *
+ * A finished wallet's session stays open until its owner deletes the wallet, because its payments go through it.
  */
 class CollaborationManager(
     private val self: ParticipantId,
@@ -125,11 +129,13 @@ class CollaborationManager(
      */
     suspend fun exchange(id: SessionId, taken: Set<MessageId>, letters: Map<ParticipantId, ByteArray>) = changeSession(id) { session ->
         val device = session.devices[self]
-        if (session.state != IN_PROGRESS || device == null) return@changeSession this
-        val old = outbox.filter { it.session == id && it.type == WALLET_SETUP && it.recipient in letters && it.isLetter }.toSet()
+        if (session.state != IN_PROGRESS && !session.canPay || device == null) return@changeSession this
+        val old = outbox.filter { it.session == id && it.recipient in letters && it.isLetter }.toSet()
         val new = letters.map { (person, bytes) ->
-            val body = Setup(session.fingerprint, device, Base64.getEncoder().encodeToString(bytes))
-            outgoing(session.id, person, WALLET_SETUP, body).copy(isLetter = true)
+            val text = Base64.getEncoder().encodeToString(bytes)
+            val message = if (session.canPay) outgoing(session.id, person, SIGNING, Signing(session.fingerprint, text))
+            else outgoing(session.id, person, WALLET_SETUP, Setup(session.fingerprint, device, text))
+            message.copy(isLetter = true)
         }
         with(session.copy(letters = session.letters.filter { it.id !in taken })).copy(outbox = outbox - old + new)
     }
@@ -145,6 +151,12 @@ class CollaborationManager(
         if (session.wallets.values.any { it != wallet }) return@changeSession fail(session, CollaborationError.DIFFERENT_WALLET)
         val mine = session.copy(wallets = session.wallets + (self to wallet))
         with(mine).tellOthers(mine, WALLET_READY, Ready(mine.fingerprint, wallet)).advance(id)
+    }
+
+    /** This phone's Dojo has taken the payment with this transaction ID. */
+    suspend fun announce(id: SessionId, txid: String) = changeSession(id) { session ->
+        if (!session.canPay || session.broadcasts[txid] == self) return@changeSession this
+        with(session.withBroadcast(txid, self)).tellOthers(session, TRANSACTION_BROADCAST, Broadcast(session.fingerprint, txid))
     }
 
     /** This phone can't or won't go on. Too late once it has said that its wallet is ready. */
@@ -177,7 +189,7 @@ class CollaborationManager(
     }
 
     /** Whether this phone still listens for a session, and sends what is left. */
-    private fun Snapshot.isOpen(session: CollaborationSession) = clock() < session.closesAt ||
+    private fun Snapshot.isOpen(session: CollaborationSession) = session.canPay || clock() < session.closesAt ||
         session.state == COMPLETED && !session.isDismissed && outbox.any { it.session == session.id && it.type == WALLET_READY }
 
     /**
@@ -263,7 +275,9 @@ class CollaborationManager(
         }
         if (message.id in seen[session.id].orEmpty()) return confirm(sender, message)
         // Without a confirmation it comes again later. Only a changed app sends so many at once.
-        if (envelope.type == WALLET_SETUP && session.letters.count { it.from == sender } >= MAX_WAITING_LETTERS) return this
+        if (envelope.type in setOf(WALLET_SETUP, SIGNING) && session.letters.count { it.from == sender } >= MAX_WAITING_LETTERS) return this
+        // Nor does a phone confirm these before its wallet is finished, or once it is deleted.
+        if (envelope.type in setOf(SIGNING, TRANSACTION_BROADCAST) && !session.canPay) return this
         return when (envelope.type) {
             INVITATION -> agreement(session, sender, envelope.read<WalletTerms>()?.fingerprint(session.id)) { this }
             INVITATION_ACCEPTED -> agreement(session, sender, envelope.read<Agreement>()?.fingerprint) {
@@ -279,6 +293,14 @@ class CollaborationManager(
                     if (session.wallets.values.any { it != body!!.wallet }) fail(session, CollaborationError.DIFFERENT_WALLET, by = sender)
                     else with(session.copy(wallets = session.wallets + (sender to body!!.wallet))).advance(session.id)
                 }
+            }
+            SIGNING -> {
+                val body = envelope.read<Signing>()?.takeIf { it.fingerprint == session.fingerprint }
+                if (body == null) this else with(session.copy(letters = session.letters + SetupLetter(message.id, sender, body.letter)))
+            }
+            TRANSACTION_BROADCAST -> {
+                val body = envelope.read<Broadcast>()?.takeIf { it.fingerprint == session.fingerprint && TXID.matches(it.txid) }
+                if (body == null || body.txid in session.broadcasts) this else with(session.withBroadcast(body.txid, sender))
             }
             INVITATION_DECLINED -> if (session.state.isOver) this else end(session, DECLINED, sender)
             SESSION_CANCELLED -> if (session.state.isOver) this else end(session, CANCELLED, sender)
@@ -324,7 +346,7 @@ class CollaborationManager(
         val everyone = session.terms.participants.toSet()
         return when (session.state) {
             INVITING, AWAITING_PARTICIPANTS -> if (session.accepted == everyone) with(session.copy(state = IN_PROGRESS)) else this
-            IN_PROGRESS -> if (session.ready == everyone) with(session.copy(state = COMPLETED, completedAt = clock(), letters = emptyList())) else this
+            IN_PROGRESS -> if (session.ready == everyone) with(session.copy(state = COMPLETED, completedAt = clock())) else this
             else -> this
         }
     }
@@ -334,6 +356,9 @@ class CollaborationManager(
         session: CollaborationSession, state: CollaborationState, by: ParticipantId?, error: CollaborationError? = null, reason: String? = null,
     ) = copy(outbox = outbox.filter { it.session != session.id || it.type == ACKNOWLEDGEMENT })
         .with(session.copy(state = state, endedBy = by, error = error, reason = reason, letters = emptyList()))
+
+    private fun CollaborationSession.withBroadcast(txid: String, by: ParticipantId) =
+        copy(broadcasts = broadcasts.entries.toList().takeLast(MAX_BROADCASTS).associate { it.toPair() } + (txid to by))
 
     private fun Snapshot.session(id: SessionId) = sessions.find { it.id == id }
 
@@ -350,7 +375,7 @@ class CollaborationManager(
         val isWaiting = outbox.any { it.type == ACKNOWLEDGEMENT && it.recipient == sender && it.payload == payload }
         return copy(
             outbox = if (isWaiting) outbox else outbox + Outgoing(MessageId.random(), message.sessionId, sender, ACKNOWLEDGEMENT, payload),
-            seen = seen + (message.sessionId to seen[message.sessionId].orEmpty() + message.id),
+            seen = seen + (message.sessionId to (seen[message.sessionId].orEmpty() + message.id).toList().takeLast(MAX_SEEN).toSet()),
         )
     }
 
@@ -366,6 +391,15 @@ class CollaborationManager(
 
         /** For the phones to finish once people have compared the code, and to confirm the last messages after that. */
         private val TIME_TO_FINISH = 24.hours
+
+        private const val MAX_BROADCASTS = 1000
+        private val TXID = Regex("[0-9a-f]{64}")
+
+        /**
+         * A wallet's session can last for years. A relay forgets a message within minutes, and acting on one of these
+         * twice changes nothing, so the newest are enough.
+         */
+        private const val MAX_SEEN = 1000
 
         /** From one person, that the wallet library hasn't taken yet. */
         private const val MAX_WAITING_LETTERS = 20

@@ -2,6 +2,7 @@
 
 `android/core/dojo` connects to a Dojo, its Soroban and Dojo Bay through Tor. `android/dojotest` is an app to try it with.
 Testnet4 only, and no wallet keys anywhere in it.
+Shared wallets use it to [find coins and send payments](payments.md).
 
 ## Where it comes from
 
@@ -59,6 +60,6 @@ Dojo avoids it. The API key is encrypted on the phone with a key that can't leav
 ## Not done yet
 
 - Pairing by QR code.
-- Use by the wallet: this isn't connected to the signing library or the demo.
+- Use by the demo.
 - Dojo Bay's signatures carry no date, so it could still show details that an owner has replaced.
 - An independent review.

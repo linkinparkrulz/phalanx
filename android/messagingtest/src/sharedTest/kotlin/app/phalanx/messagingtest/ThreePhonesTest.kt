@@ -4,7 +4,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.collaboration.SessionId
+import app.phalanx.dojo.AddressReport
+import app.phalanx.dojo.Coin
+import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.Problem
+import app.phalanx.dojo.SignedTransaction
 import app.phalanx.dojo.TorState
+import app.phalanx.proposals.Bitcoin
+import app.phalanx.proposals.Draft
+import app.phalanx.proposals.PaymentStage
 import app.phalanx.signer.SealKeys
 import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.FakeSoroban
@@ -29,6 +37,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
@@ -40,11 +50,34 @@ class ThreePhonesTest {
     private val scopes = mutableListOf<CoroutineScope>()
     private val keys = mutableMapOf<String, SealKeys>()
 
+    /** A Dojo that knows [coins] by address, and takes every payment. */
+    private class FakeChain : Bitcoin {
+        val coins = ConcurrentHashMap<String, Long>()
+        val broadcasts = CopyOnWriteArrayList<String>()
+        @Volatile var isDown = false
+
+        override suspend fun lookUp(addresses: List<String>) = addresses.map { address ->
+            val sats = coins[address]
+            if (sats == null) AddressReport.NeverUsed(address)
+            else AddressReport.Used(address, sats, 1, listOf(Coin("ab".repeat(32), 0, sats, 1)))
+        }
+
+        override suspend fun feeRate() = 2L
+
+        override suspend fun broadcast(transaction: SignedTransaction) {
+            if (isDown) throw DojoException(Problem.Unreachable)
+            broadcasts += transaction.txid
+        }
+    }
+
+    private val chain = FakeChain()
+
     private val network = object : Network {
         override val tor = MutableStateFlow<TorState>(TorState.On(InetSocketAddress(0)))
         override suspend fun connect() = Unit
         override fun http(address: String) = soroban
-        override fun offers(): Flow<Offer> = flowOf(Offer("Test", RELAY))
+        override fun bitcoin(dojo: String): Bitcoin = chain
+        override fun servers(): Flow<Server> = flowOf(Server("Test", DOJO, RELAY))
     }
 
     private fun phone(name: String): Pair<Phone, CoroutineScope> {
@@ -60,7 +93,7 @@ class ThreePhonesTest {
     }
 
     private suspend fun Phone.until(what: (Screen) -> Boolean) = withTimeoutOrNull(3.minutes) { screen.first(what) }
-        ?: throw AssertionError(screen.value.run { "Waited too long: $page, $problem, ${sessions.map { listOf(it.state, it.accepted.size, it.devices.size, it.error, it.reason) }}, ${wallets.values}" })
+        ?: throw AssertionError(screen.value.run { "Waited too long: $page, $problem, ${sessions.map { listOf(it.state, it.accepted.size, it.devices.size, it.error, it.reason) }}, ${wallets.values}, $looking, $payments" })
 
     private suspend inline fun <reified T : WalletProgress> Phone.untilWallet(id: SessionId, crossinline what: (T) -> Boolean = { true }): T =
         until { screen -> (screen.wallets[id] as? T)?.let(what) == true }.wallets[id] as T
@@ -80,8 +113,8 @@ class ThreePhonesTest {
     private fun Phone.card() = screen.value.me!!.write()
 
     private suspend fun meet(alice: Phone, bob: Phone, charlie: Phone) {
-        alice.findRelays()
-        alice.useRelay(alice.until { it.offers.isNotEmpty() }.offers.single().address)
+        alice.findServers()
+        alice.useRelay(alice.until { it.servers.isNotEmpty() }.servers.single().relay!!)
         alice.until { it.me?.relay == RELAY }
         for (other in listOf(bob, charlie)) {
             other.addPerson("Here you go: ${alice.card()}")
@@ -131,6 +164,8 @@ class ThreePhonesTest {
             assertEquals(3, session.ready.size)
             assertEquals(invitation.fingerprint, session.fingerprint)
         }
+        pay(invitation.id, alice, bobAgain, wallets.first().address)
+        assertTrue(charlie.screen.value.payments.getValue(invitation.id).payments.isEmpty())
         assertFalse(soroban.history.any { "Family" in it.second || wallets.first().address in it.second })
 
         // It is still there without listening, and goes when its owner deletes it.
@@ -145,6 +180,39 @@ class ThreePhonesTest {
         val files = folder.walk().filter { it.isFile }.toList()
         assertTrue(files.size >= 6)
         assertFalse(files.any { file -> file.readBytes().decodeToString().let { "Family" in it || "Alice" in it || code in it || wallets.first().address in it } })
+    }
+
+    /** [from] proposes, [with] approves, and the Dojo is off when it should be sent. */
+    private suspend fun pay(id: SessionId, from: Phone, with: Phone, address: String) {
+        from.useDojo("http://example.com")
+        from.until { it.problem != null }
+        from.useDojo(DOJO)
+        from.until { it.dojo != null }
+        from.open(Page.Session(id))
+        // Opening the page asks the Dojo by itself, and so finds nothing yet.
+        from.until { it.payments.getValue(id).coins != null && it.looking == null }
+        chain.coins[address] = 100_000
+        from.lookUp(id)
+        from.until { it.payments.getValue(id).coins?.spendable == 100_000L && it.looking == null }
+        val signers = listOf(from, with).map { it.screen.value.me!!.code }
+        from.prepare(id, Draft(SHOP, 200_000, 2, signers))
+        from.until { it.problem != null }
+        from.prepare(id, Draft(SHOP, 60_000, 2, signers))
+        val review = from.until { it.page is Page.Review }.page as Page.Review
+        assertTrue(from.screen.value.payments.getValue(id).payments.isEmpty())
+        chain.isDown = true
+        from.propose(id, review.offer)
+        from.until { it.page is Page.Payment }
+        val asked = with.until { screen -> screen.payments[id]?.payments.orEmpty().any { it.stage == PaymentStage.ASKS_ME } }.payments.getValue(id).payments.single()
+        assertEquals(60_000L, asked.paid)
+        with.approve(id, asked.proposal.id)
+        // It tries by itself, and then on request.
+        val stuck = from.until { it.problem != null && it.sending.isEmpty() }.payments.getValue(id).payments.single()
+        assertEquals(PaymentStage.SIGNED, stuck.stage)
+        chain.isDown = false
+        from.send(id, asked.proposal.id)
+        for (phone in listOf(from, with)) phone.until { it.payments.getValue(id).payments.single().stage == PaymentStage.SENT }
+        assertEquals(listOf(asked.proposal.txid), chain.broadcasts)
     }
 
     @Test fun charlieDeclines() = runBlocking {
@@ -184,5 +252,7 @@ class ThreePhonesTest {
 
     companion object {
         const val RELAY = "http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/rpc"
+        const val DOJO = """{"pairing":{"type":"dojo.api","version":"1.30.0","apikey":"key1","url":"http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/test/v2"}}"""
+        private const val SHOP = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"
     }
 }

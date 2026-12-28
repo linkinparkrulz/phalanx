@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -340,6 +341,9 @@ class CollaborationManagerTest {
         pass(2.minutes)
         assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
         pass((3 * 24 * 60).minutes)
+        assertTrue("payments need it", people.all.all { id in it.transport.followed })
+        people.all.forEach { it.manager.dismiss(id) }
+        pass()
         assertTrue(people.all.all { it.transport.followed.isEmpty() })
     }
 
@@ -356,6 +360,73 @@ class CollaborationManagerTest {
         assertEquals("the invitation's time is over", IN_PROGRESS, people.alice.state(id))
         pass((25 * 60).minutes)
         assertEquals(listOf(EXPIRED, EXPIRED), listOf(people.alice, people.bob).map { it.state(id) })
+    }
+
+    private suspend fun TestScope.finished(people: People): SessionId {
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        people.charlie.manager.accept(id)
+        pass()
+        assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
+        return id
+    }
+
+    @Test fun `a finished wallet carries letters about payments, also much later`() = test { people ->
+        val id = finished(people)
+        // What the previous version of the app left behind.
+        people.all.forEach { it.off() }
+        pass((40 * 24 * 60).minutes)
+        people.all.forEach { phone ->
+            val old = Json.encodeToString(Snapshot.serializer(), phone.storage.saved.copy(seen = emptyMap()))
+            assertFalse("not saved while it is empty, so older snapshots are the same", "broadcasts" in old)
+            phone.storage.saved = Json.decodeFromString(Snapshot.serializer(), old)
+            phone.on()
+        }
+        pass()
+        relay.isDown = true
+        for (text in listOf("one", "one, two")) people.alice.manager.exchange(id, emptySet(), mapOf(people.bob.id to text.encodeToByteArray()))
+        relay.isDown = false
+        pass(1.minutes)
+        val letter = people.bob.session(id)!!.letters.last()
+        assertEquals("one, two", String(Base64.getDecoder().decode(letter.content)))
+        people.bob.manager.exchange(id, people.bob.session(id)!!.letters.map { it.id }.toSet(), emptyMap())
+        assertTrue(people.bob.session(id)!!.letters.isEmpty())
+
+        val txid = "ab".repeat(32)
+        people.alice.manager.announce(id, txid)
+        people.alice.manager.announce(id, txid)
+        pass()
+        assertTrue(people.all.all { it.session(id)!!.broadcasts == mapOf(txid to people.alice.id) })
+        assertTrue(people.all.all { it.storage.saved.outbox.isEmpty() })
+    }
+
+    @Test fun `payments wait for a phone that isn't done yet, and nobody else gets a word in`() = test { people ->
+        relay.deliver = { if (it.recipient == people.charlie.id && type(it) == CollaborationMessageType.WALLET_READY) emptyList() else listOf(it) }
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        people.charlie.manager.accept(id)
+        pass()
+        assertEquals(listOf(COMPLETED, COMPLETED, IN_PROGRESS), people.states(id))
+        val before = people.charlie.session(id)!!.letters.size
+        people.alice.manager.exchange(id, emptySet(), mapOf(people.charlie.id to ByteArray(9)))
+        pass()
+        assertEquals(before, people.charlie.session(id)!!.letters.size)
+        relay.deliver = { listOf(it) }
+        pass(4.minutes)
+        assertEquals(COMPLETED, people.charlie.state(id))
+        assertEquals(before + 1, people.charlie.session(id)!!.letters.size)
+
+        fun forge(sender: ParticipantId, body: Broadcast) = relay.put(
+            InMemoryRelay.Post(sender, people.bob.id, TransportMessage(MessageId.random(), id, Envelope.of(CollaborationMessageType.TRANSACTION_BROADCAST, "testnet4", body).encode())),
+        )
+        val print = people.bob.session(id)!!.fingerprint
+        forge(ParticipantId("mallory"), Broadcast(print, "ab".repeat(32)))
+        forge(people.alice.id, Broadcast("other", "ab".repeat(32)))
+        forge(people.alice.id, Broadcast(print, "not an ID"))
+        pass()
+        assertTrue(people.bob.session(id)!!.broadcasts.isEmpty())
     }
 
     @Test fun `two sessions at once stay apart`() = test { people ->

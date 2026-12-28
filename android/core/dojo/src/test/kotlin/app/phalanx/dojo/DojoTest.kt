@@ -65,6 +65,14 @@ class DojoTest {
     }
 
     @Test
+    fun `the fee rate is rounded up, and never below one`() = runBlocking {
+        answers["fees"] = """{"2":9,"4":5,"6":2.1,"12":1,"24":1}"""
+        assertEquals(3L, dojo.feeRate())
+        answers["fees"] = """{"2":0,"4":0,"6":0,"12":0,"24":0}"""
+        assertEquals(1L, dojo.feeRate())
+    }
+
+    @Test
     fun `soroban is optional, and only an onion address counts`() = runBlocking {
         answers["support/services"] = """{"services":[]}"""
         assertNull(dojo.connect().soroban)

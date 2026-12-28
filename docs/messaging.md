@@ -1,18 +1,19 @@
 # Messages between phones
 
 People who share a wallet have to agree on it, and later on every payment, from different phones. This is the part that carries
-those messages. It works today for one thing: making a shared wallet on Testnet4, from the invitation until everybody has the same
-wallet. **Payments aren't signed over it yet.**
+those messages: for making a shared wallet on Testnet4, from the invitation until everybody has the same wallet, and then for
+[paying from it](payments.md).
 
 ```
 messagingtest            screens, Tor, storage
 features/walletcreation  makes the wallet: carries letters between a session and the signing library
+features/proposals       pays from the wallet: the same letters, and coins from a Dojo
 core/collaboration       Phalanx's own protocol and sessions. Plain Kotlin, knows nothing of Soroban, Tor or Android
 infrastructure/soroban   carries its messages through a Soroban
 infrastructure/ashigaru-client   Ashigaru's encryption, message format and server calls, unchanged
 ```
 
-`CollaborationTransport` is the line between the second and the third. Tests use an in-memory one that loses, repeats and
+`CollaborationTransport` is the line between `core/collaboration` and `infrastructure/soroban`. Tests use an in-memory one that loses, repeats and
 reorders messages on purpose.
 
 ## What is Ashigaru's and what is ours
@@ -42,9 +43,10 @@ because Ashigaru's key is the same in both directions: without them, a Soroban c
 person's answer. A note that was altered, moved to another board, or sent by an outsider is ignored.
 
 The content is JSON with `protocol`, `version`, `type`, `network` and `payload`. Version 2 has these types: `INVITATION`,
-`INVITATION_ACCEPTED`, `INVITATION_DECLINED`, `SESSION_CANCELLED`, `WALLET_SETUP`, `WALLET_READY`, `ERROR`, `ACKNOWLEDGEMENT`. Reserved, not
-written yet: `SESSION_EXPIRED`, `TRANSACTION_PROPOSAL`, `PROPOSAL_ACCEPTED`, `PROPOSAL_REJECTED`, `SIGNING`, `TRANSACTION_FINALIZED`,
-`TRANSACTION_BROADCAST`. An unknown type or version is ignored and not confirmed.
+`INVITATION_ACCEPTED`, `INVITATION_DECLINED`, `SESSION_CANCELLED`, `WALLET_SETUP`, `WALLET_READY`, `SIGNING`, `TRANSACTION_BROADCAST`, `ERROR`, `ACKNOWLEDGEMENT`. Reserved, not
+written yet: `SESSION_EXPIRED`, `TRANSACTION_PROPOSAL`, `PROPOSAL_ACCEPTED`, `PROPOSAL_REJECTED`, `TRANSACTION_FINALIZED`. Proposals and
+answers are inside the signing library's letters. An unknown type or version is ignored and not confirmed.
+Test app 0.2 doesn't know the two payment types. It can still make a wallet together with 0.3, but not pay from it.
 In version 1, `WALLET_READY` only meant that everybody had accepted, so test apps 0.1 and 0.2 can't share a session.
 
 ## Sessions
@@ -62,13 +64,15 @@ In version 1, `WALLET_READY` only meant that everybody had accepted, so test app
 | `AWAITING_REVIEW` | Invited, and not answered yet |
 | `AWAITING_PARTICIPANTS` | Accepted, and waiting for others |
 | `IN_PROGRESS` | Everyone accepted, and the phones are making the wallet |
-| `COMPLETED`, `DECLINED`, `CANCELLED`, `EXPIRED`, `FAILED` | Over |
+| `COMPLETED` | Everybody has the same wallet. Its messages stay open for payments, until its owner deletes it |
+| `DECLINED`, `CANCELLED`, `EXPIRED`, `FAILED` | Over |
 
 - **Sent isn't delivered.** The Soroban's "success" changes nothing on screen about a person. Only their own message does.
 - Each message is saved before it is sent, and sent again after 30, 60 and then every 90 seconds until it is confirmed.
 - What arrives is saved before it is confirmed or deleted. A repeated message is confirmed again and otherwise ignored.
 - Sessions are kept apart by their ID, on their own boards. The order of messages doesn't matter.
-- A session ends after 30 minutes unless it is set otherwise, with 24 hours at most. Later messages are ignored.
+- A session ends after 30 minutes unless it is set otherwise, with 24 hours at most. Later messages are ignored,
+  except those for payments from a finished wallet.
 - After people have compared the code, the phones get 24 hours more to finish. One that is ready keeps going until everybody is.
 - After a phone has said that its wallet is ready it can't cancel, because others may already use the wallet. Its share then stays,
   whatever others say, until its owner deletes it. In any other session that ends early, the unfinished share is deleted.
@@ -119,7 +123,7 @@ It can't read, forge or alter messages. It **can** see who invites whom, when an
 one connection. It can drop or delay everything, which looks the same as a person who doesn't answer. Someone who knows your payment
 code can delete notes from your inbox or fill it.
 
-Still open before signing can use this: an independent review, forward secrecy (whoever gets a payment code's key can read notes
+Still open before this can be used for real money: an independent review, forward secrecy (whoever gets a payment code's key can read notes
 that somebody recorded), and what happens when a phone's clock is wrong by more than 10 minutes.
 
 ## How it was tested
@@ -138,7 +142,6 @@ Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one un
 ## Not done yet
 
 - Wallet creation on three real phones. The invitations have worked on real Android over Tor.
-- Signing payments over these messages, and seeing or sending coins.
 - A backup in this app. Deleting it, or its data, loses that phone's share.
 - Names and pictures from PayNym. The test app draws stand-in frogs, and names come from the cards.
 - Cards as QR codes.

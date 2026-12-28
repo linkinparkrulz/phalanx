@@ -1,9 +1,6 @@
 package app.phalanx.dojo
 
-import io.matthewnelson.kmp.tor.common.api.GeoipFiles
-import io.matthewnelson.kmp.tor.common.api.ResourceLoader
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.AfterClass
@@ -14,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
-import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -22,8 +18,8 @@ import kotlin.time.Duration.Companion.seconds
  * infrastructure/dojo-test/start.sh, with DOJO_TEST set to its folder.
  */
 class LocalDojoTest {
-    private val pairing = pairing("http://${hostname("dojo")}/test/v2", "testkey1")
-    private val dojo = Dojo(pairing, chain, tor::socks)
+    private val pairing = pairing("http://${local.hostname("dojo")}/test/v2", "testkey1")
+    private val dojo = local.dojo()
 
     @Test
     fun `finds payments, broadcasts, and signs in again`() = runBlocking {
@@ -59,9 +55,9 @@ class LocalDojoTest {
 
     @Test
     fun `a wrong key and a wrong network are told apart`() {
-        assertEquals(Problem.BadKey, problemOf { Dojo(pairing(pairing.url.toString(), "wrong"), chain, tor::socks).connect() })
+        assertEquals(Problem.BadKey, problemOf { local.dojo("wrong").connect() })
         // This Dojo's Bitcoin isn't testnet4, and none of the networks that the app knows by name.
-        val real = Dojo(pairing, Chain.Testnet4, tor::socks)
+        val real = Dojo(pairing, Chain.Testnet4, local.tor::socks)
         assertEquals(Problem.UnknownNetwork, problemOf { real.connect() })
         assertEquals(Problem.UnknownNetwork, problemOf { real.lookUp(listOf(ctl("address"))) })
     }
@@ -92,25 +88,16 @@ class LocalDojoTest {
 
     @Test
     fun `the dojo's soroban works, and reaches the other one`() = runBlocking {
-        val soroban = Soroban(dojo.connect().soroban!!, tor::socks)
+        val soroban = Soroban(dojo.connect().soroban!!, local.tor::socks)
         soroban.check()
         ctl("announce")
         assertEquals(Reach.Arrives, eventually { soroban.checkReach(20.seconds).takeIf { it == Reach.Arrives } })
     }
 
+    private fun ctl(vararg command: String) = local.ctl(*command)
+
     companion object {
-        private val folder = System.getenv("DOJO_TEST")?.takeIf { it.isNotEmpty() }?.let(::File)
-        private lateinit var tor: Tor
-        private lateinit var chain: Chain
-
-        private fun hostname(service: String) = File(folder, "onions/$service/hostname").readText().trim()
-
-        private fun ctl(vararg command: String): String {
-            val process = ProcessBuilder(File(folder, "ctl").path, *command).redirectErrorStream(true).start()
-            val output = process.inputStream.bufferedReader().readText().trim()
-            assertEquals(output, 0, process.waitFor())
-            return output
-        }
+        private lateinit var local: LocalDojo
 
         private suspend fun <T : Any> eventually(attempt: suspend () -> T?): T = withTimeout(90.seconds) {
             var result = attempt()
@@ -123,37 +110,18 @@ class LocalDojoTest {
 
         @BeforeClass @JvmStatic
         fun connect() {
-            assumeTrue("Needs infrastructure/dojo-test", folder != null)
-            chain = Chain("the test's own", ctl("bitcoin", "getblockhash", "0"))
-            tor = Tor(File.createTempFile("tor", "").apply { delete(); mkdirs() }, PrivateTor::create)
-            assertEquals(Problem.TorOff, problemOf { Dojo(pairing("http://${hostname("dojo")}/test/v2"), chain, tor::socks).connect() })
-            tor.start()
-            val end = runBlocking { withTimeout(60.seconds) { tor.state.first { it is TorState.On || it is TorState.Stuck } } }
-            assertTrue("$end", end is TorState.On)
+            assumeTrue("Needs infrastructure/dojo-test", LocalDojo.isThere)
+            local = LocalDojo()
+            assertEquals(Problem.TorOff, problemOf { local.dojo().connect() })
+            runBlocking { local.start() }
         }
 
         @AfterClass @JvmStatic
         fun disconnect() {
-            if (folder == null) return
-            tor.stop()
-            assertEquals(TorState.Off, tor.state.value)
-            assertNull(tor.socks())
+            if (!LocalDojo.isThere) return
+            local.stop()
+            assertEquals(TorState.Off, local.tor.state.value)
+            assertNull(local.tor.socks())
         }
-    }
-}
-
-/** This computer's Tor program, started by start.sh's script, which keeps it off the real Tor network. */
-private class PrivateTor : ResourceLoader.Tor.Exec() {
-    companion object {
-        fun create(folder: File): ResourceLoader.Tor = getOrCreate(
-            folder,
-            {
-                it.mkdirs()
-                GeoipFiles(File(it, "geoip").apply { writeText("") }, File(it, "geoip6").apply { writeText("") })
-            },
-            { File(System.getenv("DOJO_TEST"), "bin/app-tor") },
-            {},
-            { "PrivateTor" },
-        )
     }
 }

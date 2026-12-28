@@ -5,6 +5,7 @@ import app.phalanx.collaboration.CollaborationRepository
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.collaboration.ParticipantId
 import app.phalanx.collaboration.Snapshot
+import app.phalanx.signer.OpenVaults
 import app.phalanx.signer.SealKeys
 import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.AshigaruSorobanTransport
@@ -148,7 +149,7 @@ fun main(args: Array<String>): Unit = runBlocking {
     val identity = PayNymIdentity(entropy.hexToByteArray())
     val transport = AshigaruSorobanTransport(identity, http, SorobanConfiguration("testnet4", pollEvery = 1.seconds))
     val manager = CollaborationManager(identity.id, "testnet4", transport, FileRepository(File(folder, "sessions")))
-    val creator = WalletCreator(manager, VaultStore(File(folder, "vaults"), FileKeys(File(folder, "keys"))))
+    val creator = WalletCreator(manager, OpenVaults(VaultStore(File(folder, "vaults"), FileKeys(File(folder, "keys")))))
     launch(Dispatchers.Default) { manager.run() }
     launch(Dispatchers.Default) { creator.run() }
     launch {

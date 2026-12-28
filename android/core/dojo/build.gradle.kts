@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    `java-test-fixtures`
 }
 
 kotlin {
@@ -27,6 +28,9 @@ dependencies {
     implementation(libs.bitcoin)
     implementation(libs.tor.runtime)
     implementation(libs.tor.resource)
+
+    testFixturesImplementation(libs.coroutines.core)
+    testFixturesImplementation(libs.tor.runtime)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

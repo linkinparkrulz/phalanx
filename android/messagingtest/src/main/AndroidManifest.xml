@@ -32,7 +32,7 @@
             android:stopWithTask="true">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Exchanges encrypted messages with the people who are making a wallet together, while they compare a code in another app" />
+                android:value="Exchanges encrypted messages with the people who are making a wallet together, or paying from it, while they talk to each other in another app" />
         </service>
     </application>
 
