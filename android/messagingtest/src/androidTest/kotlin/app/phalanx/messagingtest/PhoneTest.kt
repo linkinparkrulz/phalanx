@@ -66,13 +66,23 @@ class PhoneTest {
             }
             val (alice, bob, charlie) = people
             alice.findServers()
-            val server = alice.until { !it.isSearching }.servers.first { it.relay != null }
-            log("Using a testnet Dojo's Soroban")
-            alice.useRelay(server.relay!!)
-            alice.until { it.me?.relay != null }
+            val finder = alice.until { !it.isSearching }.servers.find { it.findsCoins }
+            if (finder == null) {
+                log("No Dojo can find coins right now, so only a Soroban is chosen")
+                val relay = alice.screen.value.servers.firstNotNullOf { it.relay }
+                people.forEach { it.useRelay(relay) }
+            } else {
+                // Alice picks it from the list, and the others paste it.
+                people.forEach { it.useDojo(finder.dojo) }
+            }
+            for (person in people) {
+                val screen = person.until { it.isSetUp || it.problem != null && !it.isConnecting }
+                assertTrue("${screen.problem}", screen.isSetUp)
+                log("${screen.me!!.name} is set up. Another Dojo's Soroban: ${screen.isRelayBorrowed}")
+            }
             for (other in listOf(bob, charlie)) {
                 other.addPerson(alice.screen.value.me!!.write())
-                other.until { it.me?.relay != null }
+                other.until { it.people.isNotEmpty() }
                 alice.addPerson(other.screen.value.me!!.write())
                 other.listen(true)
             }
@@ -97,11 +107,8 @@ class PhoneTest {
             log("The first receive addresses: $addresses")
             assertEquals(1, addresses.toSet().size)
 
-            // The wallet has no coins, so this only shows that the Dojo looks at each address. It needn't be the one with the Soroban.
-            val finder = alice.screen.value.servers.find { it.findsCoins }
-            if (finder == null) return@runBlocking log("No Dojo can find coins right now")
-            alice.useDojo(finder.dojo)
-            alice.until { it.dojo != null }
+            // The wallet has no coins, so this only shows that the Dojo looks at each address.
+            if (finder == null) return@runBlocking
             val id = alice.screen.value.sessions.single().id
             alice.lookUp(id)
             val screen = alice.until { it.looking == null }

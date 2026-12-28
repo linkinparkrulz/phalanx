@@ -95,8 +95,8 @@ fun TestApp(screen: Screen, actions: Actions) = when (val page = screen.page) {
     Page.Home -> HomePage(screen, actions)
     Page.MyCard -> Inner("My card", screen, actions) { MyCardPage(screen, actions) }
     Page.AddPerson -> Inner("Add a person", screen, actions) { AddPersonPage(actions) }
-    Page.Relay -> Inner("Choose a Soroban", screen, actions) { RelayPage(screen, actions) }
-    Page.Dojo -> Inner("Choose a Dojo", screen, actions) { DojoPage(screen, actions) }
+    is Page.Relay -> Inner("Choose a Soroban", screen, actions) { RelayPage(page.wallet, screen, actions) }
+    Page.Dojo -> if (screen.isSetUp) Inner("Choose a Dojo", screen, actions) { DojoPage(screen, actions) } else Start(screen, "Connect to a Dojo") { DojoPage(screen, actions) }
     Page.NewWallet -> Inner("New collaborative wallet", screen, actions) { NewWalletPage(screen, actions) }
     is Page.Session -> Inner("Collaborative wallet", screen, actions) {
         screen.sessions.find { it.id == page.id }?.let { SessionPage(it, screen, actions) }
@@ -117,7 +117,7 @@ fun TestApp(screen: Screen, actions: Actions) = when (val page = screen.page) {
 }
 
 @Composable
-private fun Start(screen: Screen, content: @Composable ColumnScope.() -> Unit) = AppScaffold("Phalanx messages test", navigation = null) {
+private fun Start(screen: Screen, title: String = "Phalanx messages test", content: @Composable ColumnScope.() -> Unit) = AppScaffold(title, navigation = null) {
     Problem(screen)
     content()
 }
@@ -152,9 +152,11 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
     val me = screen.me ?: return@AppScaffold
     Section("This phone") {
         NavigationRow(me.name, "${short(me.code)} · Show my card", paymentCode = me.code) { actions.open(Page.MyCard) }
-        NavigationRow("Soroban", me.relay?.let(::relayLabel) ?: "Not chosen yet", icon = AppIcons.Network) { actions.open(Page.Relay) }
-        NavigationRow("Dojo", screen.dojo ?: "Not chosen yet. Only needed to see coins and to send", icon = AppIcons.Coins) { actions.open(Page.Dojo) }
-        if (me.relay != null) ToggleRow("Listen for messages", listeningText(screen), screen.isListening, actions.listen)
+        NavigationRow("Dojo", screen.dojo ?: "Not chosen yet. Choose one to see coins and to send", icon = AppIcons.Coins) { actions.open(Page.Dojo) }
+        val relay = me.relay?.let(::relayLabel) ?: "Not chosen yet"
+        val whose = if (screen.isRelayBorrowed) "Not your Dojo's" else "For messages"
+        NavigationRow("Soroban", "$relay · $whose", icon = AppIcons.Network) { actions.open(Page.Relay()) }
+        ToggleRow("Listen for messages", listeningText(screen), screen.isListening, actions.listen)
     }
     if (screen.sessions.isNotEmpty()) {
         Section("Shared wallets") {
@@ -167,16 +169,12 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
     }
     Section("People") {
         for (person in screen.people) {
-            val isElsewhere = person.relay != null && person.relay != me.relay
-            NavigationRow(
-                person.name,
-                short(person.code) + if (isElsewhere) " · Uses another Soroban, so you can't reach each other. Tap to use theirs" else "",
-                paymentCode = person.code,
-            ) { if (isElsewhere) actions.useRelay(person.relay) else actions.open(Page.NewWallet) }
+            val hint = if (person.relay == null) " · Their card is from before they chose a Dojo. Ask for a new one" else ""
+            NavigationRow(person.name, short(person.code) + hint, paymentCode = person.code) { actions.open(Page.NewWallet) }
         }
         NavigationRow("Add a person", "Paste the card that their phone shares", icon = AppIcons.Add) { actions.open(Page.AddPerson) }
     }
-    if (screen.people.isNotEmpty() && me.relay != null) PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
+    if (screen.people.isNotEmpty()) PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
     LicensesRow(actions)
 }
 
@@ -184,7 +182,7 @@ private fun listeningText(screen: Screen) = when {
     !screen.isListening -> "Off. Invitations and payments only arrive while this is on"
     screen.tor is TorState.Starting -> "Connecting to Tor, ${screen.tor.percent}%"
     screen.tor !is TorState.On -> "Waiting for Tor"
-    else -> when (screen.relay) {
+    else -> when (screen.connections[screen.me?.relay] ?: TransportState.DISCONNECTED) {
         TransportState.CONNECTED -> "Listening. You can switch to another app"
         TransportState.DEGRADED -> "The Soroban missed an answer. Trying again"
         TransportState.ERROR -> "The Soroban doesn't answer. Trying again"
@@ -201,9 +199,7 @@ private fun ColumnScope.MyCardPage(screen: Screen, actions: Actions) {
         DetailRow("Payment code", me.code.chunked(4).joinToString(" "), technical = true)
         DetailRow("Soroban", me.relay?.let(::relayLabel) ?: "Not chosen yet", technical = me.relay != null)
     }
-    if (me.relay == null) {
-        BodyText("Whoever goes first should choose a Soroban before sharing. The others then take it from the card.")
-    }
+    BodyText("The Soroban on it is where you look for invitations. If you change it, share your card again: the old one only works while the old Soroban does.")
     PrimaryButton("Share my card", { actions.share(me.write()) }, icon = AppIcons.Share)
 }
 
@@ -216,11 +212,16 @@ private fun ColumnScope.AddPersonPage(actions: Actions) {
 }
 
 @Composable
-private fun ColumnScope.RelayPage(screen: Screen, actions: Actions) {
+private fun ColumnScope.RelayPage(wallet: SessionId?, screen: Screen, actions: Actions) {
     BodyText(
-        "A Soroban passes on encrypted messages. Everyone in a wallet has to use the same one. It can't read them, but it " +
-            "sees payment codes on invitations and when messages arrive, and it can lose or delete them.",
+        "A Soroban passes on encrypted messages. It can't read them, but it sees payment codes on invitations and when " +
+            "messages arrive, and it can lose or delete them.",
     )
+    if (wallet != null) {
+        StatusBanner("Everyone has to change it", "This wallet's messages only arrive once everyone in it has chosen the same Soroban here. Do it only if the old one is gone.", Tone.Warning)
+    } else {
+        BodyText("Your Dojo's own is used if it shares one. Another one here is for your card and new wallets. Wallets you already have stay on theirs.")
+    }
     if (screen.isSearching) {
         LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking testnet Dojos. This can take two minutes")
     } else {
@@ -232,6 +233,8 @@ private fun ColumnScope.RelayPage(screen: Screen, actions: Actions) {
             for (server in relays) NavigationRow(server.name, relayLabel(server.relay!!), icon = AppIcons.Network) { actions.useRelay(server.relay) }
         }
     }
+    val mine = screen.me?.relay
+    if (wallet != null && mine != null) SecondaryButton("Use the one on my card, ${relayLabel(mine)}", { actions.useRelay(mine) })
     var text by rememberSaveable { mutableStateOf("") }
     AppTextField(text, { text = it }, "Or paste an onion address", technical = true, singleLine = false)
     SecondaryButton("Use this Soroban", { actions.useRelay(text) }, enabled = text.isNotBlank())
@@ -263,7 +266,7 @@ private fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
         "Create collaborative wallet", { actions.createWallet(name, threshold, chosen.toList()) },
         enabled = WalletTerms.isNameValid(name.trim()) && chosen.size == count - 1,
     )
-    BodyText("Everyone needs version 0.2 or newer of this app, and 0.3 to pay later. Everyone also has to be there at the same time: at the end you compare a code with each other.")
+    BodyText("Everyone needs version 0.4 of this app, but can use a Dojo of their own. The wallet's messages go through your Soroban. Everyone also has to be there at the same time: at the end you compare a code with each other.")
 }
 
 @Composable
@@ -272,6 +275,16 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
     if (session.state == AWAITING_REVIEW && screen.nameOf(session.initiator) == null) {
         StatusBanner("You don't have this person's card", "Anyone who knows your payment code can invite you. Accept only if you expected it.", Tone.Warning)
     }
+    val relay = session.terms.relay
+    if (screen.isListening && (session.canPay || !session.state.isOver) && screen.connections[relay] == TransportState.ERROR) {
+        StatusBanner("This wallet's Soroban doesn't answer", "Its messages wait until ${relayLabel(relay!!)} is back. Your choice of Dojo doesn't change that.", Tone.Warning)
+    }
+    if (session.state == INVITING) for (person in session.others) {
+        val inbox = screen.people.find { it.code == person.value }?.relay
+        if (inbox != relay && screen.connections[inbox] == TransportState.ERROR) {
+            StatusBanner("${screen.title(person, session)}'s Soroban doesn't answer", "The invitation can't be left there. Ask for a new card, add it, and invite again.", Tone.Warning)
+        }
+    }
     val progress = screen.wallets[session.id]
     if (session.state == IN_PROGRESS && progress is WalletProgress.CompareCode) CompareCode(session, progress, actions)
     if (session.state == COMPLETED && progress is WalletProgress.Made) WalletSection(session, progress, screen, actions)
@@ -279,6 +292,8 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
         DetailRow("Approvals", "${session.terms.threshold} of ${session.terms.participants.size}")
         DetailRow("Network", "Testnet4")
         DetailRow("Invited by", screen.title(session.initiator, session))
+        if (relay != null && session.canPay) NavigationRow("Soroban", "${relayLabel(relay)} · Carries this wallet's messages") { actions.open(Page.Relay(session.id)) }
+        else if (relay != null) DetailRow("Soroban", relayLabel(relay), technical = true)
         if (!session.state.isOver && !session.isCodeConfirmed) DetailRow("Ends", "At ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(session.terms.expiresAt))}")
     }
     Section("People") {

@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             PhalanxTheme(notice = NOTICE) {
-                BackHandler(enabled = screen.page !in setOf(Page.Opening, Page.Name, Page.Home), onBack = phone::back)
+                val isFirst = screen.page in setOf(Page.Opening, Page.Name, Page.Home) || screen.page == Page.Dojo && !screen.isSetUp
+                BackHandler(enabled = !isFirst, onBack = phone::back)
                 TestApp(screen, Actions(phone, ::share))
             }
         }

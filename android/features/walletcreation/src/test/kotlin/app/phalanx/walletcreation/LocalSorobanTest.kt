@@ -147,7 +147,7 @@ fun main(args: Array<String>): Unit = runBlocking {
         client.send(request.POST(HttpRequest.BodyPublishers.ofString(json)).build(), HttpResponse.BodyHandlers.ofString()).body()
     }
     val identity = PayNymIdentity(entropy.hexToByteArray())
-    val transport = AshigaruSorobanTransport(identity, http, SorobanConfiguration("testnet4", pollEvery = 1.seconds))
+    val transport = AshigaruSorobanTransport(identity, { http }, SorobanConfiguration("testnet4", pollEvery = 1.seconds)).apply { lookAt(listOf(url)) }
     val manager = CollaborationManager(identity.id, "testnet4", transport, FileRepository(File(folder, "sessions")))
     val creator = WalletCreator(manager, OpenVaults(VaultStore(File(folder, "vaults"), FileKeys(File(folder, "keys")))))
     launch(Dispatchers.Default) { manager.run() }

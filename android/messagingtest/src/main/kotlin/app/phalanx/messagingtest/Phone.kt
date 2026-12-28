@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -49,7 +50,9 @@ data class Screen(
     val wallets: Map<SessionId, WalletProgress> = emptyMap(),
     val isListening: Boolean = false,
     val tor: TorState = TorState.Off,
-    val relay: TransportState = TransportState.DISCONNECTED,
+    /** Of each Soroban in use, by address. */
+    val connections: Map<String, TransportState> = emptyMap(),
+    val isRelayBorrowed: Boolean = false,
     val servers: List<Server> = emptyList(),
     /** The Dojo's address, short enough to recognise. */
     val dojo: String? = null,
@@ -59,8 +62,13 @@ data class Screen(
     /** Payments on their way to the Dojo. */
     val sending: Set<String> = emptySet(),
     val isSearching: Boolean = false,
+    /** Trying the Dojo that was chosen, and looking for a Soroban if it has none. */
+    val isConnecting: Boolean = false,
     val problem: String? = null,
-)
+) {
+    /** Until then there is only one thing to do: connect to a Dojo. */
+    val isSetUp get() = me?.relay != null
+}
 
 sealed interface Page {
     data object Opening : Page
@@ -68,7 +76,9 @@ sealed interface Page {
     data object Home : Page
     data object MyCard : Page
     data object AddPerson : Page
-    data object Relay : Page
+
+    /** To choose a Soroban for my card and new wallets, or for a finished [wallet]. */
+    data class Relay(val wallet: SessionId? = null) : Page
     data object NewWallet : Page
     data object Dojo : Page
     data class Session(val id: SessionId) : Page
@@ -95,6 +105,7 @@ class Phone(
     private val lock = Mutex()
     private var profile: Profile? = null
     private var identity: PayNymIdentity? = null
+    private var transport: AshigaruSorobanTransport? = null
     private var manager: CollaborationManager? = null
     private var creator: WalletCreator? = null
     private var payments: SharedPayments? = null
@@ -105,14 +116,14 @@ class Phone(
     /** Payments that this phone has already tried to send by itself. */
     private val tried = mutableSetOf<String>()
     private var listening: Job? = null
-    private var watching: Job? = null
     private var searching: Job? = null
+    private var connecting: Job? = null
 
     init {
         scope.launch { network.tor.collect { new -> state.update { it.copy(tor = new) } } }
         act {
             val saved = storage.loadProfile()
-            if (saved == null) state.update { it.copy(page = Page.Name) } else use(saved, Page.Home)
+            if (saved == null) state.update { it.copy(page = Page.Name) } else use(saved)
         }
     }
 
@@ -123,17 +134,21 @@ class Phone(
 
     fun back() {
         searching?.cancel()
+        connecting?.cancel()
         state.update {
             val page = when (val page = it.page) {
                 is Page.License -> Page.Licenses
                 is Page.NewPayment -> Page.Session(page.id)
                 is Page.Review -> Page.NewPayment(page.id, page.draft)
                 is Page.Payment -> Page.Session(page.id)
-                else -> if (profile == null) Page.Name else Page.Home
+                is Page.Relay -> page.wallet?.let(Page::Session) ?: firstPage()
+                else -> firstPage()
             }
-            it.copy(page = page, isSearching = false, problem = null)
+            it.copy(page = page, isSearching = false, isConnecting = false, problem = null)
         }
     }
+
+    private fun firstPage() = profile.let { if (it == null) Page.Name else if (it.relay == null) Page.Dojo else Page.Home }
 
     fun chooseName(text: String) = act {
         val name = text.trim()
@@ -141,7 +156,7 @@ class Phone(
         if (profile != null) return@act
         val new = Profile(ByteArray(32).also(SecureRandom()::nextBytes).toHexString(), name)
         storage.saveProfile(new)
-        use(new, Page.Home)
+        use(new)
     }
 
     fun addPerson(text: String) = act {
@@ -149,22 +164,17 @@ class Phone(
         val card = withContext(Dispatchers.Default) { Card.read(text) }
             ?: return@act say("This isn't a complete test card. Copy the whole text that the other phone shares.")
         if (card.code == state.value.me?.code) return@act say("This is your own card.")
-        // The first card also says where to meet.
-        val new = old.copy(people = old.people.filter { it.code != card.code } + card, relay = old.relay ?: card.relay)
-        storage.saveProfile(new)
-        use(new, Page.Home)
+        change(old.copy(people = old.people.filter { it.code != card.code } + card))
     }
 
     fun useRelay(text: String) = act {
         val old = profile ?: return@act
-        val address = SorobanRelay.address(text) ?: return@act say("This isn't the onion address of a Soroban.")
-        val new = SorobanRelay.text(address)
-        if (new != old.relay && state.value.sessions.any { !it.state.isOver }) {
-            return@act say("The people in your open sessions look for messages on the current Soroban. Finish or cancel those first.")
-        }
+        val address = SorobanRelay.address(text)?.let(SorobanRelay::text) ?: return@act say("This isn't the onion address of a Soroban.")
+        val wallet = (state.value.page as? Page.Relay)?.wallet
         searching?.cancel()
-        storage.saveProfile(old.copy(relay = new))
-        use(old.copy(relay = new), Page.Home)
+        if (wallet == null) return@act change(old.lookingAt(address, isBorrowed = state.value.servers.find { it.dojo == old.dojo }?.relay != address))
+        manager?.move(wallet, address)
+        state.update { it.copy(page = Page.Session(wallet), isSearching = false) }
     }
 
     fun findServers() {
@@ -178,29 +188,54 @@ class Phone(
         }
     }
 
-    fun useDojo(text: String) = act {
-        val old = profile ?: return@act
+    /** Connects to one Dojo for everything. If it shares no Soroban, the messages go through somebody else's. */
+    fun useDojo(text: String) {
         val pairing = when (val result = Pairing.read(text)) {
-            is Pairing.Valid -> result.pairing
-            is Pairing.Invalid -> return@act say(result.fault.text)
+            is Pairing.Valid -> result.pairing.export()
+            is Pairing.Invalid -> return say(result.fault.text)
         }
-        searching?.cancel()
-        looking?.cancelAndJoin()
-        state.update { it.copy(looking = null) }
-        val new = old.copy(dojo = pairing.export())
-        storage.saveProfile(new)
-        // Those that the last one couldn't take.
-        tried.clear()
-        use(new, Page.Home)
-        sendSigned()
+        connecting?.cancel()
+        state.update { it.copy(isConnecting = true, problem = null) }
+        connecting = scope.launch {
+            val problem = problemOf {
+                val server = state.value.servers.find { it.dojo == pairing } ?: network.look(pairing)
+                if (!server.findsCoins) throw PaymentProblem("This Dojo can't find coins right now. Its index may be off. Choose another one, or try again later.")
+                val relay = server.relay ?: profile?.relay ?: anyRelay()
+                lock.withLock {
+                    val old = profile ?: return@withLock
+                    searching?.cancel()
+                    looking?.cancelAndJoin()
+                    state.update { it.copy(looking = null, isSearching = false) }
+                    // Those that the last one couldn't take.
+                    tried.clear()
+                    val new = old.copy(dojo = pairing)
+                    change(if (relay == null) new else new.lookingAt(relay, isBorrowed = server.relay == null))
+                    if (relay == null) {
+                        state.update { it.copy(page = Page.Relay()) }
+                        throw PaymentProblem("This Dojo works, but it shares no Soroban, and no other testnet Dojo's Soroban answers. Try again later, or paste the address of one.")
+                    }
+                    sendSigned()
+                }
+            }
+            state.update { it.copy(isConnecting = false, problem = problem) }
+        }
+    }
+
+    /** The first Soroban that answers, from any testnet Dojo. */
+    private suspend fun anyRelay(): String? {
+        fun Screen.relay() = servers.firstNotNullOfOrNull { it.relay }
+        if (!state.value.isSearching && state.value.relay() == null) findServers()
+        return state.first { it.relay() != null || !it.isSearching }.relay()
     }
 
     fun listen(on: Boolean) = act { if (on) startListening() else stopListening() }
 
     fun createWallet(name: String, threshold: Int, people: List<String>) = act {
-        val manager = manager ?: return@act say("Choose a Soroban first.")
+        val manager = manager ?: return@act
+        val relay = profile?.relay ?: return@act say("Choose a Dojo first.")
+        val inboxes = state.value.people.mapNotNull { person -> person.relay?.let { ParticipantId(person.code) to it } }.toMap()
         val id = try {
-            manager.invite(name.trim(), threshold, people.map(::ParticipantId))
+            manager.invite(name.trim(), threshold, people.map(::ParticipantId), relay = relay, inboxes = inboxes)
         } catch (_: IllegalArgumentException) {
             return@act say("Check the wallet's name and people.")
         }
@@ -312,24 +347,32 @@ class Phone(
         back()
     }
 
-    private suspend fun use(new: Profile, page: Page) {
-        val isMoved = new.relay != profile?.relay
-        val person = identity ?: withContext(Dispatchers.Default) { PayNymIdentity(new.entropy.hexToByteArray()) }.also { identity = it }
-        val wasListening = listening != null
-        if (isMoved) stopListening()
+    private suspend fun change(new: Profile) {
+        // If that failed when the app opened, the wallets' relay has to be written down before it changes here.
+        manager?.open(profile?.relay)
+        storage.saveProfile(new)
+        show(new, Page.Home)
+    }
+
+    private fun show(new: Profile, page: Page) {
         if (new.dojo != profile?.dojo) bitcoin = new.dojo?.let(network::bitcoin)
         profile = new
+        transport?.lookAt(listOfNotNull(new.relay) + new.earlierRelays)
         val dojo = new.dojo?.let { (Pairing.read(it) as? Pairing.Valid)?.pairing?.label }
-        state.update { it.copy(page = page, dojo = dojo, me = Card(new.name, person.id.value, new.relay), people = new.people, problem = null) }
-        if (new.relay == null || !isMoved && manager != null) return
-        watching?.cancelAndJoin()
-        val transport = AshigaruSorobanTransport(person, network.http(new.relay), SorobanConfiguration(NETWORK, pollEvery))
+        val card = Card(new.name, identity!!.id.value, new.relay)
+        state.update { it.copy(page = page, dojo = dojo, me = card, isRelayBorrowed = new.isRelayBorrowed, people = new.people, problem = null) }
+    }
+
+    /** Opens everything that belongs to the person. The wallets don't depend on which Dojo or Soroban is chosen. */
+    private suspend fun use(new: Profile) {
+        val person = withContext(Dispatchers.Default) { PayNymIdentity(new.entropy.hexToByteArray()) }.also { identity = it }
+        val transport = AshigaruSorobanTransport(person, network::http, SorobanConfiguration(NETWORK, pollEvery)).also { this.transport = it }
         val manager = CollaborationManager(person.id, NETWORK, transport, storage.repository).also { this.manager = it }
-        manager.open()
+        show(new, if (new.relay == null) Page.Dojo else Page.Home)
         val open = OpenVaults(vaults)
         val creator = WalletCreator(manager, open).also { this.creator = it }
         val payments = SharedPayments(manager, open).also { this.payments = it }
-        watching = scope.launch {
+        scope.launch {
             launch { creator.run() }
             launch { payments.run() }
             launch {
@@ -339,14 +382,15 @@ class Phone(
                 }
             }
             launch { creator.wallets.collect { new -> state.update { it.copy(wallets = new) } } }
-            launch { transport.connectionState.collect { new -> state.update { it.copy(relay = new) } } }
+            launch { transport.connections.collect { new -> state.update { it.copy(connections = new) } } }
             manager.sessions.collect { new -> state.update { it.copy(sessions = new) } }
         }
-        if (wasListening) startListening()
+        manager.open(new.relay)
     }
 
     private fun startListening() {
-        val manager = manager ?: return say("Choose a Soroban first.")
+        val manager = manager ?: return
+        if (profile?.relay == null) return say("Choose a Dojo first.")
         if (listening != null) return
         state.update { it.copy(isListening = true) }
         sendSigned()

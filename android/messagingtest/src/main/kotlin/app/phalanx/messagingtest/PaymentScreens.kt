@@ -48,9 +48,13 @@ private fun groups(address: String) = address.chunked(4).joinToString(" ")
 @Composable
 internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
     BodyText(
-        "A Dojo is a Bitcoin server. It finds the wallet's coins and sends its payments, always through Tor. Its owner sees which " +
-            "addresses belong to the wallet. Each person can use another one.",
+        "A Dojo is a Bitcoin server. It finds your wallets' coins, sends payments, and passes on messages through its Soroban, always " +
+            "over Tor. Its owner sees which addresses belong together. Each person can use another one, and you can change it later.",
     )
+    if (screen.isConnecting) {
+        LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Connecting. This can take two minutes")
+        return
+    }
     if (screen.isSearching) {
         LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking testnet Dojos. This can take two minutes")
     } else {
@@ -58,7 +62,10 @@ internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
     }
     if (screen.servers.isNotEmpty()) {
         Section("From Dojo Bay") {
-            for (server in screen.servers.filter { it.findsCoins }) NavigationRow(server.name, "Finds coins on Testnet4", icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
+            for (server in screen.servers.filter { it.findsCoins }) {
+                val text = if (server.relay != null) "Finds coins and passes on messages" else "Finds coins. Another Dojo's Soroban will pass on messages"
+                NavigationRow(server.name, text, icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
+            }
             for (server in screen.servers.filterNot { it.findsCoins }) DetailRow(server.name, "Can't find coins now")
         }
         if (!screen.isSearching && screen.servers.none { it.findsCoins }) {
@@ -68,7 +75,7 @@ internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
     var text by rememberSaveable { mutableStateOf("") }
     AppTextField(
         text, { text = it }, "Or paste your own Dojo's pairing details", technical = true, singleLine = false,
-        support = "In its maintenance tool, open Pairing and copy the text.",
+        support = "In its maintenance tool, open Pairing and copy the text. If it shares no Soroban, one from Dojo Bay is used.",
     )
     SecondaryButton("Use this Dojo", { actions.useDojo(text) }, enabled = text.isNotBlank())
 }
@@ -139,7 +146,7 @@ internal fun ColumnScope.NewPaymentPage(session: CollaborationSession, draft: Dr
             )
         }
     }
-    BodyText("They need version 0.3 of this app, and to listen at the same time as you.")
+    BodyText("They need version 0.3 or newer of this app, and to listen at the same time as you.")
     val value = AmountFormat.parse(sats, Denomination.Sats)?.value
     val rate = fee.trim().toLongOrNull()
     PrimaryButton(

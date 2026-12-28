@@ -1,17 +1,18 @@
 package app.phalanx.collaboration
 
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Carries messages inside one test, without encryption or any guarantee. [deliver] decides what arrives: the message,
  * several copies of it, something else, or nothing.
  */
-class InMemoryRelay {
+class InMemoryRelay(val address: String? = null) {
     class Post(val sender: ParticipantId, val recipient: ParticipantId, val message: TransportMessage)
 
     private val inboxes = ConcurrentHashMap<ParticipantId, Channel<ReceivedMessage>>()
@@ -32,33 +33,38 @@ class InMemoryRelay {
     /** Delivers directly, whatever [deliver] says. */
     fun put(post: Post) {
         val message = post.message.run { TransportMessage(id, sessionId, payload.copyOf(), isFirstContact) }
-        inbox(post.recipient).trySend(ReceivedMessage(post.sender, message))
+        inbox(post.recipient).trySend(ReceivedMessage(post.sender, message, address))
     }
 }
 
-class InMemoryTransport(private val self: ParticipantId, private val relay: InMemoryRelay) : CollaborationTransport {
-    private val state = MutableStateFlow(TransportState.DISCONNECTED)
-    override val connectionState = state.asStateFlow()
+/** Looks for invitations on the first of [relays], and for a session's messages wherever they are. */
+class InMemoryTransport(private val self: ParticipantId, private vararg val relays: InMemoryRelay) : CollaborationTransport {
+    override val connections = MutableStateFlow(emptyMap<String, TransportState>()).asStateFlow()
 
-    var followed: Map<SessionId, Set<ParticipantId>> = emptyMap()
+    var followed: Map<SessionId, Followed> = emptyMap()
         private set
 
-    override suspend fun connect() {
-        state.value = TransportState.CONNECTED
-    }
+    private fun relay(address: String?) = if (address == null) relays.first() else relays.first { it.address == address }
 
-    override suspend fun disconnect() {
-        state.value = TransportState.DISCONNECTED
-    }
+    override fun isRelay(relay: String) = relays.any { it.address == relay }
 
-    override suspend fun send(recipient: ParticipantId, message: TransportMessage): TransportReceipt {
-        relay.post(InMemoryRelay.Post(self, recipient, message))
+    override suspend fun send(recipient: ParticipantId, message: TransportMessage, relay: String?): TransportReceipt {
+        relay(relay).post(InMemoryRelay.Post(self, recipient, message))
         return TransportReceipt(message.id, 0)
     }
 
-    override fun receive(): Flow<ReceivedMessage> = relay.inbox(self).receiveAsFlow()
+    override suspend fun receive(handle: suspend (ReceivedMessage) -> Unit): Nothing = coroutineScope {
+        for (relay in relays) launch {
+            for (received in relay.inbox(self)) {
+                val isExpected = if (received.message.isFirstContact) relay === relays.first()
+                else followed[received.message.sessionId]?.let { relay(it.relay) === relay } != false
+                if (isExpected) handle(received)
+            }
+        }
+        awaitCancellation()
+    }
 
-    override fun follow(sessions: Map<SessionId, Set<ParticipantId>>) {
+    override fun follow(sessions: Map<SessionId, Followed>) {
         followed = sessions
     }
 }

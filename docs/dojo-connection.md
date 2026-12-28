@@ -49,7 +49,7 @@ A Dojo tells its users where its Soroban is, unless its owner turned that off.
   2026-12-27 the three testnet Dojos on Dojo Bay that share theirs each listed only themselves, and a note left on one didn't
   show up on the others within 6 minutes, with resending. Mainnet hasn't been tried.
 - **So members should agree on one Soroban.** A phone can reach any Soroban through Tor, whichever Dojo it uses for its own
-  payments. The invitation to a shared account can name the one where its members meet.
+  payments. The invitation to a shared wallet names the one where its members meet: see [which Soroban](messaging.md#which-soroban).
 - **"Success" doesn't mean delivered.** A Soroban that has lost its connection to the others accepts notes that nobody else
   will see. The setup and signing messages therefore need numbers, confirmations and resending.
 - **Notes disappear** after 1 to 5 minutes, and anyone who knows a board's name can read or delete them.

@@ -7,6 +7,7 @@ import app.phalanx.collaboration.SessionId
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Coin
 import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.Pairing
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.SignedTransaction
 import app.phalanx.dojo.TorState
@@ -16,6 +17,7 @@ import app.phalanx.proposals.PaymentStage
 import app.phalanx.signer.SealKeys
 import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.FakeSoroban
+import app.phalanx.soroban.PayNymIdentity
 import app.phalanx.walletcreation.WalletProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +48,8 @@ import kotlin.time.Duration.Companion.minutes
 @RunWith(AndroidJUnit4::class)
 class ThreePhonesTest {
     private val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
-    private val soroban = FakeSoroban()
+    /** By address. Notes don't cross between them. */
+    private val sorobans = listOf(RELAY, BOBS_RELAY).associateWith { FakeSoroban() }
     private val scopes = mutableListOf<CoroutineScope>()
     private val keys = mutableMapOf<String, SealKeys>()
 
@@ -75,9 +78,17 @@ class ThreePhonesTest {
     private val network = object : Network {
         override val tor = MutableStateFlow<TorState>(TorState.On(InetSocketAddress(0)))
         override suspend fun connect() = Unit
-        override fun http(address: String) = soroban
+        override fun http(address: String) = sorobans[address]
         override fun bitcoin(dojo: String): Bitcoin = chain
-        override fun servers(): Flow<Server> = flowOf(Server("Test", DOJO, RELAY))
+        override fun servers(): Flow<Server> = flowOf(Server("Without a Soroban", export(DOJO), null), Server("Bob's", BOBS_DOJO, BOBS_RELAY), Server("No coins", "other", RELAY, findsCoins = false))
+
+        /** One whose owner pasted its details. */
+        override suspend fun look(dojo: String) = when (dojo) {
+            export(DOJO) -> Server("Without a Soroban", dojo, null)
+            export(BOBS_DOJO) -> Server("Bob's", dojo, BOBS_RELAY)
+            export(OWN_DOJO) -> Server("Own", dojo, RELAY)
+            else -> throw DojoException(Problem.Unreachable)
+        }
     }
 
     private fun phone(name: String): Pair<Phone, CoroutineScope> {
@@ -107,19 +118,28 @@ class ThreePhonesTest {
         back()
         until { it.page == Page.Name }
         chooseName(name)
-        until { it.me != null }
+        // Nothing else comes before the Dojo.
+        until { it.me != null && it.page == Page.Dojo && !it.isSetUp }
+        back()
+        assertEquals(Page.Dojo, screen.value.page)
     }
 
     private fun Phone.card() = screen.value.me!!.write()
 
     private suspend fun meet(alice: Phone, bob: Phone, charlie: Phone) {
-        alice.findServers()
-        alice.useRelay(alice.until { it.servers.isNotEmpty() }.servers.single().relay!!)
-        alice.until { it.me?.relay == RELAY }
+        // Each connects to a Dojo in one step, and they end up at different Sorobans.
+        alice.useDojo(OWN_DOJO)
+        assertFalse(alice.until { it.page == Page.Home }.isRelayBorrowed)
+        bob.findServers()
+        bob.useDojo(bob.until { it.servers.size == 3 }.servers[1].dojo)
+        // Charlie's shares none, so any that answers is used.
+        charlie.useDojo(DOJO)
+        assertTrue(charlie.until { it.page == Page.Home }.isRelayBorrowed)
+        bob.until { it.page == Page.Home }
+        assertEquals(listOf(RELAY, BOBS_RELAY, BOBS_RELAY), listOf(alice, bob, charlie).map { it.screen.value.me!!.relay })
         for (other in listOf(bob, charlie)) {
             other.addPerson("Here you go: ${alice.card()}")
-            // Without choosing one, they use Alice's.
-            other.until { it.me?.relay == RELAY && it.people.size == 1 }
+            other.until { it.people.size == 1 && it.me?.relay == BOBS_RELAY }
             alice.addPerson(other.card())
             other.listen(true)
         }
@@ -166,7 +186,7 @@ class ThreePhonesTest {
         }
         pay(invitation.id, alice, bobAgain, wallets.first().address)
         assertTrue(charlie.screen.value.payments.getValue(invitation.id).payments.isEmpty())
-        assertFalse(soroban.history.any { "Family" in it.second || wallets.first().address in it.second })
+        assertFalse(sorobans.values.flatMap { it.history }.any { "Family" in it.second || wallets.first().address in it.second })
 
         // It is still there without listening, and goes when its owner deletes it.
         charlieScope.coroutineContext.job.cancelAndJoin()
@@ -184,10 +204,12 @@ class ThreePhonesTest {
 
     /** [from] proposes, [with] approves, and the Dojo is off when it should be sent. */
     private suspend fun pay(id: SessionId, from: Phone, with: Phone, address: String) {
+        // Another Dojo, whose Soroban is another one too. The wallet stays where it is.
         from.useDojo("http://example.com")
         from.until { it.problem != null }
-        from.useDojo(DOJO)
-        from.until { it.dojo != null }
+        from.useDojo(BOBS_DOJO)
+        from.until { it.me?.relay == BOBS_RELAY && !it.isConnecting }
+        assertEquals(RELAY, from.screen.value.sessions.single().terms.relay)
         from.open(Page.Session(id))
         // Opening the page asks the Dojo by itself, and so finds nothing yet.
         from.until { it.payments.getValue(id).coins != null && it.looking == null }
@@ -236,23 +258,60 @@ class ThreePhonesTest {
             assertTrue(text, alice.screen.value.people.isEmpty())
             alice.open(Page.AddPerson)
         }
+        for (dojo in listOf("hello", DOJO.replace("dojobay", "dojobaz"))) {
+            alice.useDojo(dojo)
+            alice.until { it.problem != null && !it.isConnecting }
+            assertFalse(alice.screen.value.isSetUp)
+        }
         alice.useRelay("http://example.com")
         alice.until { it.problem != null }
-        alice.useRelay(RELAY)
-        alice.until { it.me?.relay == RELAY }
-        alice.addPerson(card)
-        val id = alice.until { it.people.size == 1 }.people.single().code
-        alice.createWallet("Vault", 2, listOf(id))
-        alice.until { it.sessions.isNotEmpty() }
-        // Bob would look for Alice's messages in the wrong place.
-        alice.useRelay(RELAY.replace("/rpc", "/other/rpc"))
-        alice.until { it.problem != null }
-        assertEquals(RELAY, alice.screen.value.me!!.relay)
+        assertFalse(alice.screen.value.isSetUp)
+    }
+
+    /** Bob still has Alice's card from before she changed her Dojo. */
+    @Test fun anOldCardStillWorks() = runBlocking {
+        val (alice, bob, charlie) = listOf("Alice", "Bob", "Charlie").map { phone(it).first.start(it) }
+        meet(alice, bob, charlie)
+        alice.useDojo(BOBS_DOJO)
+        alice.until { it.me?.relay == BOBS_RELAY && !it.isConnecting }
+        alice.listen(true)
+        bob.createWallet("Holiday", 2, listOf(alice.screen.value.me!!.code))
+        val session = alice.until { it.sessions.isNotEmpty() }.sessions.single()
+        assertEquals(BOBS_RELAY, session.terms.relay)
+        alice.accept(session.id)
+        bob.until { it.sessions.single().accepted.size == 2 }
+        Unit
+    }
+
+    /** Files as version 0.3 left them: a Soroban and a Dojo chosen separately, and wallets that don't say where their messages are. */
+    @Test fun aWalletFromBeforeStaysOnItsSoroban() = runBlocking {
+        val own = File(folder, "alice").apply { mkdirs() }
+        val identity = PayNymIdentity(ByteArray(32) { 1 })
+        val other = PayNymIdentity(ByteArray(32) { 2 }).id
+        val terms = """{"walletName":"Vault","threshold":2,"participants":["${identity.id.value}","${other.value}"],"network":"testnet4","createdAt":1,"expiresAt":2}"""
+        val session = """{"id":"${"ab".repeat(32)}","type":"WALLET_CREATION","state":"COMPLETED","self":"${identity.id.value}","terms":$terms,"wallets":{"${identity.id.value}":"x","${other.value}":"x"}}"""
+        SecretFile(File(own, "profile"), ::testKey).save("""{"entropy":"${"01".repeat(32)}","name":"Alice","relay":"$RELAY"}""")
+        SecretFile(File(own, "sessions"), ::testKey).save("""{"sessions":[$session]}""")
+        val alice = phone("alice").first
+        // No first step for someone who is set up already.
+        assertEquals(Page.Home, alice.until { it.sessions.singleOrNull()?.terms?.relay == RELAY }.page)
+        alice.useDojo(BOBS_DOJO)
+        alice.until { it.me?.relay == BOBS_RELAY && !it.isConnecting }
+        val wallet = alice.screen.value.sessions.single()
+        assertEquals(RELAY, wallet.terms.relay)
+        // If that Soroban is gone, its owners can move the wallet.
+        alice.open(Page.Relay(wallet.id))
+        alice.useRelay(BOBS_RELAY)
+        assertEquals(Page.Session(wallet.id), alice.until { it.sessions.single().terms.relay == BOBS_RELAY && it.page is Page.Session }.page)
     }
 
     companion object {
         const val RELAY = "http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/rpc"
         const val DOJO = """{"pairing":{"type":"dojo.api","version":"1.30.0","apikey":"key1","url":"http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/test/v2"}}"""
+        private const val BOBS_RELAY = "http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/bob/rpc"
+        private val BOBS_DOJO = export(DOJO.replace("key1", "key2"))
+        private val OWN_DOJO = DOJO.replace("key1", "key3")
+        private fun export(dojo: String) = (Pairing.read(dojo) as Pairing.Valid).pairing.export()
         private const val SHOP = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"
     }
 }

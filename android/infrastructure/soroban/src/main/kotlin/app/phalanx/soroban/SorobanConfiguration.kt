@@ -14,3 +14,8 @@ class SorobanConfiguration(
 fun interface SorobanHttp {
     suspend fun post(json: String): String
 }
+
+/** The way to each relay by its address. Null if the text isn't an address. */
+fun interface SorobanRelays {
+    fun at(address: String): SorobanHttp?
+}
