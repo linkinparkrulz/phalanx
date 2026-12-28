@@ -91,7 +91,7 @@ jobs:
   soroban:
     name: Messages through a real Soroban
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -104,5 +104,10 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - name: Install Rust
+        run: (cd rust && (rustup show active-toolchain || rustup toolchain install))
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
       - uses: gradle/actions/setup-gradle@v5
       - run: infrastructure/soroban-test/test.sh

@@ -19,6 +19,8 @@ data class Outgoing(
     val recipient: ParticipantId,
     val type: CollaborationMessageType,
     val payload: String,
+    /** Replaced by the next one. */
+    val isLetter: Boolean = false,
     val timesSent: Int = 0,
     val dueAt: Long = 0,
 )

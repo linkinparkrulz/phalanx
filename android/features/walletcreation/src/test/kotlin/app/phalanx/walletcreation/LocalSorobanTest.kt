@@ -1,10 +1,16 @@
-package app.phalanx.soroban
+package app.phalanx.walletcreation
 
 import app.phalanx.collaboration.CollaborationManager
 import app.phalanx.collaboration.CollaborationRepository
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.collaboration.ParticipantId
 import app.phalanx.collaboration.Snapshot
+import app.phalanx.signer.SealKeys
+import app.phalanx.signer.VaultStore
+import app.phalanx.soroban.AshigaruSorobanTransport
+import app.phalanx.soroban.PayNymIdentity
+import app.phalanx.soroban.SorobanConfiguration
+import app.phalanx.soroban.SorobanHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -24,6 +30,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,19 +50,22 @@ class LocalSorobanTest {
 
         fun start(vararg task: String) {
             val java = File(System.getProperty("java.home"), "bin/java").path
-            process = ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), "app.phalanx.soroban.LocalSorobanTestKt", url, folder.path, entropy, *task)
+            process = ProcessBuilder(java, "-Djna.library.path=${System.getProperty("jna.library.path")}", "-cp", System.getProperty("java.class.path"), "app.phalanx.walletcreation.LocalSorobanTestKt", url, folder.path, entropy, *task)
                 .redirectErrorStream(true).start()
             val output = process.inputStream.bufferedReader()
             thread(isDaemon = true) { runCatching { output.forEachLine { lines += it } } }
         }
 
         /** As if the phone's battery died. */
-        fun kill() = process.destroyForcibly().waitFor()
+        fun kill() {
+            process.destroyForcibly().waitFor()
+        }
 
-        fun awaitLine(text: String) {
-            val end = System.nanoTime() + 60_000_000_000
-            while (lines.none { it == text }) {
-                assertTrue("No '$text' in $lines", System.nanoTime() < end)
+        fun awaitLine(start: String): String {
+            val end = System.nanoTime() + 90_000_000_000
+            while (true) {
+                lines.find { it.startsWith(start) }?.let { return it }
+                assertTrue("No '$start' in $lines", System.nanoTime() < end)
                 Thread.sleep(50)
             }
         }
@@ -74,7 +84,7 @@ class LocalSorobanTest {
         folder.deleteRecursively()
     }
 
-    @Test fun `three programs agree, although one is killed and another comes late`() {
+    @Test fun `three programs make the same wallet, although one is killed and another comes late`() {
         val (alice, bob, charlie) = people
         bob.start("accept")
         alice.start("invite", bob.code, charlie.code)
@@ -84,7 +94,10 @@ class LocalSorobanTest {
         charlie.start("accept")
         alice.awaitLine("IN_PROGRESS 3 of 3")
         bob.start("wait")
-        people.forEach { it.awaitLine("COMPLETED 3 of 3") }
+        assertEquals(1, people.map { it.awaitLine("CODE ") }.toSet().size)
+        val wallets = people.map { it.awaitLine("ADDRESS ") }
+        println(wallets)
+        assertEquals(1, wallets.toSet().size)
     }
 
     @Test fun `declining reaches everyone`() {
@@ -92,14 +105,8 @@ class LocalSorobanTest {
         bob.start("accept")
         charlie.start("decline")
         alice.start("invite", bob.code, charlie.code)
-        people.forEach { person ->
-            val end = System.nanoTime() + 60_000_000_000
-            while (person.lines.none { it.startsWith("DECLINED") }) {
-                assertTrue("${person.lines}", System.nanoTime() < end)
-                Thread.sleep(50)
-            }
-        }
-        assertEquals(0, people.sumOf { person -> person.lines.count { it.startsWith("COMPLETED") } })
+        people.forEach { it.awaitLine("DECLINED ") }
+        assertEquals(0, people.sumOf { person -> person.lines.count { it.startsWith("IN_PROGRESS") } })
     }
 }
 
@@ -109,6 +116,24 @@ private class FileRepository(private val file: File) : CollaborationRepository {
     override suspend fun save(snapshot: Snapshot) {
         val new = File(file.path + ".new").apply { writeText(Json.encodeToString(Snapshot.serializer(), snapshot)) }
         Files.move(new.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+/** Stands in for the Keystore, and unlike it keeps the keys in files, so that a program can be started again. */
+private class FileKeys(private val folder: File) : SealKeys {
+    init {
+        folder.mkdirs()
+    }
+
+    override fun create(name: String) = ByteArray(32).also(SecureRandom()::nextBytes).let {
+        File(folder, name).writeBytes(it)
+        SecretKeySpec(it, "AES")
+    }
+
+    override fun find(name: String) = File(folder, name).takeIf { it.exists() }?.let { SecretKeySpec(it.readBytes(), "AES") }
+    override fun names() = folder.list().orEmpty().toSet()
+    override fun destroy(name: String) {
+        File(folder, name).delete()
     }
 }
 
@@ -123,7 +148,20 @@ fun main(args: Array<String>): Unit = runBlocking {
     val identity = PayNymIdentity(entropy.hexToByteArray())
     val transport = AshigaruSorobanTransport(identity, http, SorobanConfiguration("testnet4", pollEvery = 1.seconds))
     val manager = CollaborationManager(identity.id, "testnet4", transport, FileRepository(File(folder, "sessions")))
+    val creator = WalletCreator(manager, VaultStore(File(folder, "vaults"), FileKeys(File(folder, "keys"))))
     launch(Dispatchers.Default) { manager.run() }
+    launch(Dispatchers.Default) { creator.run() }
+    launch {
+        creator.wallets.collect { wallets ->
+            for ((id, progress) in wallets) {
+                if (progress is WalletProgress.CompareCode && progress.everyoneMatches) {
+                    println("CODE ${progress.code}")
+                    creator.confirmCode(id, progress.code)
+                }
+                if (progress is WalletProgress.Made) println("ADDRESS ${progress.address}")
+            }
+        }
+    }
     if (task == "invite") manager.invite("Family Vault", 2, args.drop(4).map(::ParticipantId))
     manager.sessions.collect { sessions ->
         for (session in sessions) {

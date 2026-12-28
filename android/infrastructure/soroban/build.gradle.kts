@@ -15,12 +15,6 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-tasks.test {
-    // The address of a local Soroban server. Without it, the tests that need one are skipped.
-    inputs.property("SOROBAN_TEST", providers.environmentVariable("SOROBAN_TEST").orElse(""))
-    testLogging.showStandardStreams = true
-}
-
 dependencies {
     api(project(":core:collaboration"))
     implementation(project(":infrastructure:ashigaru-client"))

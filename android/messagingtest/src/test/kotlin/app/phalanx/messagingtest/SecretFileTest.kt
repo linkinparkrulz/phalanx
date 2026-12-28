@@ -1,5 +1,6 @@
 package app.phalanx.messagingtest
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,5 +29,18 @@ class SecretFileTest {
         assertThrows(IOException::class.java) { file("b").load() }
         saved.writeBytes(ByteArray(5))
         assertThrows(IOException::class.java) { file("a").load() }
+    }
+
+    /** Version 0.1.0 kept who was ready in another way. */
+    @Test fun `what the first version saved can still be read`() = runBlocking {
+        val key = SecretKeySpec(ByteArray(32) { 1 }, "AES")
+        SecretFile(File(folder.root, "sessions")) { key }.save(
+            """{"sessions":[{"id":"${"ab".repeat(32)}","type":"WALLET_CREATION","state":"COMPLETED","self":"a","terms":{"walletName":"Vault",
+            "threshold":2,"participants":["a","b"],"network":"testnet4","createdAt":1,"expiresAt":2},"accepted":["a","b"],"ready":["a","b"]}],
+            "outbox":[{"id":"1","session":"${"ab".repeat(32)}","recipient":"b","type":"ACKNOWLEDGEMENT","payload":"{}"}],"seen":{}}""",
+        )
+        val session = Storage(folder.root) { key }.repository.load().sessions.single()
+        assertEquals("Vault", session.terms.walletName)
+        assertFalse(session.isReady)
     }
 }
