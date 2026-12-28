@@ -1,0 +1,63 @@
+package app.phalanx.messagingtest
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.phalanx.designsystem.PhalanxTheme
+import app.phalanx.dojo.Tor
+import java.io.File
+
+class PhoneModel(app: Application) : AndroidViewModel(app) {
+    private val tor = tor(app)
+    val phone = Phone(Storage(app.noBackupFilesDir, ::keystoreKey), TorNetwork(tor), viewModelScope)
+
+    override fun onCleared() = tor.stop()
+
+    private companion object {
+        private var shared: Tor? = null
+
+        /** Two Tors can't share a folder, and a new screen can open before the old one is gone. */
+        fun tor(app: Application) = shared ?: Tor(File(app.noBackupFilesDir, "tor")).also { shared = it }
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
+        setContent {
+            val phone = viewModel<PhoneModel>().phone
+            val screen by phone.screen.collectAsStateWithLifecycle()
+            // Android stops an app soon after the screen goes dark, and with it the listening.
+            LaunchedEffect(screen.isListening) {
+                if (screen.isListening) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            PhalanxTheme(notice = NOTICE) {
+                BackHandler(enabled = screen.page !in setOf(Page.Opening, Page.Name, Page.Home), onBack = phone::back)
+                TestApp(screen, Actions(phone, ::share))
+            }
+        }
+    }
+
+    private fun share(text: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, null))
+    }
+}

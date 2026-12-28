@@ -1,0 +1,305 @@
+package app.phalanx.messagingtest
+
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import app.phalanx.collaboration.CollaborationSession
+import app.phalanx.collaboration.CollaborationState
+import app.phalanx.collaboration.CollaborationState.AWAITING_PARTICIPANTS
+import app.phalanx.collaboration.CollaborationState.AWAITING_REVIEW
+import app.phalanx.collaboration.CollaborationState.CANCELLED
+import app.phalanx.collaboration.CollaborationState.COMPLETED
+import app.phalanx.collaboration.CollaborationState.DECLINED
+import app.phalanx.collaboration.CollaborationState.EXPIRED
+import app.phalanx.collaboration.CollaborationState.FAILED
+import app.phalanx.collaboration.CollaborationState.INVITING
+import app.phalanx.collaboration.CollaborationState.IN_PROGRESS
+import app.phalanx.collaboration.ParticipantId
+import app.phalanx.collaboration.SessionId
+import app.phalanx.collaboration.TransportState
+import app.phalanx.collaboration.WalletTerms
+import app.phalanx.designsystem.AppIcons
+import app.phalanx.designsystem.AppScaffold
+import app.phalanx.designsystem.AppTextField
+import app.phalanx.designsystem.BodyText
+import app.phalanx.designsystem.ButtonPair
+import app.phalanx.designsystem.CheckRow
+import app.phalanx.designsystem.ChoiceRow
+import app.phalanx.designsystem.DestructiveButton
+import app.phalanx.designsystem.DetailRow
+import app.phalanx.designsystem.IconAction
+import app.phalanx.designsystem.LoadingState
+import app.phalanx.designsystem.NavigationRow
+import app.phalanx.designsystem.ParticipantRow
+import app.phalanx.designsystem.PrimaryButton
+import app.phalanx.designsystem.SecondaryButton
+import app.phalanx.designsystem.Section
+import app.phalanx.designsystem.StatusBanner
+import app.phalanx.designsystem.ToggleRow
+import app.phalanx.designsystem.Tone
+import app.phalanx.dojo.SorobanRelay
+import app.phalanx.dojo.TorState
+import java.text.DateFormat
+import java.util.Date
+
+const val NOTICE = "Messages test · No Bitcoin, no wallet keys"
+
+class Actions(
+    val open: (Page) -> Unit = {},
+    val back: () -> Unit = {},
+    val chooseName: (String) -> Unit = {},
+    val addPerson: (String) -> Unit = {},
+    val useRelay: (String) -> Unit = {},
+    val findRelays: () -> Unit = {},
+    val listen: (Boolean) -> Unit = {},
+    val createWallet: (String, Int, List<String>) -> Unit = { _, _, _ -> },
+    val accept: (SessionId) -> Unit = {},
+    val decline: (SessionId) -> Unit = {},
+    val cancel: (SessionId) -> Unit = {},
+    val dismiss: (SessionId) -> Unit = {},
+    val share: (String) -> Unit = {},
+) {
+    constructor(phone: Phone, share: (String) -> Unit) : this(
+        phone::open, phone::back, phone::chooseName, phone::addPerson, phone::useRelay, phone::findRelays, phone::listen,
+        phone::createWallet, phone::accept, phone::decline, phone::cancel, phone::dismiss, share,
+    )
+}
+
+@Composable
+fun TestApp(screen: Screen, actions: Actions) = when (val page = screen.page) {
+    Page.Opening -> Start(screen) { if (screen.problem == null) LoadingState("Opening") }
+    Page.Name -> Start(screen) { NamePage(actions) }
+    Page.Home -> HomePage(screen, actions)
+    Page.MyCard -> Inner("My card", screen, actions) { MyCardPage(screen, actions) }
+    Page.AddPerson -> Inner("Add a person", screen, actions) { AddPersonPage(actions) }
+    Page.Relay -> Inner("Choose a Soroban", screen, actions) { RelayPage(screen, actions) }
+    Page.NewWallet -> Inner("New collaborative wallet", screen, actions) { NewWalletPage(screen, actions) }
+    is Page.Session -> Inner("Collaborative wallet", screen, actions) {
+        screen.sessions.find { it.id == page.id }?.let { SessionPage(it, screen, actions) }
+    }
+}
+
+@Composable
+private fun Start(screen: Screen, content: @Composable ColumnScope.() -> Unit) = AppScaffold("Phalanx messages test", navigation = null) {
+    Problem(screen)
+    content()
+}
+
+@Composable
+private fun Inner(title: String, screen: Screen, actions: Actions, content: @Composable ColumnScope.() -> Unit) =
+    AppScaffold(title, navigation = { IconAction(AppIcons.Back, "Back", actions.back) }) {
+        Problem(screen)
+        content()
+    }
+
+@Composable
+private fun Problem(screen: Screen) {
+    screen.problem?.let { StatusBanner("That didn't work", it, Tone.Error) }
+}
+
+@Composable
+private fun ColumnScope.NamePage(actions: Actions) {
+    BodyText(
+        "This app tests how phones agree on a shared wallet, with encrypted messages through a Soroban over Tor. It makes a " +
+            "new payment code just for this test. It has no Bitcoin and makes no wallet.",
+    )
+    var name by rememberSaveable { mutableStateOf("") }
+    AppTextField(name, { name = it }, "Your name", support = "People you share your card with will see it. For example: Alice.")
+    PrimaryButton("Create test identity", { actions.chooseName(name) }, enabled = name.isNotBlank())
+}
+
+@Composable
+private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx messages test", navigation = null) {
+    Problem(screen)
+    val me = screen.me ?: return@AppScaffold
+    Section("This phone") {
+        NavigationRow(me.name, "${short(me.code)} · Show my card", paymentCode = me.code) { actions.open(Page.MyCard) }
+        NavigationRow("Soroban", me.relay?.let(::relayLabel) ?: "Not chosen yet", icon = AppIcons.Network) { actions.open(Page.Relay) }
+        if (me.relay != null) ToggleRow("Listen for invitations", listeningText(screen), screen.isListening, actions.listen)
+    }
+    if (screen.sessions.isNotEmpty()) {
+        Section("Sessions") {
+            for (session in screen.sessions) {
+                NavigationRow(session.terms.walletName, summary(session, screen), paymentCode = session.initiator.value) {
+                    actions.open(Page.Session(session.id))
+                }
+            }
+        }
+    }
+    Section("People") {
+        for (person in screen.people) {
+            val isElsewhere = person.relay != null && person.relay != me.relay
+            NavigationRow(
+                person.name,
+                short(person.code) + if (isElsewhere) " · Uses another Soroban, so you can't reach each other. Tap to use theirs" else "",
+                paymentCode = person.code,
+            ) { if (isElsewhere) actions.useRelay(person.relay) else actions.open(Page.NewWallet) }
+        }
+        NavigationRow("Add a person", "Paste the card that their phone shares", icon = AppIcons.Add) { actions.open(Page.AddPerson) }
+    }
+    if (screen.people.isNotEmpty() && me.relay != null) PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
+}
+
+private fun listeningText(screen: Screen) = when {
+    !screen.isListening -> "Off. Invitations only arrive while this is on"
+    screen.tor is TorState.Starting -> "Connecting to Tor, ${screen.tor.percent}%"
+    screen.tor !is TorState.On -> "Waiting for Tor"
+    else -> when (screen.relay) {
+        TransportState.CONNECTED -> "Listening. Keep the app open"
+        TransportState.DEGRADED -> "The Soroban missed an answer. Trying again"
+        TransportState.ERROR -> "The Soroban doesn't answer. Trying again"
+        TransportState.CONNECTING, TransportState.DISCONNECTED -> "Connecting to the Soroban"
+    }
+}
+
+@Composable
+private fun ColumnScope.MyCardPage(screen: Screen, actions: Actions) {
+    val me = screen.me ?: return
+    BodyText("Send this card to the people you want to test with, and add theirs. It holds nothing secret.")
+    Section("Card") {
+        DetailRow("Name", me.name)
+        DetailRow("Payment code", me.code.chunked(4).joinToString(" "), technical = true)
+        DetailRow("Soroban", me.relay?.let(::relayLabel) ?: "Not chosen yet", technical = me.relay != null)
+    }
+    if (me.relay == null) {
+        BodyText("Whoever goes first should choose a Soroban before sharing. The others then take it from the card.")
+    }
+    PrimaryButton("Share my card", { actions.share(me.write()) }, icon = AppIcons.Share)
+}
+
+@Composable
+private fun ColumnScope.AddPersonPage(actions: Actions) {
+    BodyText("On the other phone, open My card and share it with yourself. Then paste the whole text here.")
+    var text by rememberSaveable { mutableStateOf("") }
+    AppTextField(text, { text = it }, "Card", technical = true, singleLine = false)
+    PrimaryButton("Add", { actions.addPerson(text) }, enabled = text.isNotBlank())
+}
+
+@Composable
+private fun ColumnScope.RelayPage(screen: Screen, actions: Actions) {
+    BodyText(
+        "A Soroban passes on encrypted messages. Everyone in a wallet has to use the same one. It can't read them, but it " +
+            "sees payment codes on invitations and when messages arrive, and it can lose or delete them.",
+    )
+    if (screen.isSearching) {
+        LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking testnet Dojos. This can take two minutes")
+    } else {
+        PrimaryButton("Find testnet Sorobans", actions.findRelays)
+    }
+    if (screen.offers.isNotEmpty()) {
+        Section("From Dojo Bay") {
+            for (offer in screen.offers) NavigationRow(offer.name, relayLabel(offer.address), icon = AppIcons.Network) { actions.useRelay(offer.address) }
+        }
+    }
+    var text by rememberSaveable { mutableStateOf("") }
+    AppTextField(text, { text = it }, "Or paste an onion address", technical = true, singleLine = false)
+    SecondaryButton("Use this Soroban", { actions.useRelay(text) }, enabled = text.isNotBlank())
+}
+
+@Composable
+private fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var size by rememberSaveable { mutableStateOf(1) }
+    val chosen = remember { mutableStateListOf<String>() }
+    val (threshold, count) = WalletTerms.SIZES[size]
+    AppTextField(name, { name = it }, "Wallet name")
+    Section("Approvals needed") {
+        WalletTerms.SIZES.forEachIndexed { index, (needed, all) ->
+            ChoiceRow("$needed of $all", "$needed of $all people approve each payment", index == size) { size = index }
+        }
+    }
+    Section("Invite ${count - 1} ${if (count == 2) "person" else "people"}") {
+        for (person in screen.people) {
+            CheckRow(
+                person.name, short(person.code), person.code in chosen,
+                { if (it) chosen += person.code else chosen -= person.code },
+                enabled = person.code in chosen || chosen.size < count - 1, paymentCode = person.code,
+            )
+        }
+    }
+    if (screen.people.size < count - 1) BodyText("You need ${count - 1} people for this size. Add more on the first page.")
+    PrimaryButton(
+        "Create collaborative wallet", { actions.createWallet(name, threshold, chosen.toList()) },
+        enabled = WalletTerms.isNameValid(name.trim()) && chosen.size == count - 1,
+    )
+    BodyText("This only tests the invitations. No wallet is made yet.")
+}
+
+@Composable
+private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Screen, actions: Actions) {
+    StatusBanner(session.terms.walletName, summary(session, screen), session.state.tone())
+    if (session.state == AWAITING_REVIEW && screen.nameOf(session.initiator) == null) {
+        StatusBanner("You don't have this person's card", "Anyone who knows your payment code can invite you. Accept only if you expected it.", Tone.Warning)
+    }
+    Section("Terms") {
+        DetailRow("Approvals", "${session.terms.threshold} of ${session.terms.participants.size}")
+        DetailRow("Network", "Testnet4")
+        DetailRow("Invited by", screen.title(session.initiator, session))
+        if (!session.state.isOver) DetailRow("Ends", "At ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(session.terms.expiresAt))}")
+    }
+    Section("People") {
+        for (person in session.terms.participants) {
+            val (status, tone) = status(person, session)
+            ParticipantRow(screen.title(person, session), person.value, short(person.value), status, tone)
+        }
+    }
+    if (!screen.isListening && !session.state.isOver) {
+        StatusBanner("Not listening", "Nothing is sent or received until you listen.", Tone.Warning, action = "Listen", onAction = { actions.listen(true) })
+    }
+    when {
+        session.state == AWAITING_REVIEW -> ButtonPair(
+            { SecondaryButton("Decline", { actions.decline(session.id) }, it) },
+            { PrimaryButton("Accept", { actions.accept(session.id) }, it) },
+        )
+        session.canCancel -> DestructiveButton("Cancel for everyone", { actions.cancel(session.id) })
+        session.state.isOver -> SecondaryButton("Remove from the list", { actions.dismiss(session.id) })
+    }
+}
+
+private fun status(person: ParticipantId, session: CollaborationSession): Pair<String, Tone> = when {
+    person == session.endedBy && session.state == DECLINED -> "Declined" to Tone.Error
+    person == session.endedBy && session.state == CANCELLED -> "Cancelled" to Tone.Error
+    person in session.ready -> "Ready" to Tone.Success
+    person in session.accepted -> "Accepted" to Tone.Info
+    session.state.isOver -> "Didn't answer" to Tone.Neutral
+    person == session.self -> "Your answer is needed" to Tone.Pending
+    else -> "Waiting for an answer" to Tone.Pending
+}
+
+private fun summary(session: CollaborationSession, screen: Screen): String {
+    val count = session.terms.participants.size
+    val by = session.endedBy?.let { screen.title(it, session) }
+    return when (session.state) {
+        INVITING -> "Sending the invitations"
+        AWAITING_REVIEW -> "${screen.title(session.initiator, session)} invites you"
+        AWAITING_PARTICIPANTS -> "${session.accepted.size} of $count accepted"
+        IN_PROGRESS -> "Everyone accepted. ${session.ready.size} of $count are ready"
+        COMPLETED -> "All $count are ready"
+        DECLINED -> if (by == "You") "You declined" else "$by declined"
+        CANCELLED -> if (by == "You") "You cancelled it" else "$by cancelled it"
+        EXPIRED -> "Time ran out"
+        FAILED -> "Stopped, because not everyone was shown the same terms"
+    }
+}
+
+private fun CollaborationState.tone() = when (this) {
+    COMPLETED -> Tone.Success
+    FAILED -> Tone.Error
+    DECLINED, CANCELLED, EXPIRED -> Tone.Warning
+    AWAITING_REVIEW -> Tone.Pending
+    else -> Tone.Info
+}
+
+private fun Screen.nameOf(person: ParticipantId) = people.find { it.code == person.value }?.name
+
+private fun Screen.title(person: ParticipantId, session: CollaborationSession) =
+    if (person == session.self) "You" else nameOf(person) ?: "Someone unknown"
+
+private fun relayLabel(address: String) = SorobanRelay.address(address)?.let(SorobanRelay::label) ?: address
+
+private fun short(code: String) = "${code.take(8)}…${code.takeLast(4)}"
