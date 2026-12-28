@@ -96,7 +96,7 @@ class ThreePhonesTest {
     @Test fun aliceBobAndCharlieMakeAWallet() = runBlocking {
         val alice = phone("alice").first.start("Alice")
         val (bob, bobScope) = phone("bob").let { it.first.start("Bob") to it.second }
-        val charlie = phone("charlie").first.start("Charlie")
+        val (charlie, charlieScope) = phone("charlie").let { it.first.start("Charlie") to it.second }
         meet(alice, bob, charlie)
         assertEquals(3, listOf(alice, bob, charlie).map { it.screen.value.me!!.code }.toSet().size)
 
@@ -134,7 +134,7 @@ class ThreePhonesTest {
         assertFalse(soroban.history.any { "Family" in it.second || wallets.first().address in it.second })
 
         // It is still there without listening, and goes when its owner deletes it.
-        scopes.last().coroutineContext.job.cancelAndJoin()
+        charlieScope.coroutineContext.job.cancelAndJoin()
         val charlieAgain = phone("charlie").first
         assertEquals(wallets.first(), charlieAgain.untilWallet<WalletProgress.Made>(invitation.id))
         charlieAgain.delete(invitation.id)
