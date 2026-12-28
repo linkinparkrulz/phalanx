@@ -156,7 +156,7 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
         val relay = me.relay?.let(::relayLabel) ?: "Not chosen yet"
         val whose = if (screen.isRelayBorrowed) "Not your Dojo's" else "For messages"
         NavigationRow("Soroban", "$relay · $whose", icon = AppIcons.Network) { actions.open(Page.Relay()) }
-        ToggleRow("Listen for messages", listeningText(screen), screen.isListening, actions.listen)
+        ToggleRow("Messages", listeningText(screen), screen.isListening, actions.listen)
     }
     if (screen.sessions.isNotEmpty()) {
         Section("Shared wallets") {
@@ -178,12 +178,23 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
     LicensesRow(actions)
 }
 
+/** Only when something is wrong. */
+@Composable
+internal fun ListeningBanner(screen: Screen, actions: Actions) {
+    if (!screen.isListening) {
+        StatusBanner("Messages are off", "Nothing is sent or received until you turn them on.", Tone.Warning, action = "Turn on", onAction = { actions.listen(true) })
+    } else if (screen.listeningProblem != null) {
+        StatusBanner("Messages don't get through", "${screen.listeningProblem} Trying again.", Tone.Warning)
+    }
+}
+
 private fun listeningText(screen: Screen) = when {
-    !screen.isListening -> "Off. Invitations and payments only arrive while this is on"
+    !screen.isListening -> "Off. Invitations and payments don't arrive until you turn it on"
+    screen.listeningProblem != null -> "${screen.listeningProblem} Trying again"
     screen.tor is TorState.Starting -> "Connecting to Tor, ${screen.tor.percent}%"
     screen.tor !is TorState.On -> "Waiting for Tor"
     else -> when (screen.connections[screen.me?.relay] ?: TransportState.DISCONNECTED) {
-        TransportState.CONNECTED -> "Listening. You can switch to another app"
+        TransportState.CONNECTED -> "On. You can switch to another app, but don't close this one"
         TransportState.DEGRADED -> "The Soroban missed an answer. Trying again"
         TransportState.ERROR -> "The Soroban doesn't answer. Trying again"
         TransportState.CONNECTING, TransportState.DISCONNECTED -> "Connecting to the Soroban"
@@ -309,9 +320,7 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
         session.state == COMPLETED && progress is WalletProgress.Unusable -> StatusBanner("This phone can't open its share", progress.reason, Tone.Error)
     }
     session.reason?.let { BodyText(screen.withNames(it, session)) }
-    if (!screen.isListening && !session.state.isOver) {
-        StatusBanner("Not listening", "Nothing is sent or received until you listen.", Tone.Warning, action = "Listen", onAction = { actions.listen(true) })
-    }
+    if (!session.state.isOver) ListeningBanner(screen, actions)
     when {
         session.state == AWAITING_REVIEW -> ButtonPair(
             { SecondaryButton("Decline", { actions.decline(session.id) }, it) },

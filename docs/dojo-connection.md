@@ -31,8 +31,8 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
   Dojo has it. Page names such as `/test/v2` prove nothing: older Dojos use them for testnet3.
 - **Zero is never a guess.** While its index is starting or down, a Dojo reports a balance of 0 and no error. So a zero only
   counts if `/seen` also says that the address was never used. Otherwise the balance is "unknown".
-- **Not every Dojo finds coins.** On 2026-12-28 all four testnet Dojos on Dojo Bay were at the newest block, but only one found payments
-  that a public explorer showed. Two never answered and one returned nothing, which fits an index that is off. `findsCoins` checks this
+- **Not every Dojo finds coins.** On 2026-12-28 all four testnet Dojos on Dojo Bay were at the newest block. At 21:00 UTC only one of them found payments
+  that a public explorer showed, and at 21:20 only the other three did, one of them in part. That fits an index that comes and goes. `findsCoins` checks this
   with a stranger's old payment, and the messages test says which Dojos pass.
 - **Sending twice is safe.** If the connection breaks while sending, the app says that it doesn't know. The same
   transaction can be sent again.

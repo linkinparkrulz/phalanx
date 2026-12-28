@@ -17,7 +17,7 @@ Dojo of their own, and change it at any time.
    third member first sees the payment on the network.
 5. **Approving.** Each signer's own library checks the proposal: that the coins and the change belong to this wallet, and what goes where. Nothing is
    signed before that person approves. One refusal ends it.
-6. **Sending.** The one who proposed collects the signatures and checks the finished transaction. Their app sends it when it is next listening, and
+6. **Sending.** The one who proposed collects the signatures and checks the finished transaction. Their app then sends it by itself, and
    tries again on request. It then tells the others the transaction's ID.
 
 ## What a dishonest party can do

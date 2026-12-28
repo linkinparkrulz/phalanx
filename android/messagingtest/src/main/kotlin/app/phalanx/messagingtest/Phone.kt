@@ -29,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -40,6 +41,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.security.SecureRandom
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 data class Screen(
@@ -48,7 +50,9 @@ data class Screen(
     val people: List<Card> = emptyList(),
     val sessions: List<CollaborationSession> = emptyList(),
     val wallets: Map<SessionId, WalletProgress> = emptyMap(),
+    /** Or trying to: then [listeningProblem] says why it doesn't work yet. */
     val isListening: Boolean = false,
+    val listeningProblem: String? = null,
     val tor: TorState = TorState.Off,
     /** Of each Soroban in use, by address. */
     val connections: Map<String, TransportState> = emptyMap(),
@@ -98,6 +102,8 @@ class Phone(
     private val network: Network,
     private val scope: CoroutineScope,
     private val pollEvery: Duration = 5.seconds,
+    /** After the first failure to connect. It then waits longer each time. */
+    private val retryAfter: Duration = 5.seconds,
 ) {
     private val state = MutableStateFlow(Screen())
     val screen = state.asStateFlow()
@@ -228,7 +234,12 @@ class Phone(
         return state.first { it.relay() != null || !it.isSearching }.relay()
     }
 
-    fun listen(on: Boolean) = act { if (on) startListening() else stopListening() }
+    fun listen(on: Boolean) = act {
+        val new = profile?.copy(isListeningOff = !on) ?: return@act
+        storage.saveProfile(new)
+        profile = new
+        if (on) startListening() else stopListening()
+    }
 
     fun createWallet(name: String, threshold: Int, people: List<String>) = act {
         val manager = manager ?: return@act
@@ -352,6 +363,7 @@ class Phone(
         manager?.open(profile?.relay)
         storage.saveProfile(new)
         show(new, Page.Home)
+        if (new.relay != null && !new.isListeningOff) startListening()
     }
 
     private fun show(new: Profile, page: Page) {
@@ -386,6 +398,7 @@ class Phone(
             manager.sessions.collect { new -> state.update { it.copy(sessions = new) } }
         }
         manager.open(new.relay)
+        if (new.relay != null && !new.isListeningOff) startListening()
     }
 
     private fun startListening() {
@@ -395,19 +408,25 @@ class Phone(
         state.update { it.copy(isListening = true) }
         sendSigned()
         listening = scope.launch {
-            val problem = problemOf {
-                network.connect()
-                manager.run()
+            var pause = retryAfter
+            while (true) {
+                val problem = problemOf {
+                    network.connect()
+                    state.update { it.copy(listeningProblem = null) }
+                    pause = retryAfter
+                    manager.run()
+                }
+                state.update { it.copy(listeningProblem = problem) }
+                delay(pause)
+                pause = minOf(pause * 2, 1.minutes)
             }
-            listening = null
-            state.update { it.copy(isListening = false, problem = problem) }
         }
     }
 
     private suspend fun stopListening() {
         listening?.cancelAndJoin()
         listening = null
-        state.update { it.copy(isListening = false) }
+        state.update { it.copy(isListening = false, listeningProblem = null) }
     }
 
     private fun say(problem: String) = state.update { it.copy(problem = problem) }

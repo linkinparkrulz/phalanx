@@ -134,6 +134,24 @@ class CollaborationManagerTest {
         assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
     }
 
+    /** A relay forgets a message within minutes, so only what is sent again can reach a phone that was closed for longer. */
+    @Test fun `a phone that was closed catches up once it is open, although the relay has forgotten everything`() = test { people ->
+        var isCharlieOpen = false
+        relay.deliver = { if (it.recipient == people.charlie.id && !isCharlieOpen) emptyList() else listOf(it) }
+        people.charlie.off()
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        pass(20.minutes)
+        isCharlieOpen = true
+        people.charlie.on()
+        pass(91.seconds)
+        assertEquals(AWAITING_REVIEW, people.charlie.state(id))
+        people.charlie.manager.accept(id)
+        pass(91.seconds)
+        assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
+    }
+
     @Test fun `it expires for everyone if someone never answers`() = test { people ->
         val id = people.invite()
         pass()

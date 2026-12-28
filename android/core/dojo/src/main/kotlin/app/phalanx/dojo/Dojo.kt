@@ -50,8 +50,11 @@ sealed interface AddressReport {
     /** The Dojo's index has looked and found nothing. */
     class NeverUsed(override val address: String) : AddressReport
 
-    /** The Dojo couldn't tell. It says "0" in this case too, so this must never be shown as an empty balance. */
-    class Unknown(override val address: String) : AddressReport
+    /**
+     * The Dojo couldn't tell. It says "0" in this case too, so this must never be shown as an empty balance. If [isPaid], its
+     * index knows of payments that the Dojo itself hasn't loaded.
+     */
+    class Unknown(override val address: String, val isPaid: Boolean) : AddressReport
 }
 
 /**
@@ -85,7 +88,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
 
     /**
      * Whether the Dojo's index answers, and rightly. A Dojo can be up to date with the blocks and still not find coins: on
-     * 2026-12-28 that was so for three of the four public testnet Dojos. This asks about a payment that everybody can see and
+     * 2026-12-28 that happened to each of the four public testnet Dojos at some time. This asks about a payment that everybody can see and
      * that has nothing to do with a wallet.
      */
     suspend fun findsCoins(): Boolean {
@@ -120,7 +123,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
                     AddressReport.Used(address, entry.sats, entry.transactions, coins)
                 }
                 seen[address] == false -> AddressReport.NeverUsed(address)
-                else -> AddressReport.Unknown(address)
+                else -> AddressReport.Unknown(address, isPaid = seen[address] == true)
             }
         }
     }

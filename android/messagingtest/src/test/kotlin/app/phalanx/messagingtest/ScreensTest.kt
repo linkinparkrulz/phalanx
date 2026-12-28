@@ -142,8 +142,8 @@ class ScreensTest {
     @Test fun homePage() {
         show("2-home", home.copy(sessions = listOf(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob))))
         compose.onNodeWithText("2 of 3 accepted").assertExists()
-        compose.onNodeWithText("Listening. You can switch to another app").assertExists()
-        tap("Listen for messages")
+        compose.onNodeWithText("On. You can switch to another app, but don't close this one").assertExists()
+        tap("Messages")
         tap("Create collaborative wallet")
         assertEquals(listOf("listen false", "open NewWallet"), taps)
     }
@@ -234,9 +234,16 @@ class ScreensTest {
     @Test fun waiting() {
         show("8-waiting", home.copy(isListening = false).showing(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob)))
         compose.onNodeWithText("Waiting for an answer").assertExists()
-        tap("Listen")
+        tap("Turn on")
         tap("Cancel for everyone")
         assertEquals(listOf("listen true", "cancel"), taps)
+    }
+
+    @Test fun noConnection() {
+        val screen = home.copy(tor = TorState.Off, listeningProblem = "Tor isn't connected.")
+        show("no-connection", screen.showing(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob)))
+        compose.onNodeWithText("Messages don't get through").assertExists()
+        compose.onNodeWithText("Turn on").assertDoesNotExist()
     }
 
     @Test fun ready() {

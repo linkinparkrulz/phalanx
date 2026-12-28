@@ -118,6 +118,15 @@ The relay isn't part of the hash of the terms. An inviter who names different on
 from each other, and an older app can still take part if it uses the same Soroban. Test apps before 0.4 know one Soroban for
 everything. Wallets made with them stay on the one that was chosen when 0.4 was first opened.
 
+## Listening
+
+The app listens by itself from the moment it is connected to a Dojo, and again each time it is opened. Its owner can switch that off,
+and it then stays off. If Tor doesn't connect, it tries again after 5 seconds, and then up to a minute apart. It only says something when messages
+don't get through. A notification keeps it running behind other apps. **Swiping the app away or restarting the phone ends it** until the app is opened.
+
+A phone that was closed gets what it missed within about 90 seconds of being opened, because the senders repeat it. **The sender's app has to
+be open too**, since a Soroban forgets notes within minutes. There is no push service.
+
 ## What Soroban does and doesn't do
 
 Read in and tried on version 0.4.2 (commit e1b826e):

@@ -46,7 +46,7 @@ fun testVaultKeys(person: String): SealKeys = object : SealKeys {
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneTest {
-    @Test fun threePeopleMakeAWalletOverARealSoroban() = runBlocking {
+    @Test fun threePeopleMakeAWalletOverARealSoroban() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "true")
         val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
         val tor = Tor(File(folder, "tor"))
@@ -79,7 +79,6 @@ class PhoneTest {
                 other.addPerson(alice.screen.value.me!!.write())
                 other.until { it.people.isNotEmpty() }
                 alice.addPerson(other.screen.value.me!!.write())
-                other.listen(true)
             }
             alice.createWallet("Live test", 2, alice.until { it.people.size == 2 }.people.map { it.code })
             for (other in listOf(bob, charlie)) {
@@ -103,7 +102,10 @@ class PhoneTest {
             assertEquals(1, addresses.toSet().size)
 
             // The wallet has no coins, so this only shows that the Dojo looks at each address.
-            if (!server.findsCoins) return@runBlocking log("No Dojo can find coins right now")
+            if (!server.findsCoins) {
+                log("No Dojo can find coins right now")
+                return@runBlocking
+            }
             val id = alice.screen.value.sessions.single().id
             alice.lookUp(id)
             val screen = alice.until { it.looking == null }

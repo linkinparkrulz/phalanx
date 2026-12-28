@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.collaboration.SessionId
+import app.phalanx.collaboration.TransportState
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Coin
 import app.phalanx.dojo.DojoException
@@ -74,10 +75,13 @@ class ThreePhonesTest {
     }
 
     private val chain = FakeChain()
+    @Volatile private var isTorDown = false
 
     private val network = object : Network {
         override val tor = MutableStateFlow<TorState>(TorState.On(InetSocketAddress(0)))
-        override suspend fun connect() = Unit
+        override suspend fun connect() {
+            if (isTorDown) throw DojoException(Problem.TorOff)
+        }
         override fun http(address: String) = sorobans[address]
         override fun bitcoin(dojo: String): Bitcoin = chain
         override fun servers(): Flow<Server> = flowOf(Server("Without a Soroban", export(DOJO), null), Server("Bob's", BOBS_DOJO, BOBS_RELAY), Server("Nothing works", "other", null, findsCoins = false))
@@ -95,7 +99,7 @@ class ThreePhonesTest {
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1)).also { scopes += it }
         val own = File(folder, name).apply { mkdirs() }
         val vaults = VaultStore(File(own, "vaults"), keys.getOrPut(name) { testVaultKeys(own.path) })
-        return Phone(Storage(own, ::testKey), vaults, network, scope, 100.milliseconds) to scope
+        return Phone(Storage(own, ::testKey), vaults, network, scope, 100.milliseconds, 100.milliseconds) to scope
     }
 
     @After fun stop() {
@@ -141,7 +145,6 @@ class ThreePhonesTest {
             other.addPerson("Here you go: ${alice.card()}")
             other.until { it.people.size == 1 && it.me?.relay == BOBS_RELAY }
             alice.addPerson(other.card())
-            other.listen(true)
         }
         alice.until { it.people.size == 2 }
     }
@@ -167,8 +170,8 @@ class ThreePhonesTest {
         val reopened = bobAgain.until { it.sessions.isNotEmpty() }
         assertEquals(code, reopened.me!!.code)
         assertEquals(CollaborationState.AWAITING_PARTICIPANTS, reopened.sessions.single().state)
-        assertFalse(reopened.isListening)
-        bobAgain.listen(true)
+        // Nobody has to switch it on.
+        bobAgain.until { it.isListening }
 
         charlie.accept(charlie.until { it.sessions.isNotEmpty() }.sessions.single().id)
         val everyone = listOf(alice, bobAgain, charlie)
@@ -248,6 +251,34 @@ class ThreePhonesTest {
         }
     }
 
+    @Test fun itListensByItselfUnlessItIsSwitchedOff() = runBlocking {
+        val (alice, scope) = phone("alice").let { it.first.start("Alice") to it.second }
+        assertFalse(alice.screen.value.isListening)
+        alice.useDojo(BOBS_DOJO)
+        alice.until { it.connections[BOBS_RELAY] == TransportState.CONNECTED }
+        scope.coroutineContext.job.cancelAndJoin()
+
+        // Without Tor it says so, and goes on by itself once Tor is back.
+        isTorDown = true
+        val (again, second) = phone("alice")
+        again.until { it.isListening && it.listeningProblem != null }
+        isTorDown = false
+        again.until { it.listeningProblem == null && it.connections[BOBS_RELAY] == TransportState.CONNECTED }
+        again.listen(false)
+        again.until { !it.isListening }
+        second.coroutineContext.job.cancelAndJoin()
+
+        val last = phone("alice").first
+        last.until { it.page == Page.Home }
+        // Later taps wait for whatever opening the app still does.
+        last.addPerson("")
+        last.until { it.problem != null }
+        assertFalse("it was switched off", last.screen.value.isListening)
+        last.listen(true)
+        last.until { it.connections[BOBS_RELAY] == TransportState.CONNECTED }
+        Unit
+    }
+
     @Test fun badInputIsRefused() = runBlocking {
         val alice = phone("alice").first.start("Alice")
         val bob = phone("bob").first.start("Bob")
@@ -274,7 +305,6 @@ class ThreePhonesTest {
         meet(alice, bob, charlie)
         alice.useDojo(BOBS_DOJO)
         alice.until { it.me?.relay == BOBS_RELAY && !it.isConnecting }
-        alice.listen(true)
         bob.createWallet("Holiday", 2, listOf(alice.screen.value.me!!.code))
         val session = alice.until { it.sessions.isNotEmpty() }.sessions.single()
         assertEquals(BOBS_RELAY, session.terms.relay)

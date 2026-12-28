@@ -150,7 +150,7 @@ internal fun ColumnScope.NewPaymentPage(session: CollaborationSession, draft: Dr
             )
         }
     }
-    BodyText("They need version 0.3 or newer of this app, and to listen at the same time as you.")
+    BodyText("They need version 0.3 or newer of this app, and to have it open at the same time as you.")
     val value = AmountFormat.parse(sats, Denomination.Sats)?.value
     val rate = fee.trim().toLongOrNull()
     PrimaryButton(
@@ -216,9 +216,7 @@ internal fun ColumnScope.PaymentPage(session: CollaborationSession, payment: Sha
             ParticipantRow(screen.title(ParticipantId(person), session), person, short(person), text, tone)
         }
     }
-    if (!screen.isListening && payment.stage in setOf(PaymentStage.ASKS_ME, PaymentStage.WAITING)) {
-        StatusBanner("Not listening", "Nothing is sent or received until you listen.", Tone.Warning, action = "Listen", onAction = { actions.listen(true) })
-    }
+    if (payment.stage in setOf(PaymentStage.ASKS_ME, PaymentStage.WAITING)) ListeningBanner(screen, actions)
     when (payment.stage) {
         PaymentStage.ASKS_ME -> ButtonPair(
             { SecondaryButton("Refuse", { actions.refuse(session.id, id) }, it) },
