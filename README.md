@@ -88,6 +88,8 @@ Wordlist" is by the [Electronic Frontier Foundation](https://www.eff.org/dice), 
 ## License
 
 Phalanx is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). It comes without any warranty.
+The messages test app lists the licenses of everything inside it. After changing its libraries, run
+`android/messagingtest/licenses/collect.py`.
 These parts keep their own terms:
 
 | Part | License |

@@ -87,6 +87,8 @@ fun TestApp(screen: Screen, actions: Actions) = when (val page = screen.page) {
     is Page.Session -> Inner("Collaborative wallet", screen, actions) {
         screen.sessions.find { it.id == page.id }?.let { SessionPage(it, screen, actions) }
     }
+    Page.Licenses -> Inner("Licenses", screen, actions) { LicensesPage(actions) }
+    is Page.License -> Inner("License", screen, actions) { LicensePage(page.index) }
 }
 
 @Composable
@@ -116,6 +118,7 @@ private fun ColumnScope.NamePage(actions: Actions) {
     var name by rememberSaveable { mutableStateOf("") }
     AppTextField(name, { name = it }, "Your name", support = "People you share your card with will see it. For example: Alice.")
     PrimaryButton("Create test identity", { actions.chooseName(name) }, enabled = name.isNotBlank())
+    LicensesRow(actions)
 }
 
 @Composable
@@ -148,6 +151,7 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
         NavigationRow("Add a person", "Paste the card that their phone shares", icon = AppIcons.Add) { actions.open(Page.AddPerson) }
     }
     if (screen.people.isNotEmpty() && me.relay != null) PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
+    LicensesRow(actions)
 }
 
 private fun listeningText(screen: Screen) = when {

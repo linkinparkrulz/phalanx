@@ -30,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import javax.crypto.spec.SecretKeySpec
@@ -94,10 +95,25 @@ class ScreensTest {
 
     @Test fun name() {
         show("1-name", Screen(Page.Name))
+        tap("Licenses")
         type("Your name", "Alice")
         tap("Create test identity")
-        assertEquals(listOf("name Alice"), taps)
+        assertEquals(listOf("open Licenses", "name Alice"), taps)
     }
+
+    @Test fun licenses() {
+        show("licenses", Screen(Page.Licenses))
+        compose.onNodeWithText(SOURCE, substring = true).assertExists()
+        tap("Tor")
+        assertEquals(listOf("open License(index=${licenseOf("Tor")})"), taps)
+    }
+
+    @Test fun licenseText() {
+        show("license-tor", Screen(Page.License(licenseOf("Tor"))))
+        compose.onNodeWithText("Matej Pfajfar", substring = true).assertExists()
+    }
+
+    private fun licenseOf(name: String) = License.all(RuntimeEnvironment.getApplication().resources).indexOfFirst { name in it.names }
 
     @Test fun homePage() {
         show("2-home", home.copy(sessions = listOf(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob))))

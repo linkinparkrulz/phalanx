@@ -55,6 +55,8 @@ sealed interface Page {
     data object Relay : Page
     data object NewWallet : Page
     data class Session(val id: SessionId) : Page
+    data object Licenses : Page
+    data class License(val index: Int) : Page
 }
 
 /** One person's app without its screens, so that a test can run three of them. */
@@ -89,7 +91,14 @@ class Phone(
 
     fun back() {
         searching?.cancel()
-        state.update { it.copy(page = Page.Home, isSearching = false, problem = null) }
+        state.update {
+            val page = when {
+                it.page is Page.License -> Page.Licenses
+                profile == null -> Page.Name
+                else -> Page.Home
+            }
+            it.copy(page = page, isSearching = false, problem = null)
+        }
     }
 
     fun chooseName(text: String) = act {

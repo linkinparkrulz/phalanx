@@ -67,6 +67,12 @@ class ThreePhonesTest {
 
     private suspend fun Phone.start(name: String) = apply {
         until { it.page == Page.Name }
+        // Back leads out of the licenses again, also before there is a name.
+        open(Page.License(0))
+        back()
+        until { it.page == Page.Licenses }
+        back()
+        until { it.page == Page.Name }
         chooseName(name)
         until { it.me != null }
     }
