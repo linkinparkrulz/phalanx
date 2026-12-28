@@ -33,11 +33,12 @@ class SharedPaymentsTest {
         val coins = mutableMapOf<String, MutableList<DojoCoin>>()
         val broadcasts = mutableListOf<String>()
         var isIndexDown = false
+        var isPaidUnloaded = false
 
         override suspend fun lookUp(addresses: List<String>) = addresses.map {
             val found = coins[it]
             when {
-                isIndexDown -> AddressReport.Unknown(it)
+                isIndexDown -> AddressReport.Unknown(it, isPaid = isPaidUnloaded)
                 found == null -> AddressReport.NeverUsed(it)
                 else -> AddressReport.Used(it, found.sumOf(DojoCoin::sats), found.size, found)
             }
@@ -212,6 +213,8 @@ class SharedPaymentsTest {
         assertEquals(SHOP, offer(alice, 1_000, alice, bob, to = " ${SHOP.uppercase()} ").payment.to)
         bitcoin.isIndexDown = true
         assertTrue(problemOf { alice.payments.refresh(id, bitcoin) }!!.startsWith("The Dojo can't look up"))
+        bitcoin.isPaidUnloaded = true
+        assertTrue(problemOf { alice.payments.refresh(id, bitcoin) }!!.startsWith("The Dojo knows of a payment"))
         val slow = object : Bitcoin by bitcoin {
             override suspend fun lookUp(addresses: List<String>) = throw DojoException(Problem.TimedOut)
         }

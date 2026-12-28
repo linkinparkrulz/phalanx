@@ -22,8 +22,8 @@ data class Coins(
     val spendable get() = list.filter { it.isSpendable }.sumOf { it.coin.sats.toLong() }
 }
 
-/** The Dojo couldn't answer for every address, so the balance would be wrong. */
-class IncompleteAnswer : Exception()
+/** The Dojo couldn't answer for every address, so the balance would be wrong. If [isPaid], it knows of a payment that it hasn't loaded. */
+class IncompleteAnswer(val isPaid: Boolean) : Exception()
 
 /** One chain of addresses, looked up until [GAP] in a row were never used. */
 internal class ChainScan(val coins: List<WalletCoin>, val next: UInt)
@@ -48,7 +48,7 @@ internal suspend fun scan(chain: Chain, bitcoin: Bitcoin, addresses: suspend (UI
                         WalletCoin(Coin(it.txid, it.output.toUInt(), it.sats.toULong(), chain, index), it.confirmations)
                     }
                 }
-                is AddressReport.Unknown, null -> throw IncompleteAnswer()
+                is AddressReport.Unknown, null -> throw IncompleteAnswer(reports.values.any { it is AddressReport.Unknown && it.isPaid })
             }
         }
         start = range.last + 1u

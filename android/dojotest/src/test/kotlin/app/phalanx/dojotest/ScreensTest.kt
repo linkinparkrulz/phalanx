@@ -82,7 +82,7 @@ class ScreensTest {
 
     @Test fun paired() {
         val coins = listOf(Coin("ab".repeat(32), 1, 40_000, 3), Coin("cd".repeat(32), 0, 2_000, 0))
-        val reports = listOf(AddressReport.Used(address, 42_000, 5, coins), AddressReport.NeverUsed(address), AddressReport.Unknown(address))
+        val reports = listOf(AddressReport.Used(address, 42_000, 5, coins), AddressReport.NeverUsed(address), AddressReport.Unknown(address, isPaid = false))
         show("paired", connected().copy(reach = Reach.Arrives, reports = reports, sentTxid = "ef".repeat(32)))
         compose.onNodeWithText("118204, 12 minutes ago").assertExists()
         compose.onNodeWithText("0.00042000 tBTC").assertExists()

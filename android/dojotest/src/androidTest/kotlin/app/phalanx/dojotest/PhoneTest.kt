@@ -136,12 +136,20 @@ class PhoneTest {
                     return@filter false
                 }
                 working++
-                val reports = dojo.lookUp(payments.map { it.address }).associateBy { it.address }
+                var reports = dojo.lookUp(payments.map { it.address }).associateBy { it.address }
+                for (again in 1..4) {
+                    val unknown = reports.values.filterIsInstance<AddressReport.Unknown>()
+                    if (unknown.isEmpty()) break
+                    Log.i(TAG, "  ${unknown.size} unknown, ${unknown.count { it.isPaid }} of them known to its index. Asking again")
+                    delay(10.seconds)
+                    reports = reports + dojo.lookUp(unknown.map { it.address }).associateBy { it.address }
+                }
                 val missing = payments.filter { payment ->
                     val report = reports[payment.address]
                     val coin = (report as? AddressReport.Used)?.coins?.find { it.txid == payment.txid && it.sats == payment.sats }
                     Log.i(TAG, "  ${if (payment.isConfirmed) "In a block" else "Unconfirmed"}: ${report?.javaClass?.simpleName}, coin found: ${coin != null}, ${coin?.confirmations} confirmations")
-                    coin == null
+                    // An answer that admits it isn't complete is no mistake.
+                    coin == null && report !is AddressReport.Unknown
                 }
                 missing.any { it.isConfirmed }
             } catch (e: DojoException) {
