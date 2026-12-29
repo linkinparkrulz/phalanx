@@ -28,6 +28,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.URL
 import java.util.UUID
@@ -173,7 +174,10 @@ class PhoneTest {
     private fun taprootPayments(): List<Payment> {
         val height = explorer("blocks/tip/height").toInt()
         val confirmed = (height - 6 downTo height - 30).asSequence().flatMap { transactions("block/${explorer("block-height/$it")}/txs/0") }
-        val waiting = JSONArray(explorer("mempool/recent")).objects().asSequence().map { JSONObject(explorer("tx/${it.getString("txid")}")) }
+        val waiting = JSONArray(explorer("mempool/recent")).objects().asSequence().mapNotNull {
+            // One that was replaced meanwhile is gone.
+            try { JSONObject(explorer("tx/${it.getString("txid")}")) } catch (_: FileNotFoundException) { null }
+        }
         return confirmed.unspentTaproot().take(5).toList() + waiting.unspentTaproot().take(3).toList()
     }
 
