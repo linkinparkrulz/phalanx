@@ -73,6 +73,10 @@ def crates():
         mit = [f for f in files if "MIT" in f.name.upper()]
         if license and " AND " not in license and mit:
             files, license = mit, "MIT"
+        if not files and " OR " in license.replace("/", " OR ") or license == "MIT" and not files:
+            # These packages leave out their license. The texts come from their repositories, and io_tee's has none either.
+            files = [HERE / "texts" / f"{name}.txt"] if name != "io_tee" else [CLIENT / "LICENSE-bitcoinj"]
+            license = "MIT" if name != "io_tee" else "Apache-2.0"
         yield name, license or "MIT", [f.read_text() for f in files] or [text(license)]
 
 

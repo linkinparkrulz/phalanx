@@ -17,6 +17,7 @@ import app.phalanx.signer.OutputOwner
 import app.phalanx.signer.Payment
 import app.phalanx.signer.Proposal
 import app.phalanx.signer.Quote
+import app.phalanx.signer.Stage
 import app.phalanx.signer.Vault
 import app.phalanx.signer.VaultException
 import kotlinx.coroutines.coroutineScope
@@ -72,6 +73,12 @@ data class SharedWallet(
     val coins: Coins? = null,
     /** Why this phone can't use its share, or didn't act on something that arrived. */
     val problem: String? = null,
+    /** This phone came back from a backup, and not enough people have accepted it to approve payments. */
+    val isLinking: Boolean = false,
+    /** Compared by voice with whoever has to accept this phone. Null once nobody has to. */
+    val myPhoneCode: String? = null,
+    /** The same for people who came back on a new phone that I haven't accepted, by payment code. */
+    val newPhones: Map<String, String> = emptyMap(),
 )
 
 /** What someone wants to pay. [signers] are payment codes, as many as the wallet needs. */
@@ -113,9 +120,9 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
         vaults.closeAll()
     }
 
-    /** Asks [bitcoin] for the wallet's coins. Its owner then knows which addresses belong together. */
-    suspend fun refresh(id: SessionId, bitcoin: Bitcoin) {
-        suspend fun look(chain: Chain) = scan(chain, bitcoin) { range -> using(id) { vault, _ -> range.map { vault.address(chain, it) } } }
+    /** Asks [bitcoin] for the wallet's coins. Its owner then knows which addresses belong together. [reached] is from earlier looks. */
+    suspend fun refresh(id: SessionId, bitcoin: Bitcoin, reached: Reach = Reach()) {
+        suspend fun look(chain: Chain) = scan(chain, bitcoin, if (chain == Chain.RECEIVE) reached.receive else reached.change) { range -> using(id) { vault, _ -> range.map { vault.address(chain, it) } } }
         val (receive, change) = try {
             look(Chain.RECEIVE) to look(Chain.CHANGE)
         } catch (e: IncompleteAnswer) {
@@ -126,7 +133,7 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
         }
         val feeRate = bitcoin.feeRate().coerceAtMost(MAX_FEE_RATE)
         using(id) { vault, session ->
-            val coins = Coins(receive.coins + change.coins, receive.next, change.next, vault.address(Chain.RECEIVE, receive.next), feeRate)
+            val coins = Coins(receive.coins + change.coins, receive.next, change.next, vault.address(Chain.RECEIVE, receive.next), feeRate, receive.missesPast || change.missesPast)
             show(id) { it.copy(coins = coins, problem = null) }
             show(session, vault)
         }
@@ -198,6 +205,20 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
     /** Hides a payment that is over. */
     suspend fun forget(id: SessionId, proposal: String) = answer(id) { it.forget(proposal) }
 
+    /**
+     * Uses [person]'s new phone from now on, and never their old one again. Call it only after the owner compared [code] with
+     * that person by voice: whoever holds the new phone is asked to approve payments. Open payments with the old one end.
+     */
+    suspend fun acceptPhone(id: SessionId, person: ParticipantId, code: String) = using(id) { vault, session ->
+        val device = session.newPhones[person] ?: return@using
+        if (vault.phoneCode(person.value, device) != code) throw PaymentProblem("The code has changed. Compare it again.")
+        // Already so if the app stopped before the next line.
+        if (vault.status().plan?.members?.single { it.contact == person.value }?.device != device) vault.replacePhone(person.value, device)
+        sent -= id to person.value
+        manager.acceptPhone(id, person, device)
+        session(id)?.let { step(it, vault) }
+    }
+
     private suspend fun answer(id: SessionId, action: (Vault) -> Unit) = using(id) { vault, session ->
         try {
             action(vault)
@@ -239,7 +260,8 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
                 vault.receive(letter.from.value, Base64.getDecoder().decode(letter.content))
                 null
             } catch (e: VaultException.Refused) {
-                letter.from to e.reason
+                // One of us has a new phone that the other hasn't accepted yet. Everything in it comes again afterwards.
+                (letter.from to e.reason).takeUnless { session.isApart(letter.from) }
             } catch (_: IllegalArgumentException) {
                 letter.from to "it can't be read"
             }
@@ -255,7 +277,7 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
             }
         }
         notices.lastOrNull()?.let { notice -> show(session.id) { it.copy(problem = notice) } }
-        val answers = session.others.mapNotNull { person ->
+        val answers = session.others.filterNot(session::isApart).mapNotNull { person ->
             val bytes = vault.letterFor(person.value)?.bytes ?: return@mapNotNull null
             if (sent[session.id to person.value].contentEquals(bytes)) null else person to bytes
         }.toMap()
@@ -269,6 +291,17 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
     private fun show(session: CollaborationSession, vault: Vault) {
         val broadcasts = session(session.id)?.broadcasts.orEmpty()
         val proposals = vault.proposals()
+        val status = vault.status()
+        val current = session(session.id) ?: session
+        val myCode = if (current.awaiting.isEmpty()) null else vault.phoneCode(session.self.value, status.device)
+        val newPhones = current.newPhones.mapNotNull { (person, device) ->
+            try {
+                person.value to vault.phoneCode(person.value, device)
+            } catch (_: VaultException.Invalid) {
+                // Not a key at all.
+                null
+            }
+        }.toMap()
         show(session.id) { wallet ->
             // This phone may never have asked a Dojo. The coins in front of it then show how far the wallet is.
             val known = maxOf(wallet.coins?.nextChange ?: 0u, proposals.flatMap { it.coins }.filter { it.chain == Chain.CHANGE }.maxOfOrNull { it.index + 1u } ?: 0u)
@@ -276,7 +309,7 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
                 val change = proposal.outputs.mapNotNull { (it.owner as? OutputOwner.Change)?.index }
                 SharedPayment(proposal, proposal.proposer == session.self.value, broadcasts[proposal.txid], change.any { it >= known + GAP })
             }
-            wallet.copy(payments = payments.sortedBy { it.stage })
+            wallet.copy(payments = payments.sortedBy { it.stage }, isLinking = status.stage != Stage.Ready, myPhoneCode = myCode, newPhones = newPhones)
         }
     }
 

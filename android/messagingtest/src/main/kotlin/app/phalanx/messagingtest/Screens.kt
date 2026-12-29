@@ -80,11 +80,17 @@ class Actions(
     val forget: (SessionId, String) -> Unit = { _, _ -> },
     val delete: (SessionId) -> Unit = {},
     val share: (String) -> Unit = {},
+    val acceptPhone: (SessionId, String, String) -> Unit = { _, _, _ -> },
+    val makeBackup: (String?) -> Unit = {},
+    val saveBackup: () -> Unit = {},
+    val openBackup: () -> Unit = {},
+    val restore: (String) -> Unit = {},
 ) {
-    constructor(phone: Phone, share: (String) -> Unit) : this(
+    constructor(phone: Phone, share: (String) -> Unit, saveBackup: () -> Unit, openBackup: () -> Unit) : this(
         phone::open, phone::back, phone::chooseName, phone::addPerson, phone::useRelay, phone::findServers, phone::useDojo, phone::listen,
         phone::createWallet, phone::accept, phone::decline, phone::cancel, phone::confirmCode, phone::codeIsDifferent, phone::lookUp,
         phone::prepare, phone::propose, phone::approve, phone::refuse, phone::withdraw, phone::send, phone::forget, phone::delete, share,
+        phone::acceptPhone, phone::makeBackup, saveBackup, openBackup, phone::restore,
     )
 }
 
@@ -112,6 +118,8 @@ fun TestApp(screen: Screen, actions: Actions) = when (val page = screen.page) {
         val payment = screen.payments[page.id]?.payments?.find { it.proposal.id == page.proposal }
         if (session != null && payment != null) PaymentPage(session, payment, screen, actions) else BodyText("This payment isn't on this phone any more.")
     }
+    Page.Backup -> Inner("Backup", screen, actions) { BackupPage(screen, actions) }
+    Page.Restore -> Inner("Restore from a backup", screen, actions) { RestorePage(screen, actions) }
     Page.Licenses -> Inner("Licenses", screen, actions) { LicensesPage(actions) }
     is Page.License -> Inner("License", screen, actions) { LicensePage(page.index) }
 }
@@ -143,6 +151,7 @@ private fun ColumnScope.NamePage(actions: Actions) {
     var name by rememberSaveable { mutableStateOf("") }
     AppTextField(name, { name = it }, "Your name", support = "People you share your card with will see it. For example: Alice.")
     PrimaryButton("Create test identity", { actions.chooseName(name) }, enabled = name.isNotBlank())
+    SecondaryButton("Restore from a backup", { actions.open(Page.Restore) })
     LicensesRow(actions)
 }
 
@@ -150,6 +159,7 @@ private fun ColumnScope.NamePage(actions: Actions) {
 private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx messages test", navigation = null) {
     Problem(screen)
     val me = screen.me ?: return@AppScaffold
+    UnsavedBanner(screen, actions)
     Section("This phone") {
         NavigationRow(me.name, "${short(me.code)} · Show my card", paymentCode = me.code) { actions.open(Page.MyCard) }
         NavigationRow("Dojo", screen.dojo ?: "Not chosen yet. Choose one to see coins and to send", icon = AppIcons.Coins) { actions.open(Page.Dojo) }
@@ -157,6 +167,7 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
         val whose = if (screen.isRelayBorrowed) "Not your Dojo's" else "For messages"
         NavigationRow("Soroban", "$relay · $whose", icon = AppIcons.Network) { actions.open(Page.Relay()) }
         ToggleRow("Messages", listeningText(screen), screen.isListening, actions.listen)
+        NavigationRow("Backup", backupText(screen), icon = AppIcons.Lock) { actions.open(Page.Backup) }
     }
     if (screen.sessions.isNotEmpty()) {
         Section("Shared wallets") {
@@ -277,7 +288,7 @@ private fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
         "Create collaborative wallet", { actions.createWallet(name, threshold, chosen.toList()) },
         enabled = WalletTerms.isNameValid(name.trim()) && chosen.size == count - 1,
     )
-    BodyText("Everyone needs version 0.4 of this app, but can use a Dojo of their own. The wallet's messages go through your Soroban. Everyone also has to be there at the same time: at the end you compare a code with each other.")
+    BodyText("Everyone needs version 0.4 or newer of this app, but can use a Dojo of their own. The wallet's messages go through your Soroban. Everyone also has to be there at the same time: at the end you compare a code with each other.")
 }
 
 @Composable
@@ -298,6 +309,7 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
     }
     val progress = screen.wallets[session.id]
     if (session.state == IN_PROGRESS && progress is WalletProgress.CompareCode) CompareCode(session, progress, actions)
+    if (session.canPay) PhonesSection(session, screen, actions)
     if (session.state == COMPLETED && progress is WalletProgress.Made) WalletSection(session, progress, screen, actions)
     Section("Terms") {
         DetailRow("Approvals", "${session.terms.threshold} of ${session.terms.participants.size}")
@@ -327,7 +339,7 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
             { PrimaryButton("Accept", { actions.accept(session.id) }, it) },
         )
         session.canCancel -> DestructiveButton("Cancel for everyone", { actions.cancel(session.id) })
-        session.state.isOver && session.isReady -> DeleteWallet(session, actions)
+        session.state.isOver && session.isReady -> DeleteWallet(session, isSaved = session.id.value in screen.saved, actions)
         session.state.isOver -> SecondaryButton("Remove from the list", { actions.delete(session.id) })
     }
 }
@@ -352,14 +364,14 @@ private fun ColumnScope.CompareCode(session: CollaborationSession, progress: Wal
 }
 
 @Composable
-private fun DeleteWallet(session: CollaborationSession, actions: Actions) {
+private fun DeleteWallet(session: CollaborationSession, isSaved: Boolean, actions: Actions) {
     var isAsking by rememberSaveable { mutableStateOf(false) }
     DestructiveButton("Delete this phone's share", { isAsking = true })
     if (isAsking) {
         ConfirmationDialog(
             title = "Delete your share of ${session.terms.walletName}?",
-            text = "It can't be brought back, because this app has no backup. The others keep theirs, but coins in the wallet are lost " +
-                "once fewer than ${session.terms.threshold} people have a share.",
+            text = (if (isSaved) "Only your backup file and its password can bring it back, in a newly installed app." else "It can't be brought back, because you have no backup of it.") +
+                " The others keep theirs, but coins in the wallet are lost once fewer than ${session.terms.threshold} people have a share or a backup.",
             confirm = "Delete",
             onConfirm = { isAsking = false; actions.delete(session.id) },
             onDismiss = { isAsking = false },
@@ -369,6 +381,8 @@ private fun DeleteWallet(session: CollaborationSession, actions: Actions) {
 }
 
 private fun status(person: ParticipantId, session: CollaborationSession): Pair<String, Tone> = when {
+    session.canPay && person in session.newPhones -> "New phone, not accepted yet" to Tone.Warning
+    session.canPay && person in session.awaiting -> "Hasn't accepted this phone" to Tone.Pending
     person == session.endedBy && session.state == DECLINED -> "Declined" to Tone.Error
     person == session.endedBy && session.state == CANCELLED -> "Cancelled" to Tone.Error
     person in session.ready -> "Wallet ready" to Tone.Success
@@ -392,7 +406,9 @@ private fun summary(session: CollaborationSession, screen: Screen): String {
             is WalletProgress.Unusable -> "This phone can't open its share"
             else -> "Everyone accepted. Making the keys together"
         }
-        COMPLETED -> if (screen.payments[session.id]?.payments.orEmpty().any { it.stage == PaymentStage.ASKS_ME }) "A payment needs your approval"
+        COMPLETED -> if (session.canPay && session.newPhones.isNotEmpty()) "${session.newPhones.keys.joinToString(" and ") { screen.title(it, session) }} came back on a new phone"
+        else if (screen.payments[session.id]?.isLinking == true) "Restored. The others have to accept this phone"
+        else if (screen.payments[session.id]?.payments.orEmpty().any { it.stage == PaymentStage.ASKS_ME }) "A payment needs your approval"
         else if (session.isReady) "The wallet is ready on all $count phones" else "Everyone accepted. The earlier app version made no wallet"
         DECLINED -> if (by == "You") "You declined" else "$by declined"
         CANCELLED -> if (by == "You") "You cancelled it" else "$by cancelled it"

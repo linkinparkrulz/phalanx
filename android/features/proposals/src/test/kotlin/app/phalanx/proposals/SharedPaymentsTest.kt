@@ -201,6 +201,22 @@ class SharedPaymentsTest {
         assertEquals("Another payment uses these coins by now. Start again.", problemOf { alice.payments.propose(id, small) })
     }
 
+    @Test fun `a Dojo that has forgotten something is noticed`() = runBlocking {
+        pay(Chain.RECEIVE, 2u, 1_000)
+        alice.payments.refresh(id, bitcoin, Reach(3u, 0u))
+        fun coins() = alice.payments.wallets.value.getValue(id).coins!!
+        assertFalse(coins().missesPast)
+        assertFalse(coins().isUnused)
+        // An address further on was used once, but this Dojo doesn't know. Coins behind it still have to be found.
+        pay(Chain.RECEIVE, 44u, 2_000)
+        alice.payments.refresh(id, bitcoin, Reach(30u, 5u))
+        assertEquals(3_000L, coins().total)
+        assertEquals(45u to 5u, coins().nextReceive to coins().nextChange)
+        assertTrue("the change is missing", coins().missesPast)
+        alice.payments.refresh(id, bitcoin)
+        assertEquals("not found without the backup's help", 1_000L, coins().total)
+    }
+
     @Test fun `bad input and a Dojo without its index are explained`() = runBlocking {
         pay(Chain.RECEIVE, 0u, 100_000)
         for (address in listOf("", "hello", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", SHOP.dropLast(1))) {

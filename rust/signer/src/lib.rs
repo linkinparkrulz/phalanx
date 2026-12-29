@@ -10,6 +10,7 @@
 //!
 //! Test networks only. [`Network`] has no mainnet value, so nothing here can make a mainnet wallet.
 
+mod backup_file;
 mod engine;
 mod keeper;
 mod store;
@@ -21,6 +22,7 @@ extern crate self as phalanx_signer;
 #[cfg(test)]
 mod hostile_tests;
 
+pub use backup_file::*;
 pub use keeper::{KeeperError, KeyKeeper, Seal};
 pub use vault::*;
 pub use wire::{new_plan, plan_from_bytes, plan_to_bytes, record_from_bytes, record_to_bytes, Member, Network, Plan};

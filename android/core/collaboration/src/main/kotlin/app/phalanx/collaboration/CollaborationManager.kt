@@ -5,6 +5,7 @@ import app.phalanx.collaboration.CollaborationMessageType.ERROR
 import app.phalanx.collaboration.CollaborationMessageType.INVITATION
 import app.phalanx.collaboration.CollaborationMessageType.INVITATION_ACCEPTED
 import app.phalanx.collaboration.CollaborationMessageType.INVITATION_DECLINED
+import app.phalanx.collaboration.CollaborationMessageType.PHONE
 import app.phalanx.collaboration.CollaborationMessageType.SESSION_CANCELLED
 import app.phalanx.collaboration.CollaborationMessageType.SIGNING
 import app.phalanx.collaboration.CollaborationMessageType.TRANSACTION_BROADCAST
@@ -45,7 +46,7 @@ import kotlin.time.Duration.Companion.seconds
  * recipient confirms it, and acted on once. What people said is kept as a set of facts, so the order doesn't matter.
  *
  * It doesn't make the wallet or sign with it. Whoever does follows [sessions], and uses [offerDevice], [exchange],
- * [confirmCode], [walletReady], [announce] and [fail].
+ * [confirmCode], [walletReady], [announce], [acceptPhone] and [fail].
  *
  * A finished wallet's session stays open until its owner deletes the wallet, because its payments go through it.
  */
@@ -170,6 +171,14 @@ class CollaborationManager(
     suspend fun announce(id: SessionId, txid: String) = changeSession(id) { session ->
         if (!session.canPay || session.broadcasts[txid] == self) return@changeSession this
         with(session.withBroadcast(txid, self)).tellOthers(session, TRANSACTION_BROADCAST, Broadcast(session.fingerprint, txid))
+    }
+
+    /** This phone's wallet library now uses [device] for [person], who came back on a new phone. */
+    suspend fun acceptPhone(id: SessionId, person: ParticipantId, device: String) = changeSession(id) { session ->
+        val mine = session.devices[self]
+        if (!session.canPay || session.newPhones[person] != device || mine == null) return@changeSession this
+        with(session.copy(devices = session.devices + (person to device), newPhones = session.newPhones - person))
+            .copy(outbox = outbox + outgoing(id, person, PHONE, PhoneKey(session.fingerprint, mine, accepts = device)))
     }
 
     /** This phone can't or won't go on. Too late once it has said that its wallet is ready. */
@@ -298,7 +307,7 @@ class CollaborationManager(
         // Without a confirmation it comes again later. Only a changed app sends so many at once.
         if (envelope.type in setOf(WALLET_SETUP, SIGNING) && session.letters.count { it.from == sender } >= MAX_WAITING_LETTERS) return this
         // Nor does a phone confirm these before its wallet is finished, or once it is deleted.
-        if (envelope.type in setOf(SIGNING, TRANSACTION_BROADCAST) && !session.canPay) return this
+        if (envelope.type in setOf(SIGNING, TRANSACTION_BROADCAST, PHONE) && !session.canPay) return this
         return when (envelope.type) {
             INVITATION -> agreement(session, sender, envelope.read<WalletTerms>()?.fingerprint(session.id)) { this }
             INVITATION_ACCEPTED -> agreement(session, sender, envelope.read<Agreement>()?.fingerprint) {
@@ -322,6 +331,10 @@ class CollaborationManager(
             TRANSACTION_BROADCAST -> {
                 val body = envelope.read<Broadcast>()?.takeIf { it.fingerprint == session.fingerprint && TXID.matches(it.txid) }
                 if (body == null || body.txid in session.broadcasts) this else with(session.withBroadcast(body.txid, sender))
+            }
+            PHONE -> {
+                val body = envelope.read<PhoneKey>()?.takeIf { it.fingerprint == session.fingerprint }
+                if (body == null) this else with(session.withPhone(sender, body))
             }
             INVITATION_DECLINED -> if (session.state.isOver) this else end(session, DECLINED, sender)
             SESSION_CANCELLED -> if (session.state.isOver) this else end(session, CANCELLED, sender)
@@ -385,6 +398,12 @@ class CollaborationManager(
     private fun CollaborationSession.withBroadcast(txid: String, by: ParticipantId) =
         copy(broadcasts = broadcasts.entries.toList().takeLast(MAX_BROADCASTS).associate { it.toPair() } + (txid to by))
 
+    /** Only its owner can say whether a new key is really [sender]'s, so it waits for that. */
+    private fun CollaborationSession.withPhone(sender: ParticipantId, body: PhoneKey) = copy(
+        newPhones = if (body.device == devices[sender]) newPhones - sender else newPhones + (sender to body.device),
+        awaiting = if (body.accepts != null && body.accepts == devices[self]) awaiting - sender else awaiting,
+    )
+
     private fun Snapshot.session(id: SessionId) = sessions.find { it.id == id }
 
     private fun Snapshot.with(session: CollaborationSession) = copy(sessions = sessions.filter { it.id != session.id } + session)
@@ -393,7 +412,7 @@ class CollaborationManager(
         copy(outbox = outbox + session.others.map { outgoing(session.id, it, type, body) })
 
     private inline fun <reified T> outgoing(session: SessionId, recipient: ParticipantId, type: CollaborationMessageType, body: T) =
-        Outgoing(MessageId.random(), session, recipient, type, Envelope.of(type, network, body).encode().decodeToString())
+        outgoing(session, recipient, type, network, body)
 
     private fun Snapshot.confirm(sender: ParticipantId, message: TransportMessage): Snapshot {
         val payload = Envelope.of(ACKNOWLEDGEMENT, network, Acknowledgement(message.id)).encode().decodeToString()

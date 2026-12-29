@@ -35,8 +35,8 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
   that a public explorer showed, and at 21:20 only the other three did, one of them in part. That fits an index that comes and goes. `findsCoins` checks this
   with a stranger's old payment, and the messages test says which Dojos pass.
 - **A Dojo can miss a newer payment without saying so.** On 2026-12-28 one testnet Dojo knew an address, but not its unspent coin with 7
-  confirmations, which a public explorer showed. Most likely it had loaded the address earlier and then missed that payment; this isn't
-  proven. `/seen` only says whether an address was ever paid, so the app can't tell. The live test logs what differs.
+  confirmations, which a public explorer showed. It had loaded the address earlier, missed the payment that spent the older
+  coin, and still listed that coin. `/seen` only says whether an address was ever paid, so the app can't tell. The live test logs what differs.
 - **Sending twice is safe.** If the connection breaks while sending, the app says that it doesn't know. The same
   transaction can be sent again.
 - **Dojo Bay is checked.** Its known operator must have signed for the address, and each Dojo's owner for the pairing details.

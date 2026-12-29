@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import app.phalanx.backup.phones
 import app.phalanx.collaboration.CollaborationError
 import app.phalanx.collaboration.CollaborationSession
 import app.phalanx.collaboration.CollaborationSessionType
@@ -86,6 +87,11 @@ class ScreensTest {
         forget = { _, id -> taps += "forget $id" },
         delete = { taps += "delete" },
         share = { taps += "share $it" },
+        acceptPhone = { _, person, code -> taps += "accept ${person.take(5)} $code" },
+        makeBackup = { taps += "back up $it" },
+        saveBackup = { taps += "save" },
+        openBackup = { taps += "choose file" },
+        restore = { taps += "restore $it" },
     )
     private val relay = ThreePhonesTest.RELAY
     private val alice = Card("Alice", "PM8T" + "A".repeat(112), relay)
@@ -290,6 +296,77 @@ class ScreensTest {
         tap("Test Dojo")
         compose.onNodeWithText("Not working now").assertExists()
         assertEquals(listOf("dojo pairing"), taps)
+    }
+
+    private val finished = session(CollaborationState.COMPLETED, alice, alice, bob, charlie)
+        .run { copy(devices = terms.participants.associateWith { "key of ${it.value.take(5)}" }) }
+    private val code = "1A2B 3C4D 5E6F 7081"
+
+    @Test fun backupNeeded() {
+        show("19-backup-needed", home.copy(sessions = listOf(finished)))
+        compose.onNodeWithText("If this phone is lost, your share of Family Vault is gone.").assertExists()
+        tap("Back up")
+        assertEquals(listOf("open Backup"), taps)
+    }
+
+    @Test fun firstBackup() {
+        show("20-backup", home.copy(page = Page.Backup, sessions = listOf(finished)))
+        type("Password", "crumb-otter")
+        compose.onNodeWithText("This is short. Someone who gets the file could guess it.").assertExists()
+        type("The same password again", "crumb-other")
+        compose.onNodeWithText("The two are different.").assertExists()
+        compose.onNodeWithText("Make the backup").assertIsNotEnabled()
+    }
+
+    @Test fun savingTheBackup() {
+        show("21-save-backup", home.copy(page = Page.Backup, sessions = listOf(finished), newBackup = "{}"))
+        tap("Choose where to save it")
+        assertEquals(listOf("save"), taps)
+    }
+
+    @Test fun laterBackup() {
+        val saved = mapOf(finished.id.value to finished.copy(devices = finished.devices + (ParticipantId(bob.code) to "his old key")).phones())
+        show("backup-out-of-date", home.copy(page = Page.Backup, sessions = listOf(finished), hasBackupPassword = true, savedAt = 1_766_966_400_000, saved = saved))
+        compose.onNodeWithText("Missing or out of date").assertExists()
+        tap("Make a new backup")
+        tap("Use another password")
+        type("Password", "a")
+        type("The same password again", "a")
+        tap("Make the backup")
+        assertEquals(listOf("back up null", "back up a"), taps)
+    }
+
+    @Test fun restoring() {
+        show("22-restore", Screen(Page.Restore, chosenBackup = "{}"))
+        type("The backup's password", "secret")
+        tap("Restore")
+        tap("Choose another file")
+        assertEquals(listOf("restore secret", "choose file"), taps)
+    }
+
+    @Test fun restoredWallet() {
+        val session = finished.copy(awaiting = setOf(ParticipantId(alice.code), ParticipantId(charlie.code)), self = ParticipantId(bob.code))
+        val wallet = SharedWallet(coins = coins, isLinking = true, myPhoneCode = code)
+        show("23-restored", home.copy(me = bob, people = listOf(alice, charlie)).showing(session).making(made).copy(payments = mapOf(session.id to wallet)))
+        compose.onNodeWithText("Restored. The others have to accept this phone").assertExists()
+        compose.onNodeWithText("120,000 tsats").assertExists()
+        compose.onNodeWithText("New payment").assertDoesNotExist()
+        assertEquals(2, compose.onAllNodesWithText("Hasn't accepted this phone").fetchSemanticsNodes().size)
+    }
+
+    @Test fun someoneCameBack() {
+        val session = finished.copy(newPhones = mapOf(ParticipantId(bob.code) to "new key"))
+        show("24-accept-phone", home.showing(session).making(made).copy(payments = mapOf(session.id to SharedWallet(coins = coins, newPhones = mapOf(bob.code to code)))))
+        compose.onNodeWithText("New phone, not accepted yet").assertExists()
+        tap("It's the same code. Accept")
+        assertEquals(listOf("accept PM8TB $code"), taps)
+    }
+
+    @Test fun aDojoMissesSomething() {
+        val screen = paying()
+        show("dojo-misses-coins", screen.copy(payments = mapOf(screen.sessions.single().id to SharedWallet(coins = coins.copy(list = emptyList(), missesPast = true)))))
+        tap("Choose a Dojo")
+        assertEquals(listOf("open Dojo"), taps)
     }
 
     @Test fun walletWithCoins() {

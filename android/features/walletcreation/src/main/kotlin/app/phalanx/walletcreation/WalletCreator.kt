@@ -6,7 +6,6 @@ import app.phalanx.collaboration.CollaborationSession
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.collaboration.SessionId
 import app.phalanx.signer.Chain
-import app.phalanx.signer.Descriptors
 import app.phalanx.signer.Event
 import app.phalanx.signer.Member
 import app.phalanx.signer.Network
@@ -15,6 +14,7 @@ import app.phalanx.signer.Plan
 import app.phalanx.signer.Stage
 import app.phalanx.signer.Vault
 import app.phalanx.signer.VaultException
+import app.phalanx.signer.hash
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.Base64
 import kotlin.time.Duration.Companion.seconds
 
@@ -144,7 +143,7 @@ class WalletCreator(
         when {
             stage == Stage.Ready -> {
                 show(session.id, WalletProgress.Finishing)
-                manager.walletReady(session.id, fingerprint(vault.descriptors()))
+                manager.walletReady(session.id, vault.descriptors().hash())
             }
             // The vault dropped something it can't do without, so the setup would only hang.
             refusal != null ->
@@ -239,10 +238,6 @@ class WalletCreator(
         } catch (_: IllegalArgumentException) {
             throw VaultException.Refused("a message can't be read")
         }
-
-        fun fingerprint(descriptors: Descriptors) = MessageDigest.getInstance("SHA-256")
-            .digest("phalanx-wallet-1\n${descriptors.receive}\n${descriptors.change}".encodeToByteArray())
-            .joinToString("") { "%02x".format(it) }
 
         fun explain(e: VaultException) = when (e) {
             is VaultException.OldCopy -> "This phone's copy of the wallet is an old one, or its key is gone."

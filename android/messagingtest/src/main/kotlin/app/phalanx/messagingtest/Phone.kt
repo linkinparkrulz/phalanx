@@ -1,9 +1,14 @@
 package app.phalanx.messagingtest
 
+import app.phalanx.backup.BackupFile
+import app.phalanx.backup.BackupProblem
+import app.phalanx.backup.WalletBackups
+import app.phalanx.backup.phones
 import app.phalanx.collaboration.CollaborationManager
 import app.phalanx.collaboration.CollaborationSession
 import app.phalanx.collaboration.ParticipantId
 import app.phalanx.collaboration.SessionId
+import app.phalanx.collaboration.Snapshot
 import app.phalanx.collaboration.TransportState
 import app.phalanx.collaboration.WalletTerms
 import app.phalanx.dojo.DojoException
@@ -15,8 +20,10 @@ import app.phalanx.proposals.Draft
 import app.phalanx.proposals.Offer
 import app.phalanx.proposals.PaymentProblem
 import app.phalanx.proposals.PaymentStage
+import app.phalanx.proposals.Reach
 import app.phalanx.proposals.SharedPayments
 import app.phalanx.proposals.SharedWallet
+import app.phalanx.signer.BackupLock
 import app.phalanx.signer.OpenVaults
 import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.AshigaruSorobanTransport
@@ -69,7 +76,21 @@ data class Screen(
     /** Trying the Dojo that was chosen, and looking for a Soroban if it has none. */
     val isConnecting: Boolean = false,
     val problem: String? = null,
+    /** Encrypting a backup, or opening one. */
+    val isWorking: Boolean = false,
+    /** A finished backup that still has to be saved to a file. */
+    val newBackup: String? = null,
+    /** A backup file whose password is still needed. */
+    val chosenBackup: String? = null,
+    val hasBackupPassword: Boolean = false,
+    val savedAt: Long? = null,
+    /** See [Profile.saved]. */
+    val saved: Map<String, String> = emptyMap(),
 ) {
+    /** Finished wallets that the last backup doesn't hold, or knows with somebody's old phone. */
+    val unsaved get() = sessions.filter { it.canPay && saved[it.id.value] != it.phones() }
+
+
     /** Until then there is only one thing to do: connect to a Dojo. */
     val isSetUp get() = me?.relay != null
 }
@@ -91,6 +112,8 @@ sealed interface Page {
     data class NewPayment(val id: SessionId, val draft: Draft? = null) : Page
     data class Review(val id: SessionId, val draft: Draft, val offer: Offer) : Page
     data class Payment(val id: SessionId, val proposal: String) : Page
+    data object Backup : Page
+    data object Restore : Page
     data object Licenses : Page
     data class License(val index: Int) : Page
 }
@@ -114,6 +137,10 @@ class Phone(
     private var transport: AshigaruSorobanTransport? = null
     private var manager: CollaborationManager? = null
     private var creator: WalletCreator? = null
+    private var backups: WalletBackups? = null
+
+    /** What the profile becomes once [Screen.newBackup] is saved. */
+    private var backedUp: ((Profile) -> Profile)? = null
     private var payments: SharedPayments? = null
     private var bitcoin: Bitcoin? = null
     private var looking: Job? = null
@@ -150,7 +177,7 @@ class Phone(
                 is Page.Relay -> page.wallet?.let(Page::Session) ?: firstPage()
                 else -> firstPage()
             }
-            it.copy(page = page, isSearching = false, isConnecting = false, problem = null)
+            it.copy(page = page, isSearching = false, isConnecting = false, problem = null, newBackup = null, chosenBackup = null)
         }
     }
 
@@ -160,6 +187,8 @@ class Phone(
         val name = text.trim()
         if (!WalletTerms.isNameValid(name)) return@act say("Choose a name of at most ${WalletTerms.MAX_NAME_LENGTH} characters.")
         if (profile != null) return@act
+        // From a restore that was cut short. Nobody could use it without a profile.
+        storage.repository.save(Snapshot())
         val new = Profile(ByteArray(32).also(SecureRandom()::nextBytes).toHexString(), name)
         storage.saveProfile(new)
         use(new)
@@ -282,7 +311,7 @@ class Phone(
             try {
                 val problem = problemOf {
                     network.connect()
-                    payments.refresh(id, bitcoin)
+                    payments.refresh(id, bitcoin, profile?.reach(id) ?: Reach())
                 }
                 // What the last look said is out of date now. Another problem stays for its owner to read.
                 state.update { if (problem != null || it.problem == lookProblem) it.copy(problem = problem) else it }
@@ -358,6 +387,112 @@ class Phone(
         back()
     }
 
+    /** The owner compared [code] with that person by voice. */
+    fun acceptPhone(id: SessionId, person: String, code: String) = act { payments?.acceptPhone(id, ParticipantId(person), code); startListening() }
+
+    /** Encrypts everything that is worth keeping. [password] is only needed the first time, or to change it. */
+    fun makeBackup(password: String? = null) = working {
+        val old = profile ?: return@working
+        val backups = backups ?: return@working
+        val sessions = state.value.sessions.filter { it.canPay }
+        val now = System.currentTimeMillis()
+        val contents = BackupContents(
+            now, "messagingtest", NETWORK, BackupContents.Identity(old.name, old.entropy), old.people, old.dojo, old.relay, old.earlierRelays, old.isRelayBorrowed,
+            sessions.map { backups.make(it, old.reach(it.id)) },
+        )
+        val lock = if (password == null) old.lock!!.run { BackupLock(publicKey, lockedKey) } else withContext(Dispatchers.Default) { BackupFile.lock(password) }
+        val file = BackupFile.write(lock, contents.write())
+        val saved = sessions.associate { it.id.value to it.phones() }
+        backedUp = { it.copy(lock = Profile.Lock(lock.publicKey, lock.lockedKey), savedAt = now, saved = saved) }
+        state.update { it.copy(newBackup = file) }
+    }
+
+    /** [isSaved] once the file was written and read back. */
+    fun backupSaved(isSaved: Boolean) = act {
+        if (!isSaved) return@act say("The backup wasn't saved. Try again, or choose another place.")
+        val new = backedUp?.invoke(profile ?: return@act) ?: return@act
+        storage.saveProfile(new)
+        profile = new
+        backedUp = null
+        state.update { it.copy(newBackup = null).with(new) }
+    }
+
+    /** The text of a file, or null if it couldn't be read. */
+    fun chooseBackup(text: String?) = act {
+        BackupFile.check(text ?: return@act say("This file can't be read."))
+        state.update { it.copy(chosenBackup = text) }
+    }
+
+    fun noFiles() = say("This phone has no app that can choose files.")
+
+    /** Starts this app where the backup left off, with a new key for each wallet. Only before there is anything in it. */
+    fun restore(password: String) = working {
+        val text = state.value.chosenBackup ?: return@working
+        if (profile != null) return@working
+        val opened = withContext(Dispatchers.Default) { BackupFile.open(text, password) }
+        val contents = BackupContents.read(opened.contents)
+        if (contents.network != NETWORK) throw BackupProblem("This backup is for another network.")
+        val person = withContext(Dispatchers.Default) {
+            try {
+                PayNymIdentity(contents.identity.entropy.hexToByteArray())
+            } catch (_: IllegalArgumentException) {
+                throw BackupProblem("The identity in this backup is damaged.")
+            }
+        }
+        val open = OpenVaults(vaults)
+        val restored = try {
+            WalletBackups(open).restore(contents.wallets, person.id, NETWORK, System.currentTimeMillis())
+        } finally {
+            open.closeAll()
+        }
+        // The profile comes last. Without it, the app starts from the beginning.
+        storage.repository.save(restored)
+        val new = Profile(
+            contents.identity.entropy, contents.identity.name, contents.relay, contents.earlierRelays, contents.isRelayBorrowed, people = contents.people, dojo = contents.dojo,
+            lock = Profile.Lock(opened.lock.publicKey, opened.lock.lockedKey), savedAt = contents.created,
+            saved = restored.sessions.associate { it.id.value to it.phones() },
+            reached = contents.wallets.associate { it.session.value to Profile.Reached(it.nextReceive, it.nextChange) },
+        )
+        storage.saveProfile(new)
+        state.update { it.copy(chosenBackup = null) }
+        use(new)
+    }
+
+    private fun Screen.with(new: Profile) = copy(hasBackupPassword = new.lock != null, savedAt = new.savedAt, saved = new.saved)
+
+    /** Remembers how far each wallet's addresses are in use. It only ever grows. */
+    private fun remember(wallets: Map<SessionId, SharedWallet>) {
+        fun Profile.grown() = copy(
+            reached = reached + wallets.mapNotNull { (id, wallet) ->
+                wallet.coins?.let { id.value to Profile.Reached(maxOf(it.nextReceive, reach(id).receive).toInt(), maxOf(it.nextChange, reach(id).change).toInt()) }
+            },
+        )
+        if (profile?.let { it.grown() == it } != false) return
+        scope.launch {
+            lock.withLock {
+                val new = profile?.grown() ?: return@withLock
+                // If it can't be saved, the next look at the coins tries again.
+                problemOf {
+                    storage.saveProfile(new)
+                    profile = new
+                }
+            }
+        }
+    }
+
+    /** Like [act], for what takes a few seconds. */
+    private fun working(action: suspend () -> Unit) {
+        if (state.value.isWorking) return
+        state.update { it.copy(isWorking = true) }
+        act {
+            try {
+                action()
+            } finally {
+                state.update { it.copy(isWorking = false) }
+            }
+        }
+    }
+
     private suspend fun change(new: Profile) {
         // If that failed when the app opened, the wallets' relay has to be written down before it changes here.
         manager?.open(profile?.relay)
@@ -372,7 +507,7 @@ class Phone(
         transport?.lookAt(listOfNotNull(new.relay) + new.earlierRelays)
         val dojo = new.dojo?.let { (Pairing.read(it) as? Pairing.Valid)?.pairing?.label }
         val card = Card(new.name, identity!!.id.value, new.relay)
-        state.update { it.copy(page = page, dojo = dojo, me = card, isRelayBorrowed = new.isRelayBorrowed, people = new.people, problem = null) }
+        state.update { it.copy(page = page, dojo = dojo, me = card, isRelayBorrowed = new.isRelayBorrowed, people = new.people, problem = null).with(new) }
     }
 
     /** Opens everything that belongs to the person. The wallets don't depend on which Dojo or Soroban is chosen. */
@@ -382,6 +517,7 @@ class Phone(
         val manager = CollaborationManager(person.id, NETWORK, transport, storage.repository).also { this.manager = it }
         show(new, if (new.relay == null) Page.Dojo else Page.Home)
         val open = OpenVaults(vaults)
+        backups = WalletBackups(open)
         val creator = WalletCreator(manager, open).also { this.creator = it }
         val payments = SharedPayments(manager, open).also { this.payments = it }
         scope.launch {
@@ -390,6 +526,7 @@ class Phone(
             launch {
                 payments.wallets.collect { new ->
                     state.update { it.copy(payments = new) }
+                    remember(new)
                     sendSigned()
                 }
             }
@@ -450,6 +587,8 @@ class Phone(
     } catch (e: DojoException) {
         e.problem.text
     } catch (e: PaymentProblem) {
+        e.message
+    } catch (e: BackupProblem) {
         e.message
     } catch (_: IOException) {
         "This phone couldn't read or save its data. If it happens again, delete the app's storage and start over."

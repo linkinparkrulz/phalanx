@@ -1,9 +1,14 @@
 package app.phalanx.messagingtest
 
+import app.phalanx.backup.BackupProblem
+import app.phalanx.backup.WalletBackup
+import app.phalanx.backup.phones
 import app.phalanx.collaboration.CollaborationRepository
+import app.phalanx.collaboration.SessionId
 import app.phalanx.collaboration.Snapshot
 import app.phalanx.collaboration.WalletTerms
 import app.phalanx.dojo.SorobanRelay
+import app.phalanx.proposals.Reach
 import app.phalanx.soroban.PayNymIdentity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,13 +66,66 @@ data class Profile(
     val people: List<Card> = emptyList(),
     /** Pairing details of the Dojo that looks up coins and sends payments. */
     val dojo: String? = null,
+    /** From the last backup, so that the next one needs no password. It can't open any. */
+    val lock: Lock? = null,
+    /** When the last backup was saved. */
+    val savedAt: Long? = null,
+    /** The wallets in it, by session, with [phones] as they were. */
+    val saved: Map<String, String> = emptyMap(),
+    /** How far the addresses of each wallet are in use, by session. */
+    val reached: Map<String, Reached> = emptyMap(),
 ) {
+    @Serializable
+    data class Lock(val publicKey: String, val lockedKey: String)
+
+    @Serializable
+    data class Reached(val receive: Int, val change: Int) {
+        val reach get() = Reach(receive.toUInt(), change.toUInt())
+    }
+
+    fun reach(id: SessionId) = reached[id.value]?.reach ?: Reach()
+
+
     /** Looks for invitations at [new] from now on, and for a while at the last few places too. */
     fun lookingAt(new: String, isBorrowed: Boolean) =
         if (new == relay) copy(isRelayBorrowed = isBorrowed)
         else copy(relay = new, isRelayBorrowed = isBorrowed, earlierRelays = (listOfNotNull(relay) + earlierRelays - new).distinct().take(3))
 
     override fun toString() = "Profile"
+}
+
+/** What a backup of this test app holds. The finished wallet's will hold recovery words in place of [identity]. */
+@Serializable
+class BackupContents(
+    val created: Long,
+    val app: String,
+    val network: String,
+    val identity: Identity,
+    val people: List<Card>,
+    /** Pairing details. */
+    val dojo: String?,
+    val relay: String?,
+    val earlierRelays: List<String>,
+    val isRelayBorrowed: Boolean,
+    val wallets: List<WalletBackup>,
+) {
+    /** This test app's throwaway payment code comes from [entropy]. */
+    @Serializable
+    class Identity(val name: String, val entropy: String)
+
+    override fun toString() = "BackupContents"
+
+    fun write() = Json.encodeToString(serializer(), this)
+
+    companion object {
+        private val format = Json { ignoreUnknownKeys = true }
+
+        fun read(text: String): BackupContents = try {
+            format.decodeFromString(serializer(), text)
+        } catch (_: IllegalArgumentException) {
+            throw BackupProblem("This version of the app can't read what is in the backup.")
+        }
+    }
 }
 
 class Storage(folder: File, key: () -> SecretKey) {

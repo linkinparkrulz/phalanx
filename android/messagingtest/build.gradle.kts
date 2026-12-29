@@ -19,8 +19,8 @@ android {
         applicationId = "app.phalanx.messagingtest" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
         manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Messages Test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -74,6 +74,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:dojo"))
+    implementation(project(":features:backup"))
     implementation(project(":features:proposals"))
     implementation(project(":features:walletcreation"))
     implementation(project(":infrastructure:soroban"))

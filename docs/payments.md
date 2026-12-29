@@ -10,7 +10,7 @@ Dojo of their own, and change it at any time.
 1. **Finding the coins.** The app asks the Dojo about the wallet's addresses, receiving and change, until 20 in a row were never used.
    If the Dojo leaves an address unanswered, nothing is shown: a missing coin would look like a smaller balance.
    A Dojo that misses a newer payment to an address it already knows gives no sign of it, so the balance can still be too small.
-   Another Dojo can show the rest.
+   Another Dojo can show the rest. The app does warn if a Dojo doesn't get as far as the last address that [a backup](backup.md) says was used.
 2. **Choosing.** Largest coins first, at most 30. Confirmed coins count, and change from the wallet's own payments. Coins in an open
    proposal are left alone.
 3. **Checking.** The library works out the exact fee and change. The member sees them, the address and who will sign, before
@@ -49,9 +49,8 @@ Going back to 0.2 isn't supported.
 
 ## Not done yet
 
-- A payment on the real testnet, and one between separate phones.
+- A payment between separate phones. One on the real testnet has worked, with all three apps on one phone.
 - A PIN or fingerprint before approving.
-- A backup in the test app. Deleting it, or its data, loses that phone's share, and losing two shares of a 2 of 3 wallet loses its coins.
 - Raising the fee of a payment that is stuck.
 - Several payees in one payment, choosing coins, labels, and sending everything.
 - An independent review.

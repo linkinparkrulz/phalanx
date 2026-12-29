@@ -71,12 +71,12 @@ Words bring back the PayNym and payments received. Labels, frozen coins and priv
 One person's backup restores one share. It never spends alone.
 
 - **One lost phone:** its share can be restored without the other members restoring theirs, if the backup also holds the wallet's public polynomial. Tested on a desktop for 2-of-2, 2-of-3 and 3-of-5. The restored share then signed with members who had kept their phones.
-- **Not in the app yet:** the signing library does not save or use the polynomial. Until it does, a threshold of members must restore together, so do not promise single-phone recovery.
+- **In the messages test app since 0.5:** a member restores alone and the others accept the new phone. See [how it works](../backup.md). It has not been tried on real phones.
 - **The lost phone's share keeps working.** Restoring does not cancel it. After a theft, members should move the funds to a new wallet.
 
 ## Phalanx backup: `phalanx.txt` (proposed)
 
-One versioned, encrypted file for the user to keep. Apart from the password, version 1 below is a **proposal**. A prototype has passed a round trip on a computer, but the format is not approved, not in the app and not independently reviewed.
+One versioned, encrypted file for the user to keep. Apart from the password, version 1 below is a **proposal**. The messages test app writes and restores [the shared wallet part](../backup.md). The format is not approved and not independently reviewed.
 
 | Part | Contents |
 |---|---|

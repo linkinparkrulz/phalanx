@@ -17,26 +17,35 @@ data class Coins(
     val nextChange: UInt,
     val receiveAddress: String,
     val feeRate: Long,
+    /** The Dojo doesn't know of payments that this wallet had before, so there may be more coins than it shows. */
+    val missesPast: Boolean = false,
 ) {
+    /** The Dojo knows of no payment to this wallet at all, now or before. */
+    val isUnused get() = nextReceive == 0u && nextChange == 0u
+
     val total get() = list.sumOf { it.coin.sats.toLong() }
     val spendable get() = list.filter { it.isSpendable }.sumOf { it.coin.sats.toLong() }
 }
 
+/** How far a wallet's addresses were in use when it was last looked at. A backup keeps it, to notice a Dojo that has forgotten something. */
+data class Reach(val receive: UInt = 0u, val change: UInt = 0u)
+
 /** The Dojo couldn't answer for every address, so the balance would be wrong. If [isPaid], it knows of a payment that it hasn't loaded. */
 class IncompleteAnswer(val isPaid: Boolean) : Exception()
 
-/** One chain of addresses, looked up until [GAP] in a row were never used. */
-internal class ChainScan(val coins: List<WalletCoin>, val next: UInt)
+/** One chain of addresses, looked up until [GAP] in a row were never used. All before [ChainScan.next] may have been. */
+internal class ChainScan(val coins: List<WalletCoin>, val next: UInt, val missesPast: Boolean)
 
 /** Wallets look this many unused addresses ahead. A coin further away could be missed by one that is restored. */
 internal const val GAP = 20u
 
-internal suspend fun scan(chain: Chain, bitcoin: Bitcoin, addresses: suspend (UIntRange) -> List<String>): ChainScan {
+/** Those before [reached] were in use once, so it always looks past them. */
+internal suspend fun scan(chain: Chain, bitcoin: Bitcoin, reached: UInt = 0u, addresses: suspend (UIntRange) -> List<String>): ChainScan {
     val coins = mutableListOf<WalletCoin>()
     var next = 0u
     var start = 0u
-    while (start < next + GAP) {
-        val range = start until next + GAP
+    while (start < maxOf(next, reached) + GAP) {
+        val range = start until maxOf(next, reached) + GAP
         val batch = addresses(range)
         val reports = bitcoin.lookUp(batch).associateBy { it.address }
         range.zip(batch).forEach { (index, address) ->
@@ -53,5 +62,5 @@ internal suspend fun scan(chain: Chain, bitcoin: Bitcoin, addresses: suspend (UI
         }
         start = range.last + 1u
     }
-    return ChainScan(coins, next)
+    return ChainScan(coins, maxOf(next, reached), missesPast = next < reached)
 }

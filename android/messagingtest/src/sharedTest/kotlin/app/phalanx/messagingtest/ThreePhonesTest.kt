@@ -60,8 +60,11 @@ class ThreePhonesTest {
         val broadcasts = CopyOnWriteArrayList<String>()
         @Volatile var isDown = false
 
+        /** It knows of no payment to these, as a Dojo with a gap in its index. */
+        val missing = ConcurrentHashMap.newKeySet<String>()
+
         override suspend fun lookUp(addresses: List<String>) = addresses.map { address ->
-            val sats = coins[address]
+            val sats = coins[address].takeUnless { address in missing }
             if (sats == null) AddressReport.NeverUsed(address)
             else AddressReport.Used(address, sats, 1, listOf(Coin("ab".repeat(32), 0, sats, 1)))
         }
@@ -240,6 +243,113 @@ class ThreePhonesTest {
         assertEquals(listOf(asked.proposal.txid), chain.broadcasts)
     }
 
+    /** Makes a wallet for everyone, the short way. */
+    private suspend fun make(alice: Phone, bob: Phone, charlie: Phone): Pair<SessionId, String> {
+        meet(alice, bob, charlie)
+        alice.createWallet("Family Vault", 2, alice.screen.value.people.map { it.code })
+        val id = bob.until { it.sessions.isNotEmpty() }.sessions.single().id
+        for (person in listOf(bob, charlie)) person.accept(person.until { it.sessions.isNotEmpty() }.sessions.single().id)
+        val everyone = listOf(alice, bob, charlie)
+        val codes = everyone.map { it.untilWallet<WalletProgress.CompareCode>(id) { code -> code.everyoneMatches }.code }
+        everyone.forEach { it.confirmCode(id, codes.first()) }
+        return id to everyone.map { it.untilWallet<WalletProgress.Made>(id).address }.toSet().single()
+    }
+
+    private suspend fun Phone.backUp(password: String?): String {
+        makeBackup(password)
+        val file = until { it.newBackup != null }.newBackup!!
+        // It doesn't count before it is saved.
+        assertFalse(screen.value.unsaved.isEmpty())
+        backupSaved(true)
+        until { it.newBackup == null && it.unsaved.isEmpty() && it.savedAt != null }
+        return file
+    }
+
+    /** A new phone, with nothing of the old one but the file. */
+    private suspend fun comeBack(name: String, file: String): Phone {
+        val phone = phone(name).first
+        phone.until { it.page == Page.Name }
+        phone.open(Page.Restore)
+        phone.chooseBackup("something else")
+        phone.until { it.problem != null }
+        phone.chooseBackup(file)
+        phone.until { it.chosenBackup != null }
+        phone.restore("wrong")
+        phone.until { it.problem != null && !it.isWorking }
+        assertTrue(File(folder, "$name/vaults").list().orEmpty().isEmpty())
+        phone.restore(PASSWORD)
+        phone.until { it.page == Page.Home && it.sessions.isNotEmpty() }
+        return phone
+    }
+
+    private suspend fun Phone.accept(id: SessionId, other: Phone) {
+        val person = other.screen.value.me!!.code
+        val code = until { it.payments[id]?.newPhones?.containsKey(person) == true }.payments.getValue(id).newPhones.getValue(person)
+        assertEquals(other.until { it.payments[id]?.myPhoneCode != null }.payments.getValue(id).myPhoneCode, code)
+        acceptPhone(id, person, code)
+        until { it.payments.getValue(id).newPhones.isEmpty() }
+    }
+
+    private suspend fun payTogether(id: SessionId, from: Phone, with: Phone) {
+        from.open(Page.Session(id))
+        from.lookUp(id)
+        from.until { it.payments.getValue(id).coins?.spendable == 100_000L && it.looking == null }
+        from.prepare(id, Draft(SHOP, 60_000, 2, listOf(from, with).map { it.screen.value.me!!.code }))
+        from.propose(id, (from.until { it.page is Page.Review }.page as Page.Review).offer)
+        val asked = with.until { screen -> screen.payments[id]?.payments.orEmpty().any { it.stage == PaymentStage.ASKS_ME } }.payments.getValue(id).payments.single { it.stage == PaymentStage.ASKS_ME }
+        with.approve(id, asked.proposal.id)
+        with.until { screen -> screen.payments.getValue(id).payments.any { it.proposal.id == asked.proposal.id && it.stage == PaymentStage.SENT } }
+        assertTrue(asked.proposal.txid in chain.broadcasts)
+    }
+
+    @Test fun lostPhonesComeBack() = runBlocking {
+        val (alice, bob, charlie) = listOf("Alice", "Bob", "Charlie").map { phone(it).first.start(it) }
+        val (id, address) = make(alice, bob, charlie)
+        chain.coins[address] = 100_000
+        bob.open(Page.Session(id))
+        bob.lookUp(id)
+        bob.until { it.payments.getValue(id).coins?.total == 100_000L && it.looking == null }
+        assertTrue(alice.screen.value.unsaved.isNotEmpty())
+        // The same backup without the password again, which Bob makes after he has seen the coin.
+        bob.backUp(PASSWORD)
+        bob.makeBackup()
+        val bobs = bob.until { it.newBackup != null }.newBackup!!
+        val (alices, charlies) = listOf(alice, charlie).map { it.backUp(PASSWORD) }
+        for (secret in listOf("Bob", "Family", address, bob.screen.value.me!!.code)) assertFalse(secret, secret in bobs)
+
+        // Bob loses his phone, and nobody else does.
+        scopes[1].coroutineContext.job.cancelAndJoin()
+        val bobAgain = comeBack("bob on a new phone", bobs)
+        assertEquals(bob.screen.value.me, bobAgain.screen.value.me)
+        assertEquals(bob.screen.value.people, bobAgain.screen.value.people)
+        assertEquals(address, bobAgain.untilWallet<WalletProgress.Made>(id).address)
+        assertTrue(bobAgain.until { it.payments.isNotEmpty() }.payments.getValue(id).isLinking)
+        // He sees the coins before anyone has accepted him, and that a Dojo misses some.
+        chain.missing += address
+        bobAgain.open(Page.Session(id))
+        bobAgain.lookUp(id)
+        val doubtful = bobAgain.until { it.payments.getValue(id).coins != null && it.looking == null }.payments.getValue(id).coins!!
+        assertTrue(doubtful.missesPast && doubtful.total == 0L && doubtful.receiveAddress != address)
+        chain.missing.clear()
+        bobAgain.lookUp(id)
+        assertFalse(bobAgain.until { it.payments.getValue(id).coins?.total == 100_000L && it.looking == null }.payments.getValue(id).coins!!.missesPast)
+        alice.accept(id, bobAgain)
+        assertTrue("her backup still knows the old one", alice.screen.value.unsaved.isNotEmpty())
+        bobAgain.until { !it.payments.getValue(id).isLinking }
+        payTogether(id, bobAgain, alice)
+        charlie.accept(id, bobAgain)
+        bobAgain.until { it.sessions.single().awaiting.isEmpty() && it.payments.getValue(id).myPhoneCode == null }
+
+        // Then everyone does, and only two come back. Their backups are from before Bob's new phone.
+        scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
+        val aliceAgain = comeBack("alice on a new phone", alices)
+        val charlieAgain = comeBack("charlie on a new phone", charlies)
+        aliceAgain.accept(id, charlieAgain)
+        charlieAgain.accept(id, aliceAgain)
+        for (phone in listOf(aliceAgain, charlieAgain)) phone.until { !it.payments.getValue(id).isLinking }
+        payTogether(id, charlieAgain, aliceAgain)
+    }
+
     @Test fun charlieDeclines() = runBlocking {
         val (alice, bob, charlie) = listOf("Alice", "Bob", "Charlie").map { phone(it).first.start(it) }
         meet(alice, bob, charlie)
@@ -342,6 +452,7 @@ class ThreePhonesTest {
         private val BOBS_DOJO = export(DOJO.replace("key1", "key2"))
         private val OWN_DOJO = DOJO.replace("key1", "key3")
         private fun export(dojo: String) = (Pairing.read(dojo) as Pairing.Valid).pairing.export()
+        private const val PASSWORD = "crumb-otter-lens-plaza-siren-vocal"
         private const val SHOP = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"
     }
 }

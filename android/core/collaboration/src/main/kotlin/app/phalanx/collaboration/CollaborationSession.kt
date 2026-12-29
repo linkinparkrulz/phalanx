@@ -81,6 +81,10 @@ data class CollaborationSession(
     val completedAt: Long? = null,
     /** Payments that were sent, by transaction ID, with whoever said so first. Only the network can prove it. */
     val broadcasts: Map<String, ParticipantId> = emptyMap(),
+    /** Keys of new phones that people say they have come back on, until I accept them. Until then I use their old one in [devices]. */
+    val newPhones: Map<ParticipantId, String> = emptyMap(),
+    /** This phone came back from a backup, and these people haven't accepted it yet. */
+    val awaiting: Set<ParticipantId> = emptySet(),
     /** Who declined, cancelled or reported the error. */
     val endedBy: ParticipantId? = null,
     val error: CollaborationError? = null,
@@ -101,6 +105,9 @@ data class CollaborationSession(
      * and its share has to be kept, whatever anyone says later.
      */
     val isReady get() = self in ready
+
+    /** Their phone and mine don't both know each other's newest key, so they can't approve a payment together. */
+    fun isApart(person: ParticipantId) = person in awaiting || person in newPhones
 
     /** The wallet is finished on every phone, so it can pay. */
     val canPay get() = state == CollaborationState.COMPLETED && isReady && !isDismissed
