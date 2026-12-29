@@ -31,13 +31,14 @@ import kotlin.time.TimeSource
 /** On Android the files are protected by its Keystore. */
 fun testKey() = keystoreKey()
 
-/** Several people in one app share its Keystore, and their vaults for one wallet have the same name. */
+/** Several people in one app share its Keystore, and their vaults for one wallet have the same name. Android 8 fails on names above about 240 characters. */
 fun testVaultKeys(person: String): SealKeys = object : SealKeys {
     private val all = KeystoreKeys()
-    override fun create(name: String) = all.create("$person $name")
-    override fun find(name: String) = all.find("$person $name")
-    override fun names() = all.names().filter { it.startsWith("$person ") }.map { it.removePrefix("$person ") }.toSet()
-    override fun destroy(name: String) = all.destroy("$person $name")
+    private val owner = "${UUID.nameUUIDFromBytes(person.toByteArray())} "
+    override fun create(name: String) = all.create(owner + name)
+    override fun find(name: String) = all.find(owner + name)
+    override fun names() = all.names().filter { it.startsWith(owner) }.map { it.removePrefix(owner) }.toSet()
+    override fun destroy(name: String) = all.destroy(owner + name)
 }
 
 /**
