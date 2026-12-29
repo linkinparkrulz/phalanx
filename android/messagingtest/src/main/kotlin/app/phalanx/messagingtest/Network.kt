@@ -24,8 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * A testnet Dojo that its owner shares on Dojo Bay. [dojo] is its pairing details, and [relay] the address of its Soroban if that
- * works too. Not every Dojo that answers also [findsCoins].
+ * A testnet Dojo that answers. [dojo] is its pairing details, and [relay] the address of its Soroban if that
+ * works too. Not every one also [findsCoins].
  */
 data class Server(val name: String, val dojo: String, val relay: String?, val findsCoins: Boolean = true)
 
@@ -36,11 +36,14 @@ interface Network {
     /** Returns once Tor is connected, and otherwise throws. */
     suspend fun connect()
 
-    /** To the relay at [address], which [SorobanRelay] has read before. */
-    fun http(address: String): SorobanHttp
+    /** To the relay at [address]. Null if that isn't an onion address. */
+    fun http(address: String): SorobanHttp?
 
     /** The Dojo with these pairing details, which [Pairing] has read before. */
     fun bitcoin(dojo: String): Bitcoin
+
+    /** Tries the Dojo with these pairing details, and its Soroban. Throws if the Dojo can't be used. */
+    suspend fun look(dojo: String): Server
 
     /** Tries the testnet Dojos on Dojo Bay and their Sorobans, and passes on each Dojo that answers. */
     fun servers(): Flow<Server>
@@ -56,10 +59,7 @@ class TorNetwork(private val client: Tor) : Network {
         if (end !is TorState.On) throw DojoException(Problem.TorOff)
     }
 
-    override fun http(address: String): SorobanHttp {
-        val relay = SorobanRelay(requireNotNull(SorobanRelay.address(address)), client)
-        return SorobanHttp(relay::post)
-    }
+    override fun http(address: String) = SorobanRelay.address(address)?.let { SorobanHttp(SorobanRelay(it, client)::post) }
 
     override fun bitcoin(dojo: String) = DojoBitcoin(Dojo((Pairing.read(dojo) as Pairing.Valid).pairing, client))
 
@@ -73,18 +73,29 @@ class TorNetwork(private val client: Tor) : Network {
         }
         coroutineScope {
             for (listing in list.testnet.filter { it.isUp }) launch {
-                val dojo = Dojo(listing.pairing, client)
                 try {
-                    val soroban = dojo.connect().soroban
-                    val findsCoins = async { dojo.findsCoins() }
-                    val relay = soroban?.takeIf { answers(it) }
-                    send(Server(listing.name ?: "Unnamed", listing.pairing.export(), relay?.let(SorobanRelay::text), findsCoins.await()))
+                    send(look(listing.pairing, listing.name ?: "Unnamed"))
                 } catch (_: DojoException) {
                     // One that doesn't work isn't offered.
-                } finally {
-                    dojo.close()
                 }
             }
+        }
+    }
+
+    override suspend fun look(dojo: String): Server {
+        connect()
+        return (Pairing.read(dojo) as Pairing.Valid).pairing.let { look(it, it.label) }
+    }
+
+    private suspend fun look(pairing: Pairing, name: String): Server = coroutineScope {
+        val dojo = Dojo(pairing, client)
+        try {
+            val soroban = dojo.connect().soroban
+            val findsCoins = async { dojo.findsCoins() }
+            val relay = soroban?.takeIf { answers(it) }
+            Server(name, pairing.export(), relay?.let(SorobanRelay::text), findsCoins.await())
+        } finally {
+            dojo.close()
         }
     }
 

@@ -33,7 +33,7 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
   counts if `/seen` also says that the address was never used. Otherwise the balance is "unknown".
 - **Not every Dojo finds coins.** On 2026-12-28 all four testnet Dojos on Dojo Bay were at the newest block. At 21:00 UTC only one of them found payments
   that a public explorer showed, and at 21:20 only the other three did, one of them in part. That fits an index that comes and goes. `findsCoins` checks this
-  with a stranger's old payment, and the messages test only offers Dojos that pass.
+  with a stranger's old payment, and the messages test says which Dojos pass.
 - **A Dojo can miss a newer payment without saying so.** On 2026-12-28 one testnet Dojo knew an address, but not its unspent coin with 7
   confirmations, which a public explorer showed. Most likely it had loaded the address earlier and then missed that payment; this isn't
   proven. `/seen` only says whether an address was ever paid, so the app can't tell. The live test logs what differs.
@@ -52,7 +52,7 @@ A Dojo tells its users where its Soroban is, unless its owner turned that off.
   2026-12-27 the three testnet Dojos on Dojo Bay that share theirs each listed only themselves, and a note left on one didn't
   show up on the others within 6 minutes, with resending. Mainnet hasn't been tried.
 - **So members should agree on one Soroban.** A phone can reach any Soroban through Tor, whichever Dojo it uses for its own
-  payments. The invitation to a shared account can name the one where its members meet.
+  payments. The invitation to a shared wallet names the one where its members meet: see [which Soroban](messaging.md#which-soroban).
 - **"Success" doesn't mean delivered.** A Soroban that has lost its connection to the others accepts notes that nobody else
   will see. The setup and signing messages therefore need numbers, confirmations and resending.
 - **Notes disappear** after 1 to 5 minutes, and anyone who knows a board's name can read or delete them.

@@ -59,14 +59,20 @@ class CollaborationManager(
     private val lock = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var book: Snapshot? = null
-    private var followed: Map<SessionId, Set<ParticipantId>>? = null
+    private var followed: Map<SessionId, Followed>? = null
     private val current = MutableStateFlow<List<CollaborationSession>>(emptyList())
 
     /** Newest first. */
     val sessions = current.asStateFlow()
 
-    /** Reads what was saved. Everything else does this first too. */
-    suspend fun open() = change { it }
+    /**
+     * Reads what was saved. Everything else does this first too. Sessions from before they named their relay stay at
+     * [relay], the only one that everyone in them used.
+     */
+    suspend fun open(relay: String? = null) = change { book ->
+        if (relay == null || book.sessions.all { it.terms.relay != null }) book
+        else book.copy(sessions = book.sessions.map { if (it.terms.relay != null) it else it.copy(terms = it.terms.copy(relay = relay)) })
+    }
 
     /** Sends and receives until it is cancelled. Nothing moves without it. */
     suspend fun run(): Unit = coroutineScope {
@@ -74,7 +80,7 @@ class CollaborationManager(
         launch {
             while (true) {
                 try {
-                    transport.receive().collect { handle(it) }
+                    transport.receive(::handle)
                 } catch (_: IOException) {
                     // The message is still on the relay, or will be sent again.
                 }
@@ -91,14 +97,21 @@ class CollaborationManager(
         }
     }
 
-    /** Invites [people] to a wallet that needs [threshold] of everyone, me included. */
-    suspend fun invite(walletName: String, threshold: Int, people: List<ParticipantId>, lifetime: Duration = 30.minutes): SessionId {
+    /**
+     * Invites [people] to a wallet that needs [threshold] of everyone, me included. Its messages all go through [relay].
+     * Each invitation is left where that person looks for them, if [inboxes] says so, and otherwise at [relay] too.
+     */
+    suspend fun invite(
+        walletName: String, threshold: Int, people: List<ParticipantId>, lifetime: Duration = 30.minutes,
+        relay: String? = null, inboxes: Map<ParticipantId, String> = emptyMap(),
+    ): SessionId {
         val now = clock()
-        val terms = WalletTerms(walletName, threshold, listOf(self) + people, network, now, now + lifetime.inWholeMilliseconds)
+        val terms = WalletTerms(walletName, threshold, listOf(self) + people, network, now, now + lifetime.inWholeMilliseconds, relay)
         terms.problem()?.let { throw IllegalArgumentException("$it") }
         require(lifetime.isPositive() && lifetime <= MAX_LIFETIME)
         val session = CollaborationSession(SessionId.random(), CollaborationSessionType.WALLET_CREATION, INVITING, self, terms, setOf(self))
-        change { it.with(session).tellOthers(session, INVITATION, terms) }
+        val invitations = session.others.map { outgoing(session.id, it, INVITATION, terms).copy(relay = inboxes[it] ?: relay) }
+        change { it.with(session).copy(outbox = it.outbox + invitations) }
         return session.id
     }
 
@@ -164,6 +177,11 @@ class CollaborationManager(
         if (session.state != IN_PROGRESS || session.isReady) this else fail(session, error, by = self, reason = reason)
     }
 
+    /** Leaves a finished wallet's messages at another relay from now on. They only arrive once everyone in it has done the same. */
+    suspend fun move(id: SessionId, relay: String) = changeSession(id) { session ->
+        if (session.canPay && transport.isRelay(relay)) with(session.copy(terms = session.terms.copy(relay = relay))) else this
+    }
+
     /** Hides a session that is over. */
     suspend fun dismiss(id: SessionId) = changeSession(id) { session ->
         if (session.state.isOver) with(session.copy(isDismissed = true)) else this
@@ -179,7 +197,7 @@ class CollaborationManager(
         val new = action(old.withoutExpired())
         if (new != old) repository.save(new)
         // Those that are over too: someone may still be waiting for a confirmation.
-        val live = new.sessions.filter { new.isOpen(it) }.associate { it.id to it.others.toSet() }
+        val live = new.sessions.filter { new.isOpen(it) }.associate { it.id to Followed(it.others.toSet(), it.terms.relay) }
         if (live != followed) transport.follow(live)
         followed = live
         if (new == book) return@withLock
@@ -216,18 +234,21 @@ class CollaborationManager(
 
     private suspend fun sendWhatIsDue(): Duration {
         change { it }
-        val due = lock.withLock { book!!.outbox.filter { it.dueAt <= clock() } }
-        coroutineScope { for (message in due) launch { send(message) } }
+        val due = lock.withLock {
+            val relays = book!!.sessions.associate { it.id to it.terms.relay }
+            book!!.outbox.filter { it.dueAt <= clock() }.map { it to if (it.type == INVITATION && it.relay != null) it.relay else relays[it.session] }
+        }
+        coroutineScope { for ((message, relay) in due) launch { send(message, relay) } }
         val next = lock.withLock {
             book!!.outbox.map { it.dueAt } + book!!.sessions.map { it.closesAt }.filter { it > clock() }
         }.minOrNull() ?: return MAX_PAUSE
         return (next - clock()).milliseconds.coerceIn(1.milliseconds, MAX_PAUSE)
     }
 
-    private suspend fun send(message: Outgoing) {
+    private suspend fun send(message: Outgoing, relay: String?) {
         val isSent = try {
             val payload = message.payload.encodeToByteArray()
-            transport.send(message.recipient, TransportMessage(message.id, message.session, payload, message.type == INVITATION))
+            transport.send(message.recipient, TransportMessage(message.id, message.session, payload, message.type == INVITATION), relay)
             true
         } catch (e: CancellationException) {
             throw e
@@ -258,14 +279,14 @@ class CollaborationManager(
     private suspend fun handle(received: ReceivedMessage) {
         val message = received.message
         val envelope = Envelope.decode(message.payload)?.takeIf { it.network == network } ?: return
-        change { it.apply(received.authenticatedSender, message, envelope) }
+        change { it.apply(received.authenticatedSender, message, envelope, received.relay) }
     }
 
-    private fun Snapshot.apply(sender: ParticipantId, message: TransportMessage, envelope: Envelope): Snapshot {
+    private fun Snapshot.apply(sender: ParticipantId, message: TransportMessage, envelope: Envelope, relay: String?): Snapshot {
         val session = session(message.sessionId)
         if (session == null) {
             // Anything but an invitation has to wait until the invitation has arrived. Without a confirmation, it is sent again.
-            val new = envelope.takeIf { it.type == INVITATION }?.let { invitation(sender, message.sessionId, it) } ?: return this
+            val new = envelope.takeIf { it.type == INVITATION }?.let { invitation(sender, message.sessionId, it, relay) } ?: return this
             return with(new).confirm(sender, message)
         }
         if (sender !in session.others || !isOpen(session)) return this
@@ -309,9 +330,13 @@ class CollaborationManager(
         }.confirm(sender, message)
     }
 
-    /** Null unless it is a sound invitation from the person who sent it, to me, for this network. */
-    private fun Snapshot.invitation(sender: ParticipantId, id: SessionId, envelope: Envelope): CollaborationSession? {
-        val terms = envelope.read<WalletTerms>() ?: return null
+    /**
+     * Null unless it is a sound invitation from the person who sent it, to me, for this network. One that names no relay
+     * comes from an older app, which only knows the one where it left the invitation.
+     */
+    private fun Snapshot.invitation(sender: ParticipantId, id: SessionId, envelope: Envelope, relay: String?): CollaborationSession? {
+        val terms = envelope.read<WalletTerms>()?.let { it.copy(relay = it.relay ?: relay) } ?: return null
+        if (terms.relay?.let(transport::isRelay) == false) return null
         val now = clock()
         val isMine = terms.participants.firstOrNull() == sender && self in terms.participants && sender != self
         val isTimely = terms.expiresAt > now && terms.expiresAt <= now.after(MAX_LIFETIME + CLOCK_DIFFERENCE)

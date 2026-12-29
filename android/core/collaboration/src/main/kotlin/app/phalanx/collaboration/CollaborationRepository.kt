@@ -21,6 +21,8 @@ data class Outgoing(
     val payload: String,
     /** Replaced by the next one. */
     val isLetter: Boolean = false,
+    /** Where to leave an invitation. Everything else goes to the session's relay. */
+    val relay: String? = null,
     val timesSent: Int = 0,
     val dueAt: Long = 0,
 )

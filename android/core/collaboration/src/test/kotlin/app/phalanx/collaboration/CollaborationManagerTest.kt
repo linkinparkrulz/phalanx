@@ -35,7 +35,7 @@ class CollaborationManagerTest {
     private val relay = InMemoryRelay()
 
     /** One phone. It can be switched off and on again, keeping only what it saved. */
-    private inner class Phone(val scope: TestScope, name: String, val network: String = "testnet4") {
+    private inner class Phone(val scope: TestScope, name: String, val connect: () -> InMemoryTransport = { InMemoryTransport(ParticipantId(name), relay) }) {
         val id = ParticipantId(name)
         val storage = InMemoryRepository()
         lateinit var transport: InMemoryTransport
@@ -51,8 +51,8 @@ class CollaborationManagerTest {
         }
 
         fun on() {
-            transport = InMemoryTransport(id, relay)
-            manager = CollaborationManager(id, network, transport, storage) { START + scope.currentTime }
+            transport = connect()
+            manager = CollaborationManager(id, "testnet4", transport, storage) { START + scope.currentTime }
             job = scope.backgroundScope.launch {
                 launch { manager.run() }
                 manager.sessions.collect { sessions -> sessions.forEach { makeWallet(it.id) } }
@@ -131,6 +131,24 @@ class CollaborationManagerTest {
         pass()
         people.charlie.manager.accept(id)
         pass(2.minutes)
+        assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
+    }
+
+    /** A relay forgets a message within minutes, so only what is sent again can reach a phone that was closed for longer. */
+    @Test fun `a phone that was closed catches up once it is open, although the relay has forgotten everything`() = test { people ->
+        var isCharlieOpen = false
+        relay.deliver = { if (it.recipient == people.charlie.id && !isCharlieOpen) emptyList() else listOf(it) }
+        people.charlie.off()
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        pass(20.minutes)
+        isCharlieOpen = true
+        people.charlie.on()
+        pass(91.seconds)
+        assertEquals(AWAITING_REVIEW, people.charlie.state(id))
+        people.charlie.manager.accept(id)
+        pass(91.seconds)
         assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
     }
 
@@ -427,6 +445,64 @@ class CollaborationManagerTest {
         forge(people.alice.id, Broadcast(print, "not an ID"))
         pass()
         assertTrue(people.bob.session(id)!!.broadcasts.isEmpty())
+    }
+
+    /** Everyone looks for invitations somewhere else. */
+    @Test fun `a wallet's messages go through the relay that its invitation names, until everyone moves`() = runTest {
+        val relays = listOf("a", "b", "c", "d").map(::InMemoryRelay)
+        val (a, b, c, d) = relays
+        fun transport(name: String, first: InMemoryRelay) = InMemoryTransport(ParticipantId(name), first, *(relays - first).toTypedArray())
+        val people = People(Phone(this, "alice", { transport("alice", a) }), Phone(this, "bob", { transport("bob", b) }), Phone(this, "charlie", { transport("charlie", c) }))
+        val id = people.alice.manager.invite("Family Vault", 2, listOf(people.bob.id, people.charlie.id), relay = "a", inboxes = mapOf(people.bob.id to "b", people.charlie.id to "c"))
+        pass()
+        assertEquals(listOf("a", "a", "a"), people.all.map { it.session(id)!!.terms.relay })
+        people.bob.manager.accept(id)
+        people.charlie.manager.accept(id)
+        pass()
+        assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
+        assertTrue((b.posts.value + c.posts.value).all { type(it) == CollaborationMessageType.INVITATION })
+
+        suspend fun letters(text: String): Int {
+            people.alice.manager.exchange(id, emptySet(), mapOf(people.bob.id to text.encodeToByteArray()))
+            pass(2.minutes)
+            return people.bob.session(id)!!.letters.size
+        }
+        people.alice.manager.move(id, "nowhere")
+        assertEquals("a", people.alice.session(id)!!.terms.relay)
+        val before = letters("one")
+        people.alice.manager.move(id, "d")
+        assertEquals("Bob still looks at the old one", before, letters("two"))
+        people.bob.manager.move(id, "d")
+        pass(2.minutes)
+        assertEquals(before + 1, people.bob.session(id)!!.letters.size)
+        assertTrue(people.alice.storage.saved.outbox.isEmpty())
+        assertTrue(d.posts.value.isNotEmpty())
+    }
+
+    @Test fun `sessions saved without a relay stay at the one that was used then`() = test { people ->
+        val id = finished(people)
+        assertFalse("not saved while it is empty, so older snapshots are the same", "relay" in Json.encodeToString(Snapshot.serializer(), people.bob.storage.saved))
+        val print = people.bob.session(id)!!.fingerprint
+        people.bob.manager.open("old")
+        people.bob.manager.open("new")
+        assertEquals("old", people.bob.storage.saved.sessions.single().terms.relay)
+        assertEquals("others can't tell", print, people.bob.session(id)!!.fingerprint)
+    }
+
+    @Test fun `an invitation without a relay means the one where it was left, and one with nonsense is ignored`() = runTest {
+        val home = InMemoryRelay("home")
+        val bob = Phone(this, "bob", { InMemoryTransport(ParticipantId("bob"), home) })
+        fun invite(relay: String?) {
+            val terms = WalletTerms("Vault", 2, listOf("alice", "bob").map(::ParticipantId), "testnet4", START, START + 60_000, relay)
+            val payload = Envelope.of(CollaborationMessageType.INVITATION, "testnet4", terms).encode()
+            home.put(InMemoryRelay.Post(ParticipantId("alice"), bob.id, TransportMessage(MessageId.random(), SessionId.random(), payload, true)))
+        }
+        invite("nonsense")
+        pass()
+        assertTrue(bob.manager.sessions.value.isEmpty())
+        invite(null)
+        pass()
+        assertEquals("home", bob.manager.sessions.value.single().terms.relay)
     }
 
     @Test fun `two sessions at once stay apart`() = test { people ->

@@ -3,6 +3,7 @@ package app.phalanx.soroban
 import app.phalanx.collaboration.CollaborationManager
 import app.phalanx.collaboration.CollaborationRepository
 import app.phalanx.collaboration.CollaborationState
+import app.phalanx.collaboration.Followed
 import app.phalanx.collaboration.MessageId
 import app.phalanx.collaboration.ParticipantId
 import app.phalanx.collaboration.ReceivedMessage
@@ -11,9 +12,13 @@ import app.phalanx.collaboration.Snapshot
 import app.phalanx.collaboration.TransportException
 import app.phalanx.collaboration.TransportMessage
 import app.phalanx.collaboration.TransportState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -38,13 +43,20 @@ class AshigaruSorobanTransportTest {
     private val charlie = identity(3)
 
     private fun transport(who: PayNymIdentity, vararg peers: PayNymIdentity, network: SorobanConfiguration = configuration) =
-        AshigaruSorobanTransport(who, soroban, network).apply { follow(mapOf(session to peers.map { it.id }.toSet())) }
+        AshigaruSorobanTransport(who, { soroban }, network).apply {
+            lookAt(listOf(HOME))
+            follow(mapOf(session to Followed(peers.map { it.id }.toSet())))
+        }
 
     private fun message(text: String = "hello", isFirstContact: Boolean = false) =
         TransportMessage(MessageId.random(), session, text.encodeToByteArray(), isFirstContact)
 
     private fun next(transport: AshigaruSorobanTransport): ReceivedMessage? =
-        runBlocking { withTimeoutOrNull(1.seconds) { transport.receive().first() } }
+        runBlocking {
+            val first = CompletableDeferred<ReceivedMessage>()
+            val job = launch { transport.receive { first.complete(it) } }
+            withTimeoutOrNull(1.seconds) { first.await() }.also { job.cancelAndJoin() }
+        }
 
     /** What [sender] would post, as a board and a note. Nothing stays on the relay. */
     private fun note(sender: PayNymIdentity, recipient: PayNymIdentity, isFirstContact: Boolean = false, network: SorobanConfiguration = configuration) = runBlocking {
@@ -65,7 +77,7 @@ class AshigaruSorobanTransportTest {
             transport(alice).send(bob.id, sent)
             transport(charlie).send(bob.id, message("hi", isFirstContact))
             val got = mutableListOf<ReceivedMessage>()
-            val job = launch(Dispatchers.Default) { transport(bob, alice, charlie).receive().collect { synchronized(got) { got += it } } }
+            val job = launch(Dispatchers.Default) { transport(bob, alice, charlie).receive { synchronized(got) { got += it } } }
             withTimeout(10.seconds) { while (soroban.boards.values.any { it.isNotEmpty() }) kotlinx.coroutines.delay(10) }
             job.cancel()
             val (first, second) = got
@@ -111,23 +123,51 @@ class AshigaruSorobanTransportTest {
 
     @Test fun `a message that couldn't be handled stays`() = runBlocking {
         transport(alice).send(bob.id, message())
-        val result = runCatching { transport(bob, alice).receive().collect { throw java.io.IOException("disk full") } }
+        val result = runCatching { transport(bob, alice).receive { throw java.io.IOException("disk full") } }
         assertTrue(result.isFailure)
         assertEquals("hello", next(transport(bob, alice))!!.message.payload.decodeToString())
     }
 
     @Test fun `the connection's state is visible`() = runBlocking {
         val transport = transport(alice, bob)
-        assertEquals(TransportState.DISCONNECTED, transport.connectionState.value)
-        transport.connect()
-        assertEquals(TransportState.CONNECTED, transport.connectionState.value)
+        fun state() = transport.connections.value[HOME]
+        assertNull(state())
+        transport.send(bob.id, message())
+        assertEquals(TransportState.CONNECTED, state())
         soroban.isDown = true
         assertTrue(runCatching { transport.send(bob.id, message()) }.exceptionOrNull() is TransportException)
-        assertEquals(TransportState.DEGRADED, transport.connectionState.value)
-        val job = launch(Dispatchers.Default) { transport.receive().collect {} }
-        withTimeout(5.seconds) { transport.connectionState.first { it == TransportState.ERROR } }
+        assertEquals(TransportState.DEGRADED, state())
+        val job = launch(Dispatchers.Default) { transport.receive {} }
+        withTimeout(5.seconds) { transport.connections.first { it[HOME] == TransportState.ERROR } }
         soroban.isDown = false
-        withTimeout(5.seconds) { transport.connectionState.first { it == TransportState.CONNECTED } }
+        withTimeout(5.seconds) { transport.connections.first { it[HOME] == TransportState.CONNECTED } }
+        job.cancel()
+    }
+
+    @Test fun `it listens at several relays, and one that is down doesn't hold up the others`() = runBlocking {
+        val all = listOf("mine", "earlier", "wallet", "dead").associateWith { FakeSoroban() }
+        all.getValue("dead").isDown = true
+        fun transport(who: PayNymIdentity) = AshigaruSorobanTransport(who, { all[it] }, configuration)
+        val other = SessionId.random()
+        val bobs = transport(bob).apply {
+            lookAt(listOf("mine", "earlier"))
+            follow(mapOf(other to Followed(setOf(alice.id), "dead")))
+        }
+        val got = MutableStateFlow<List<Pair<String, String?>>>(emptyList())
+        val job = launch(Dispatchers.Default) { bobs.receive { new -> got.update { it + (new.message.payload.decodeToString() to new.relay) } } }
+        val alices = transport(alice)
+        assertFalse(alices.isRelay("nowhere"))
+        assertTrue(runCatching { alices.send(bob.id, message(), "nowhere") }.exceptionOrNull() is TransportException)
+        alices.send(bob.id, message("one", isFirstContact = true), "mine")
+        alices.send(bob.id, message("two", isFirstContact = true), "earlier")
+        withTimeout(10.seconds) { got.first { it.toSet() == setOf("one" to "mine", "two" to "earlier") } }
+        // A session that begins while it listens.
+        alices.send(bob.id, message("three"), "wallet")
+        bobs.follow(mapOf(other to Followed(setOf(alice.id), "dead"), session to Followed(setOf(alice.id), "wallet")))
+        withTimeout(10.seconds) { got.first { ("three" to "wallet") in it } }
+        withTimeout(10.seconds) { bobs.connections.first { it["dead"] == TransportState.ERROR && it["wallet"] == TransportState.CONNECTED } }
+        bobs.follow(emptyMap())
+        withTimeout(10.seconds) { bobs.connections.first { it.keys == setOf("mine", "earlier") } }
         job.cancel()
     }
 
@@ -147,7 +187,7 @@ class AshigaruSorobanTransportTest {
                 override suspend fun load() = saved
                 override suspend fun save(snapshot: Snapshot) { saved = snapshot }
             }
-            CollaborationManager(person.id, "testnet4", AshigaruSorobanTransport(person, soroban, configuration), storage)
+            CollaborationManager(person.id, "testnet4", AshigaruSorobanTransport(person, { soroban }, configuration).apply { lookAt(listOf(HOME)) }, storage)
         }
         managers.values.forEach { launch(Dispatchers.Default) { it.run() } }
         val id = managers.getValue(alice).invite("Family Vault", 2, listOf(bob.id, charlie.id))
@@ -159,5 +199,9 @@ class AshigaruSorobanTransportTest {
             for (manager in managers.values) manager.sessions.first { it.single().state == CollaborationState.IN_PROGRESS }
         }
         coroutineContext.cancelChildren()
+    }
+
+    private companion object {
+        const val HOME = "home"
     }
 }

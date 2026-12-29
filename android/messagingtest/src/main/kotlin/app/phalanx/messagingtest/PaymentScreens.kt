@@ -48,9 +48,13 @@ private fun groups(address: String) = address.chunked(4).joinToString(" ")
 @Composable
 internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
     BodyText(
-        "A Dojo is a Bitcoin server. It finds the wallet's coins and sends its payments, always through Tor. Its owner sees which " +
-            "addresses belong to the wallet. Each person can use another one.",
+        "A Dojo is a Bitcoin server. It finds your wallets' coins, sends payments, and passes on messages through its Soroban, always " +
+            "over Tor. Its owner sees which addresses belong together. Each person can use another one, and you can change it later.",
     )
+    if (screen.isConnecting) {
+        LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Connecting. This can take two minutes")
+        return
+    }
     if (screen.isSearching) {
         LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking testnet Dojos. This can take two minutes")
     } else {
@@ -58,17 +62,24 @@ internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
     }
     if (screen.servers.isNotEmpty()) {
         Section("From Dojo Bay") {
-            for (server in screen.servers.filter { it.findsCoins }) NavigationRow(server.name, "Finds coins on Testnet4", icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
-            for (server in screen.servers.filterNot { it.findsCoins }) DetailRow(server.name, "Can't find coins now")
+            for (server in screen.servers.sortedByDescending { it.findsCoins }) {
+                val text = when {
+                    server.findsCoins && server.relay != null -> "Finds coins and passes on messages"
+                    server.findsCoins -> "Finds coins. Another Dojo's Soroban will pass on messages"
+                    server.relay != null -> "Passes on messages, but can't find coins right now"
+                    else -> null
+                }
+                if (text == null) DetailRow(server.name, "Not working now") else NavigationRow(server.name, text, icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
+            }
         }
         if (!screen.isSearching && screen.servers.none { it.findsCoins }) {
-            BodyText("None of these Dojos can find coins right now. Try again later, or use your own.")
+            BodyText("None of these can find coins right now. That can change within minutes. You can still make a wallet, and change the Dojo later.")
         }
     }
     var text by rememberSaveable { mutableStateOf("") }
     AppTextField(
         text, { text = it }, "Or paste your own Dojo's pairing details", technical = true, singleLine = false,
-        support = "In its maintenance tool, open Pairing and copy the text.",
+        support = "In its maintenance tool, open Pairing and copy the text. If it shares no Soroban, one from Dojo Bay is used.",
     )
     SecondaryButton("Use this Dojo", { actions.useDojo(text) }, enabled = text.isNotBlank())
 }
@@ -139,7 +150,7 @@ internal fun ColumnScope.NewPaymentPage(session: CollaborationSession, draft: Dr
             )
         }
     }
-    BodyText("They need version 0.3 of this app, and to listen at the same time as you.")
+    BodyText("They need version 0.3 or newer of this app, and to have it open at the same time as you.")
     val value = AmountFormat.parse(sats, Denomination.Sats)?.value
     val rate = fee.trim().toLongOrNull()
     PrimaryButton(
@@ -205,9 +216,7 @@ internal fun ColumnScope.PaymentPage(session: CollaborationSession, payment: Sha
             ParticipantRow(screen.title(ParticipantId(person), session), person, short(person), text, tone)
         }
     }
-    if (!screen.isListening && payment.stage in setOf(PaymentStage.ASKS_ME, PaymentStage.WAITING)) {
-        StatusBanner("Not listening", "Nothing is sent or received until you listen.", Tone.Warning, action = "Listen", onAction = { actions.listen(true) })
-    }
+    if (payment.stage in setOf(PaymentStage.ASKS_ME, PaymentStage.WAITING)) ListeningBanner(screen, actions)
     when (payment.stage) {
         PaymentStage.ASKS_ME -> ButtonPair(
             { SecondaryButton("Refuse", { actions.refuse(session.id, id) }, it) },

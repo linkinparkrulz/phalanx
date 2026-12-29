@@ -1,6 +1,7 @@
 package app.phalanx.soroban
 
 import app.phalanx.collaboration.CollaborationTransport
+import app.phalanx.collaboration.Followed
 import app.phalanx.collaboration.MessageId
 import app.phalanx.collaboration.ParticipantId
 import app.phalanx.collaboration.ReceivedMessage
@@ -14,17 +15,22 @@ import com.samourai.soroban.client.meeting.SorobanMessageWithSender
 import com.samourai.soroban.client.rpc.RpcMode
 import com.samourai.wallet.bip47.rpc.PaymentCode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Real messages between payment codes over Soroban, with Ashigaru's own client: its encryption, its "message with
@@ -35,58 +41,84 @@ import java.util.Base64
  *   code is readable on it.
  * - One board for each person in a session. Its name follows from the session's secret ID, and nothing on it says who
  *   wrote it.
+ *
+ * Sorobans don't reliably pass notes on to each other, so each session has its own relay, and each person has theirs for
+ * invitations. This listens at all of them at once, so a relay that is down doesn't hold up the others.
  */
 class AshigaruSorobanTransport(
     private val identity: PayNymIdentity,
-    http: SorobanHttp,
+    private val relays: SorobanRelays,
     private val configuration: SorobanConfiguration,
 ) : CollaborationTransport {
-    private val client = SorobanClient(http)
-    private val state = MutableStateFlow(TransportState.DISCONNECTED)
-    override val connectionState = state.asStateFlow()
+    private val states = MutableStateFlow<Map<String, TransportState>>(emptyMap())
+    override val connections = states.asStateFlow()
 
-    @Volatile private var followed: Map<SessionId, Set<ParticipantId>> = emptyMap()
-    @Volatile private var failures = 0
+    /** Where I look for invitations. The first is the one on my card, and the rest are from before. */
+    private val inboxes = MutableStateFlow<List<String>>(emptyList())
+    private val followed = MutableStateFlow<Map<SessionId, Followed>>(emptyMap())
+    private val known = ConcurrentHashMap<String, Relay>()
+
+    private class Relay(val address: String, val client: SorobanClient) {
+        @Volatile var failures = 0
+    }
 
     /** Notes that turned out to be useless, so that each is only looked at once. */
-    private val useless = object : LinkedHashSet<String>() {
+    private val useless = Collections.synchronizedSet(object : LinkedHashSet<String>() {
         override fun add(element: String) = super.add(element).also { if (size > MAX_USELESS) remove(first()) }
+    })
+
+    /** Looks for invitations at [relays] from now on. New ones are expected at the first. */
+    fun lookAt(relays: List<String>) {
+        inboxes.value = relays
     }
 
-    /** Asks the relay for the inbox, to see if it answers. */
-    override suspend fun connect() {
-        state.value = TransportState.CONNECTING
-        failures = 0
-        client.list(inbox(identity.id)).also { worked() }
+    override fun isRelay(relay: String) = relay.length <= MAX_ADDRESS_CHARS && relays.at(relay) != null
+
+    private fun relay(address: String?): Relay {
+        val name = address ?: inboxes.value.firstOrNull() ?: throw TransportException("No relay is chosen")
+        return known.getOrPut(name) { Relay(name, SorobanClient(relays.at(name) ?: throw TransportException("Not a relay's address"))) }
     }
 
-    override suspend fun disconnect() {
-        state.value = TransportState.DISCONNECTED
-    }
-
-    override suspend fun send(recipient: ParticipantId, message: TransportMessage): TransportReceipt {
+    override suspend fun send(recipient: ParticipantId, message: TransportMessage, relay: String?): TransportReceipt {
+        val at = relay(relay)
         val note = withContext(Dispatchers.Default) { encrypt(recipient, message) }
         val board = if (message.isFirstContact) inbox(recipient) else board(message.sessionId, recipient)
-        tracked { client.add(board, note, RpcMode.NORMAL) }
+        tracked(at) { at.client.add(board, note, RpcMode.NORMAL) }
         return TransportReceipt(message.id, System.currentTimeMillis())
     }
 
-    override fun follow(sessions: Map<SessionId, Set<ParticipantId>>) {
-        followed = sessions
+    override fun follow(sessions: Map<SessionId, Followed>) {
+        followed.value = sessions
     }
 
-    // Without flowOn: its buffer would let a note be deleted before the collector has saved what it says.
-    override fun receive(): Flow<ReceivedMessage> = flow {
+    override suspend fun receive(handle: suspend (ReceivedMessage) -> Unit): Nothing = coroutineScope {
+        val listening = mutableMapOf<String, Job>()
+        combine(inboxes, followed) { inboxes, sessions -> (inboxes + sessions.values.mapNotNull { it.relay }).toSet() }.collect { wanted ->
+            for (address in listening.keys - wanted) {
+                listening.remove(address)?.cancel()
+                states.update { it - address }
+            }
+            for (address in wanted - listening.keys) listening[address] = launch { listen(relay(address), handle) }
+        }
+        awaitCancellation()
+    }
+
+    private suspend fun listen(relay: Relay, handle: suspend (ReceivedMessage) -> Unit) {
+        relay.failures = 0
+        states.update { it + (relay.address to TransportState.CONNECTING) }
         while (true) {
-            read(inbox(identity.id)) { openFirstContact(it) }
-            for ((session, people) in followed) read(board(session, identity.id)) { open(it, session, people) }
-            delay(configuration.pollEvery * (1 + minOf(failures, 5)))
+            if (relay.address in inboxes.value) read(relay, inbox(identity.id), handle) { openFirstContact(it) }
+            for ((session, others) in followed.value) {
+                if ((others.relay ?: inboxes.value.firstOrNull()) != relay.address) continue
+                read(relay, board(session, identity.id), handle) { open(it, session, others.people) }
+            }
+            delay(configuration.pollEvery * (1 + minOf(relay.failures, 5)))
         }
     }
 
-    private suspend fun FlowCollector<ReceivedMessage>.read(board: String, open: (String) -> ReceivedMessage?) {
+    private suspend fun read(relay: Relay, board: String, handle: suspend (ReceivedMessage) -> Unit, open: (String) -> ReceivedMessage?) {
         val notes = try {
-            tracked { client.list(board) }
+            tracked(relay) { relay.client.list(board) }
         } catch (_: TransportException) {
             return
         }
@@ -97,30 +129,28 @@ class AshigaruSorobanTransport(
                 useless += note
                 continue
             }
-            emit(message)
+            handle(ReceivedMessage(message.authenticatedSender, message.message, relay.address))
             // As Ashigaru does. If this fails, the note comes again and is recognised by its message ID.
             try {
-                client.remove(board, note)
+                relay.client.remove(board, note)
             } catch (_: TransportException) {
             }
         }
     }
 
-    private suspend fun <T> tracked(action: suspend () -> T): T = try {
-        action().also { worked() }
+    private suspend fun <T> tracked(relay: Relay, action: suspend () -> T): T = try {
+        action().also {
+            relay.failures = 0
+            states.update { it + (relay.address to TransportState.CONNECTED) }
+        }
     } catch (e: TransportException) {
-        failures++
-        state.value = when {
-            failures >= 3 -> TransportState.ERROR
-            state.value == TransportState.CONNECTED -> TransportState.DEGRADED
-            else -> state.value
+        relay.failures++
+        states.update {
+            val old = it[relay.address] ?: TransportState.CONNECTING
+            val new = if (relay.failures >= 3) TransportState.ERROR else if (old == TransportState.CONNECTED) TransportState.DEGRADED else old
+            it + (relay.address to new)
         }
         throw e
-    }
-
-    private fun worked() {
-        failures = 0
-        state.value = TransportState.CONNECTED
     }
 
     private fun encrypt(recipient: ParticipantId, message: TransportMessage): String {
@@ -193,5 +223,6 @@ class AshigaruSorobanTransport(
         val json = Json { ignoreUnknownKeys = true }
         const val MAX_NOTE_CHARS = 256 * 1024
         const val MAX_USELESS = 1000
+        const val MAX_ADDRESS_CHARS = 200
     }
 }

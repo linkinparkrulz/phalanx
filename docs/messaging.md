@@ -95,14 +95,37 @@ The cryptography is all in [the signing library](signing-library.md). `WalletCre
 
 The session's file and the letters in it are encrypted with a Keystore key. Shares are only in the signing library's own storage.
 
-## One Soroban for everyone
+## Which Soroban
 
-Everybody in a session has to use the same Soroban. Ashigaru does this too: its online Cahoots always uses one fixed address
-for both people. The testnet Dojos' Sorobans don't pass notes on to each other ([more](dojo-connection.md)), so using "your own Dojo's"
-only works if both use the same Dojo.
+The testnet Dojos' Sorobans don't pass notes on to each other ([more](dojo-connection.md)), so everybody in a session has to use the same one.
+Ashigaru's online Cahoots always uses one fixed address for this. Here, people only connect to a Dojo, and the rest follows:
 
-In the test app, a person's card names their Soroban and the first card you add chooses yours. It can be any Soroban with an onion
-address, and has nothing to do with the Dojo that a wallet uses. The app has no built-in one. Ashigaru's public Soroban isn't used for tests.
+1. **Connecting to a Dojo is the first step in the app.** It also chooses your Soroban: the Dojo's own if it shares one that works.
+   Otherwise the app takes the first one on Dojo Bay that answers, and says that it isn't your Dojo's. On 2026-12-28 there were
+   times when the only testnet Dojo that found coins shared none. A Dojo that can't find coins right now can be chosen for its Soroban.
+2. **Your card names your Soroban**, and that is where you look for invitations. An invitation is left there, wherever its sender's is.
+3. **The invitation names the inviter's Soroban**, and all other messages of that wallet go through it. A phone listens at every
+   Soroban that it needs, at the same time, so people with different Dojos can share a wallet.
+
+So a wallet doesn't depend on anyone's choice of Dojo. Changing the Dojo changes your card and your new wallets, and the app keeps looking for
+invitations at the last three Sorobans, for people who still have an old card. If a wallet's Soroban is gone for good, its
+members can choose another one on the wallet's page, but **everyone has to choose the same one**.
+
+The Dojo and the Soroban stay separate in the code: `core/collaboration` only knows a relay's address, as text. Any Soroban with an onion
+address can be chosen by hand. The app has no built-in one, and Ashigaru's public Soroban isn't used for tests.
+
+The relay isn't part of the hash of the terms. An inviter who names different ones to different people only gets phones that never hear
+from each other, and an older app can still take part if it uses the same Soroban. Test apps before 0.4 know one Soroban for
+everything. Wallets made with them stay on the one that was chosen when 0.4 was first opened.
+
+## Listening
+
+The app listens by itself from the moment it is connected to a Dojo, and again each time it is opened. Its owner can switch that off,
+and it then stays off. If Tor doesn't connect, it tries again after 5 seconds, and then up to a minute apart. It only says something when messages
+don't get through. A notification keeps it running behind other apps. **Swiping the app away or restarting the phone ends it** until the app is opened.
+
+A phone that was closed gets what it missed within about 90 seconds of being opened, because the senders repeat it. **The sender's app has to
+be open too**, since a Soroban forgets notes within minutes. There is no push service.
 
 ## What Soroban does and doesn't do
 
@@ -121,7 +144,8 @@ Read in and tried on version 0.4.2 (commit e1b826e):
 
 It can't read, forge or alter messages. It **can** see who invites whom, when and how often phones ask, and which boards belong to
 one connection. It can drop or delay everything, which looks the same as a person who doesn't answer. Someone who knows your payment
-code can delete notes from your inbox or fill it.
+code can delete notes from your inbox or fill it. They can also invite you to a wallet on a Soroban of their own, which your phone then asks
+for messages through Tor until the invitation ends.
 
 Still open before this can be used for real money: an independent review, forward secrecy (whoever gets a payment code's key can read notes
 that somebody recorded), and what happens when a phone's clock is wrong by more than 10 minutes.
@@ -135,13 +159,14 @@ that somebody recorded), and what happens when a phone's clock is wrong by more 
 | Real wallets of every size, a restart before and after the shares are saved, a wrong code, different keys for different people | `WalletCreatorTest` |
 | Three programs make a wallet through a real Soroban server, one killed and restarted | `infrastructure/soroban-test/test.sh` |
 | Three identities make a wallet in the app's own code, on a desktop and on Android 8 and 15 | `ThreePhonesTest` |
-| The same over Tor and a real testnet Dojo's Soroban, from an emulator | `PhoneTest`, in the workflow "Real testnet Dojo". Dojos can be down |
+| The same over Tor, after connecting to a real testnet Dojo, from an emulator | `PhoneTest`, in the workflow "Real testnet Dojo". Dojos can be down |
 
 Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one under the same name. `PayNymIdentity` replaces it for this app.
 
 ## Not done yet
 
-- Wallet creation on three real phones. The invitations have worked on real Android over Tor.
+- Wallet creation on three separate phones. It has worked with all three apps on one.
+- Telling the others in a wallet by itself that its Soroban has to change.
 - A backup in this app. Deleting it, or its data, loses that phone's share.
 - Names and pictures from PayNym. The test app draws stand-in frogs, and names come from the cards.
 - Cards as QR codes.

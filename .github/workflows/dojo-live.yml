@@ -48,6 +48,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Install Rust and the Android compiler
+        # Takes a minute or two. It once hung until the runner was lost, 45 minutes later.
+        timeout-minutes: 10
         run: |
           (cd ../rust && (rustup show active-toolchain || rustup toolchain install))
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null

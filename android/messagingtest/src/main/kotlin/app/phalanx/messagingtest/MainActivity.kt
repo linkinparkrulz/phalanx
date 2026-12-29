@@ -20,6 +20,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.Tor
+import app.phalanx.proposals.PaymentStage
 import app.phalanx.signer.VaultStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -61,10 +62,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             val phone = viewModel<PhoneModel>().phone
             val screen by phone.screen.collectAsStateWithLifecycle()
-            // In its deep sleep, a phone stops all apps from using the network.
-            LaunchedEffect(screen.isListening) {
-                if (screen.isListening) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // In its deep sleep, a phone stops all apps from using the network. So it stays awake while others are expected to answer.
+            val isAwaited = screen.isListening && (screen.sessions.any { !it.state.isOver } || screen.payments.values.any { wallet -> wallet.payments.any { it.stage == PaymentStage.WAITING } })
+            LaunchedEffect(isAwaited) {
+                if (isAwaited) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            // Android only lets an app that is on screen start this, and listening can begin a moment before that.
+            LaunchedEffect(screen.isListening) {
+                if (screen.isListening) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { ListeningService.set(applicationContext, true) }
             }
             // A payment to the wallet should show up without a tap, also after a look at another app.
             val wallet = (screen.page as? Page.Session)?.id
@@ -77,7 +83,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             PhalanxTheme(notice = NOTICE) {
-                BackHandler(enabled = screen.page !in setOf(Page.Opening, Page.Name, Page.Home), onBack = phone::back)
+                val isFirst = screen.page in setOf(Page.Opening, Page.Name, Page.Home) || screen.page == Page.Dojo && !screen.isSetUp
+                BackHandler(enabled = !isFirst, onBack = phone::back)
                 TestApp(screen, Actions(phone, ::share))
             }
         }

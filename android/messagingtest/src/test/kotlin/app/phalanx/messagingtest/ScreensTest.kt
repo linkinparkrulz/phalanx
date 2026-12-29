@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -91,7 +92,7 @@ class ScreensTest {
     private val bob = Card("Bob", "PM8TB" + "J".repeat(111), relay)
     private val charlie = Card("Charlie", "PM8TC" + "K".repeat(111), relay)
     private val home = Screen(
-        Page.Home, alice, listOf(bob, charlie), isListening = true, tor = TorState.On(InetSocketAddress(0)), relay = TransportState.CONNECTED,
+        Page.Home, alice, listOf(bob, charlie), isListening = true, tor = TorState.On(InetSocketAddress(0)), connections = mapOf(relay to TransportState.CONNECTED), dojo = "abcdef…wxyz.onion",
     )
 
     private fun session(state: CollaborationState, self: Card, vararg accepted: Card): CollaborationSession {
@@ -112,7 +113,7 @@ class ScreensTest {
         compose.onRoot().captureRoboImage("build/screens/$name.png")
     }
 
-    private fun tap(text: String) = compose.onAllNodesWithText(text).onLast().performScrollTo().performClick()
+    private fun tap(text: String, substring: Boolean = false) = compose.onAllNodesWithText(text, substring = substring).onLast().performScrollTo().performClick()
 
     private fun type(field: String, text: String) = compose.onNode(hasSetTextAction() and hasText(field)).performScrollTo().performTextInput(text)
 
@@ -141,18 +142,48 @@ class ScreensTest {
     @Test fun homePage() {
         show("2-home", home.copy(sessions = listOf(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob))))
         compose.onNodeWithText("2 of 3 accepted").assertExists()
-        compose.onNodeWithText("Listening. You can switch to another app").assertExists()
-        tap("Listen for messages")
+        compose.onNodeWithText("On. You can switch to another app, but don't close this one").assertExists()
+        tap("Messages")
         tap("Create collaborative wallet")
         assertEquals(listOf("listen false", "open NewWallet"), taps)
     }
 
-    @Test fun anotherRelay() {
-        val other = relay.replace("/rpc", "/other/rpc")
-        show("home-another-soroban", home.copy(people = listOf(bob.copy(relay = other)), relay = TransportState.ERROR))
+    @Test fun anotherDojosSoroban() {
+        show("home-another-soroban", home.copy(people = listOf(bob.copy(relay = null)), connections = mapOf(relay to TransportState.ERROR), isRelayBorrowed = true))
         compose.onNodeWithText("The Soroban doesn't answer. Trying again").assertExists()
-        tap("Bob")
-        assertEquals(listOf("relay $other"), taps)
+        compose.onNodeWithText("Not your Dojo's", substring = true).assertExists()
+        compose.onNodeWithText("Ask for a new one", substring = true).assertExists()
+    }
+
+    @Test fun firstStep() {
+        show("2-connect-to-a-dojo", Screen(Page.Dojo, alice.copy(relay = null), servers = listOf(Server("With a Soroban", "one", relay), Server("Without a Soroban", "two", null), Server("No coins", "three", relay, findsCoins = false))))
+        compose.onNodeWithText("Connect to a Dojo").assertExists()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        tap("Without a Soroban")
+        tap("No coins")
+        assertEquals(listOf("dojo two", "dojo three"), taps)
+    }
+
+    @Test fun connecting() {
+        show("connecting-to-a-dojo", Screen(Page.Dojo, alice.copy(relay = null), isConnecting = true))
+        compose.onNodeWithText("Find testnet Dojos").assertDoesNotExist()
+    }
+
+    @Test fun movingAWallet() {
+        val session = session(CollaborationState.COMPLETED, alice, alice, bob, charlie).let { it.copy(terms = it.terms.copy(relay = relay)) }
+        show("move-a-wallet", home.copy(page = Page.Relay(session.id), sessions = listOf(session)))
+        compose.onNodeWithText("Everyone has to change it").assertExists()
+        tap("Use the one on my card", substring = true)
+        assertEquals(listOf("relay $relay"), taps)
+    }
+
+    @Test fun aWalletsSorobanIsDown() {
+        val old = relay.replace("/rpc", "/old/rpc")
+        val session = session(CollaborationState.COMPLETED, alice, alice, bob, charlie).let { it.copy(terms = it.terms.copy(relay = old)) }
+        show("wallet-soroban-down", home.copy(connections = mapOf(relay to TransportState.CONNECTED, old to TransportState.ERROR)).showing(session).making(made))
+        compose.onNodeWithText("This wallet's Soroban doesn't answer").assertExists()
+        tap("Carries this wallet's messages", substring = true)
+        assertEquals(listOf("open ${Page.Relay(session.id)}"), taps)
     }
 
     @Test fun myCard() {
@@ -169,7 +200,7 @@ class ScreensTest {
     }
 
     @Test fun relays() {
-        show("5-soroban", home.copy(page = Page.Relay, servers = listOf(Server("Test Dojo", "pairing", relay), Server("Without a Soroban", "pairing", null))))
+        show("5-soroban", home.copy(page = Page.Relay(), servers = listOf(Server("Test Dojo", "pairing", relay), Server("Without a Soroban", "pairing", null))))
         tap("Find testnet Sorobans")
         tap("Test Dojo")
         assertEquals(listOf("find", "relay $relay"), taps)
@@ -203,9 +234,16 @@ class ScreensTest {
     @Test fun waiting() {
         show("8-waiting", home.copy(isListening = false).showing(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob)))
         compose.onNodeWithText("Waiting for an answer").assertExists()
-        tap("Listen")
+        tap("Turn on")
         tap("Cancel for everyone")
         assertEquals(listOf("listen true", "cancel"), taps)
+    }
+
+    @Test fun noConnection() {
+        val screen = home.copy(tor = TorState.Off, listeningProblem = "Tor isn't connected.")
+        show("no-connection", screen.showing(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob)))
+        compose.onNodeWithText("Messages don't get through").assertExists()
+        compose.onNodeWithText("Turn on").assertDoesNotExist()
     }
 
     @Test fun ready() {
@@ -250,7 +288,7 @@ class ScreensTest {
     @Test fun dojos() {
         show("12-dojo", home.copy(page = Page.Dojo, servers = listOf(Server("Behind", "other", null, findsCoins = false), Server("Test Dojo", "pairing", null))))
         tap("Test Dojo")
-        compose.onNodeWithText("Can't find coins now").assertExists()
+        compose.onNodeWithText("Not working now").assertExists()
         assertEquals(listOf("dojo pairing"), taps)
     }
 

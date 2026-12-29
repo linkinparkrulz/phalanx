@@ -3,7 +3,7 @@
 `features/proposals` pays from a wallet that several phones hold together, on Testnet4 only. One member proposes, enough others approve,
 and the first member's phone sends the signed transaction. The signing library checks and signs, [the messages](messaging.md) carry its letters,
 and [a Dojo](dojo-connection.md) finds coins and sends. The messages and the Dojo don't know of each other: each member may use a
-Dojo of their own, and only the one who proposes needs any.
+Dojo of their own, and change it at any time.
 
 ## The steps
 
@@ -19,7 +19,7 @@ Dojo of their own, and only the one who proposes needs any.
    third member first sees the payment on the network.
 5. **Approving.** Each signer's own library checks the proposal: that the coins and the change belong to this wallet, and what goes where. Nothing is
    signed before that person approves. One refusal ends it.
-6. **Sending.** The one who proposed collects the signatures and checks the finished transaction. Their app sends it when it is next listening, and
+6. **Sending.** The one who proposed collects the signatures and checks the finished transaction. Their app then sends it by itself, and
    tries again on request. It then tells the others the transaction's ID.
 
 ## What a dishonest party can do
@@ -34,7 +34,7 @@ Dojo of their own, and only the one who proposes needs any.
 
 ## Wallets from test app 0.2
 
-They work in 0.3 after installing it over the old one: neither the vault nor the saved session changed its format. Every phone that pays needs 0.3.
+They work in 0.3 after installing it over the old one: neither the vault nor the saved session changed its format. Test app 0.4 adds [a wallet's Soroban](messaging.md#which-soroban) to it. Every phone that pays needs 0.3.
 Going back to 0.2 isn't supported.
 
 ## How it was tested

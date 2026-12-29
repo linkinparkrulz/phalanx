@@ -39,6 +39,11 @@ data class WalletTerms(
     val network: String,
     val createdAt: Long,
     val expiresAt: Long,
+    /**
+     * The relay where everyone leaves this session's messages. Null in sessions from before it was named. It isn't in the
+     * [fingerprint]: people who were told different ones never hear from each other, so nothing comes of it.
+     */
+    val relay: String? = null,
 ) {
     /**
      * A hash of these terms and the session. People confirm by sending it to everyone, so if two of them were shown

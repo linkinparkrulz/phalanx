@@ -21,7 +21,7 @@ data class Card(
     /** Chosen by that person, and proves nothing. */
     val name: String,
     val code: String,
-    /** The Soroban where they look for invitations. */
+    /** The Soroban where they look for invitations. Older apps could leave it out. */
     val relay: String? = null,
     val kind: String = KIND,
 ) {
@@ -50,11 +50,23 @@ data class Profile(
     /** Of a disposable test identity, so never of a wallet. */
     val entropy: String,
     val name: String,
+    /** The Soroban where I look for invitations, and where the wallets that I start leave their messages. */
     val relay: String? = null,
+    /** Where I looked before. Others may still have a card that says so. */
+    val earlierRelays: List<String> = emptyList(),
+    /** My Dojo shares no Soroban, so [relay] is somebody else's. */
+    val isRelayBorrowed: Boolean = false,
+    /** I switched it off. Otherwise the app listens whenever it runs. */
+    val isListeningOff: Boolean = false,
     val people: List<Card> = emptyList(),
     /** Pairing details of the Dojo that looks up coins and sends payments. */
     val dojo: String? = null,
 ) {
+    /** Looks for invitations at [new] from now on, and for a while at the last few places too. */
+    fun lookingAt(new: String, isBorrowed: Boolean) =
+        if (new == relay) copy(isRelayBorrowed = isBorrowed)
+        else copy(relay = new, isRelayBorrowed = isBorrowed, earlierRelays = (listOfNotNull(relay) + earlierRelays - new).distinct().take(3))
+
     override fun toString() = "Profile"
 }
 
