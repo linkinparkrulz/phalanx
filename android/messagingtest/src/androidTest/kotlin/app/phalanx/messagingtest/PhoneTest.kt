@@ -46,7 +46,7 @@ fun testVaultKeys(person: String): SealKeys = object : SealKeys {
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneTest {
-    @Test fun threePeopleMakeAWalletOverARealSoroban() = runBlocking {
+    @Test fun threePeopleMakeAWalletOverARealSoroban() = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "true")
         val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
         val tor = Tor(File(folder, "tor"))
@@ -65,10 +65,10 @@ class PhoneTest {
                 phone
             }
             val (alice, bob, charlie) = people
-            alice.findRelays()
-            val offer = alice.until { it.offers.isNotEmpty() || !it.isSearching }.offers.first()
+            alice.findServers()
+            val server = alice.until { !it.isSearching }.servers.first { it.relay != null }
             log("Using a testnet Dojo's Soroban")
-            alice.useRelay(offer.address)
+            alice.useRelay(server.relay!!)
             alice.until { it.me?.relay != null }
             for (other in listOf(bob, charlie)) {
                 other.addPerson(alice.screen.value.me!!.write())
@@ -96,6 +96,21 @@ class PhoneTest {
             }
             log("The first receive addresses: $addresses")
             assertEquals(1, addresses.toSet().size)
+
+            // The wallet has no coins, so this only shows that the Dojo looks at each address. It needn't be the one with the Soroban.
+            val finder = alice.screen.value.servers.find { it.findsCoins }
+            if (finder == null) {
+                log("No Dojo can find coins right now")
+                return@runBlocking
+            }
+            alice.useDojo(finder.dojo)
+            alice.until { it.dojo != null }
+            val id = alice.screen.value.sessions.single().id
+            alice.lookUp(id)
+            val screen = alice.until { it.looking == null }
+            val coins = checkNotNull(screen.payments.getValue(id).coins) { "${screen.problem}" }
+            log("The Dojo found ${coins.total} sats and suggests ${coins.feeRate} sats per vByte")
+            assertEquals(addresses.first(), coins.receiveAddress)
         } finally {
             scope.cancel()
             tor.stop()

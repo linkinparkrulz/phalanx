@@ -148,6 +148,14 @@ pub struct Payment {
     pub signers: Vec<String>,
 }
 
+/// What a payment would cost.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Quote {
+    pub fee_sats: u64,
+    /// What comes back to the wallet. 0 if nothing does.
+    pub change_sats: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum OutputOwner {
     SomeoneElse,
@@ -349,6 +357,11 @@ impl Vault {
 
     pub fn descriptors(&self) -> Result<Descriptors, VaultError> {
         self.act(|e| e.descriptors())
+    }
+
+    /// What [`Vault::propose`] would make of this payment. Nothing is saved or sent.
+    pub fn quote(&self, payment: Payment) -> Result<Quote, VaultError> {
+        self.act(|e| e.quote(&payment))
     }
 
     /// Asks the chosen signers to approve a payment, and returns the proposal's id. This phone

@@ -17,6 +17,7 @@ Then, from this folder:
 ```sh
 ./start.sh /tmp/dojo-test ~/dojo ~/soroban-server    # some minutes, mostly mining
 (cd ../../android && DOJO_TEST=/tmp/dojo-test ./gradlew :core:dojo:test)
+(cd ../../android && DOJO_TEST=/tmp/dojo-test ./gradlew :features:proposals:testDebugUnitTest --tests '*LocalDojoPaymentTest')
 /tmp/dojo-test/ctl stop
 ```
 

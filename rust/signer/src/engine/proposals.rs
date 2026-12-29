@@ -12,15 +12,7 @@ pub(super) struct Checked {
 impl Engine {
     pub fn propose(&mut self, payment: Payment) -> Res<String> {
         let (_, access) = self.ready()?;
-        let plan = self.plan()?.clone();
-        let signers: BTreeSet<_> = payment
-            .signers
-            .iter()
-            .map(|c| plan.device_of(c).ok_or_else(|| invalid("a chosen signer isn't in this wallet")))
-            .collect::<Res<_>>()?;
-        if signers.len() != plan.threshold as usize {
-            return Err(invalid("choose exactly as many signers as the wallet needs"));
-        }
+        let signers = self.signers(&payment)?;
         let template = self.build(&payment)?;
         let task = WireSignTask::BitcoinTransaction(template);
         let access = access.access_structure_ref();
@@ -31,6 +23,27 @@ impl Engine {
         }
         self.settle()?;
         Ok(id.to_string())
+    }
+
+    pub fn quote(&self, payment: &Payment) -> Res<Quote> {
+        self.signers(payment)?;
+        let template = self.build(payment)?;
+        let spent: u64 = payment.coins.iter().map(|c| c.sats).sum();
+        let paid: u64 = template.outputs().iter().map(|o| o.txout().value.to_sat()).sum();
+        Ok(Quote { fee_sats: spent - paid, change_sats: paid - payment.sats })
+    }
+
+    fn signers(&self, payment: &Payment) -> Res<BTreeSet<DeviceId>> {
+        let plan = self.plan()?;
+        let signers: BTreeSet<_> = payment
+            .signers
+            .iter()
+            .map(|c| plan.device_of(c).ok_or_else(|| invalid("a chosen signer isn't in this wallet")))
+            .collect::<Res<_>>()?;
+        if signers.len() != plan.threshold as usize {
+            return Err(invalid("choose exactly as many signers as the wallet needs"));
+        }
+        Ok(signers)
     }
 
     pub(super) fn build(&self, payment: &Payment) -> Res<TransactionTemplate> {

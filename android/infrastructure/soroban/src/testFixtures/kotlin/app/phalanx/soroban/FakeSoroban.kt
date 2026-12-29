@@ -9,13 +9,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Answers like Soroban 0.4.2, without a network. Notes don't expire. */
 class FakeSoroban : SorobanHttp {
     val boards = linkedMapOf<String, LinkedHashSet<String>>()
 
-    /** Everything ever posted, by board. */
-    val history = mutableListOf<Pair<String, String>>()
+    /** Everything ever posted, by board. Tests read it while phones still post. */
+    val history = CopyOnWriteArrayList<Pair<String, String>>()
 
     @Volatile var isDown = false
 

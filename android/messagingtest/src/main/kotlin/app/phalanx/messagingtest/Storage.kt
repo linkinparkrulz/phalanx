@@ -52,6 +52,8 @@ data class Profile(
     val name: String,
     val relay: String? = null,
     val people: List<Card> = emptyList(),
+    /** Pairing details of the Dojo that looks up coins and sends payments. */
+    val dojo: String? = null,
 ) {
     override fun toString() = "Profile"
 }

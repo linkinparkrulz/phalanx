@@ -11,7 +11,7 @@ on:
       - android/dojotest/src/androidTest/**
       - android/core/collaboration/src/main/**
       - android/infrastructure/*/src/main/**
-      - android/features/walletcreation/src/main/**
+      - android/features/*/src/main/**
       - android/messagingtest/src/**
       - .github/workflows/dojo-live.yml
 
@@ -30,6 +30,8 @@ jobs:
         include:
           - module: dojotest
             test: app.phalanx.dojotest.PhoneTest#aRealTestnetDojoAnswers
+          - module: dojotest
+            test: app.phalanx.dojotest.PhoneTest#realTestnetDojosFindTaprootCoins
           - module: messagingtest
             test: app.phalanx.messagingtest.PhoneTest#threePeopleMakeAWalletOverARealSoroban
     runs-on: ubuntu-latest

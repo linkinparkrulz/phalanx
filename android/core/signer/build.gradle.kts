@@ -139,6 +139,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    api(libs.coroutines.core)
     implementation(variantOf(libs.jna) { artifactType("aar") })
     testImplementation(libs.jna)
     testImplementation(libs.junit)

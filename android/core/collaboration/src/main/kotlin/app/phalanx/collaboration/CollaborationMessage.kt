@@ -20,6 +20,12 @@ enum class CollaborationMessageType {
 
     /** The sender's share is saved, and their wallet can be used. */
     WALLET_READY,
+
+    /** What the sender's wallet library says to the recipient's about payments, once the wallet is finished. */
+    SIGNING,
+
+    /** The sender's Dojo took a payment, so it is on its way to the network. */
+    TRANSACTION_BROADCAST,
     ERROR,
     ACKNOWLEDGEMENT,
 }
@@ -84,6 +90,16 @@ internal class Ready(
     /** A hash of the wallet's public descriptors, so that everybody can tell they have the same wallet. */
     val wallet: String,
 )
+
+@Serializable
+internal class Signing(
+    val fingerprint: String,
+    /** In base64. */
+    val letter: String,
+)
+
+@Serializable
+internal class Broadcast(val fingerprint: String, val txid: String)
 
 @Serializable
 internal class Acknowledgement(val messageId: MessageId)

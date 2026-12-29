@@ -10,14 +10,11 @@ import app.phalanx.signer.Descriptors
 import app.phalanx.signer.Event
 import app.phalanx.signer.Member
 import app.phalanx.signer.Network
+import app.phalanx.signer.OpenVaults
 import app.phalanx.signer.Plan
 import app.phalanx.signer.Stage
 import app.phalanx.signer.Vault
 import app.phalanx.signer.VaultException
-import app.phalanx.signer.VaultStore
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,9 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
@@ -59,12 +53,8 @@ sealed interface WalletProgress {
  */
 class WalletCreator(
     private val manager: CollaborationManager,
-    private val store: VaultStore,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val vaults: OpenVaults,
 ) {
-    private val lock = Mutex()
-    private val open = mutableMapOf<SessionId, Vault>()
-
     /** The last letter to each person, by session and contact, so that the same one isn't sent twice. */
     private val sent = mutableMapOf<Pair<SessionId, String>, ByteArray>()
     private val state = MutableStateFlow<Map<SessionId, WalletProgress>>(emptyMap())
@@ -85,13 +75,13 @@ class WalletCreator(
             }
         }
     } finally {
-        withContext(NonCancellable + io) { lock.withLock { open.keys.toList().forEach(::close) } }
+        vaults.closeAll()
     }
 
     /** The owner compared [code] with everybody, and it's the same. */
-    suspend fun confirmCode(id: SessionId, code: String) = exclusive {
+    suspend fun confirmCode(id: SessionId, code: String) = vaults.exclusive {
         val session = session(id)?.takeIf { it.state == CollaborationState.IN_PROGRESS } ?: return@exclusive
-        val vault = open[id] ?: return@exclusive
+        val vault = vaults[id.value] ?: return@exclusive
         guarded(session) {
             val stage = vault.status().stage
             if (stage != Stage.CompareCode(code, everyoneMatches = true)) return@guarded
@@ -105,14 +95,14 @@ class WalletCreator(
 
     /** Destroys this phone's share for good, and hides the session. Only for a session that is over. */
     suspend fun delete(id: SessionId) {
-        exclusive { if (session(id)?.state?.isOver == true) destroy(id) }
+        vaults.exclusive { if (session(id)?.state?.isOver == true) destroy(id) }
         manager.dismiss(id)
     }
 
     /** False if something couldn't be saved, and it should be tried again. */
     private suspend fun attempt(id: SessionId): Boolean = try {
         // The list may be older than what an earlier step changed.
-        exclusive { session(id)?.let { step(it) } }
+        vaults.exclusive { session(id)?.let { step(it) } }
         true
     } catch (_: IOException) {
         false
@@ -194,30 +184,31 @@ class WalletCreator(
         val name = session.id.value
         if (state.value[session.id] is WalletProgress.Made) return
         // Made by an earlier version, which stopped after the invitations, or already deleted.
-        if (!session.isReady || name !in store.names()) return close(session.id)
+        if (!session.isReady || name !in vaults.names()) return close(session.id)
         val progress = try {
-            val vault = open.getOrPut(session.id) { store.open(name) }
+            val vault = vaults.open(name)
             WalletProgress.Made(vault.address(Chain.RECEIVE, 0u), vault.descriptors().receive)
         } catch (e: VaultException.InUse) {
             throw stillOpen(e)
         } catch (e: VaultException) {
             WalletProgress.Unusable(explain(e))
         }
-        close(session.id)
+        // It stays open for payments.
         show(session.id, progress)
     }
 
-    private fun vault(session: CollaborationSession): Vault = open.getOrPut(session.id) {
+    private fun vault(session: CollaborationSession): Vault {
         val name = session.id.value
+        vaults[name]?.let { return it }
         // Others already know this phone's key, so another one can't take its place.
-        if (session.self in session.devices) return@getOrPut store.open(name)
-        if (name !in store.names()) return@getOrPut store.create(name)
-        try {
-            store.open(name)
+        if (session.self in session.devices) return vaults.open(name)
+        if (name !in vaults.names()) return vaults.create(name)
+        return try {
+            vaults.open(name)
         } catch (e: VaultException) {
             if (e !is VaultException.Unfinished && e !is VaultException.NotFound) throw e
-            store.delete(name)
-            store.create(name)
+            vaults.delete(name)
+            vaults.create(name)
         }
     }
 
@@ -226,17 +217,15 @@ class WalletCreator(
     private fun show(id: SessionId, progress: WalletProgress) = state.update { it + (id to progress) }
 
     private fun close(id: SessionId) {
-        open.remove(id)?.close()
+        vaults.close(id.value)
         sent.keys.removeAll { it.first == id }
     }
 
     private fun destroy(id: SessionId) {
         close(id)
-        if (id.value in store.names()) store.delete(id.value)
+        if (id.value in vaults.names()) vaults.delete(id.value)
         state.update { it - id }
     }
-
-    private suspend fun <T> exclusive(action: suspend () -> T): T = withContext(io) { lock.withLock { action() } }
 
     private companion object {
         const val SETUP_ID_BYTES = 16

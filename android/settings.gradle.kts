@@ -29,4 +29,4 @@ dependencyResolutionManagement {
 rootProject.name = "phalanx"
 include(":app", ":core:collaboration", ":core:designsystem", ":core:dojo", ":core:model", ":core:signer", ":dojotest", ":messagingtest", ":signingtest")
 include(":infrastructure:ashigaru-client", ":infrastructure:soroban")
-include(":features:walletcreation")
+include(":features:proposals", ":features:walletcreation")

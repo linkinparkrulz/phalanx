@@ -2,6 +2,7 @@
 
 `android/core/dojo` connects to a Dojo, its Soroban and Dojo Bay through Tor. `android/dojotest` is an app to try it with.
 Testnet4 only, and no wallet keys anywhere in it.
+Shared wallets use it to [find coins and send payments](payments.md).
 
 ## Where it comes from
 
@@ -30,6 +31,12 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
   Dojo has it. Page names such as `/test/v2` prove nothing: older Dojos use them for testnet3.
 - **Zero is never a guess.** While its index is starting or down, a Dojo reports a balance of 0 and no error. So a zero only
   counts if `/seen` also says that the address was never used. Otherwise the balance is "unknown".
+- **Not every Dojo finds coins.** On 2026-12-28 all four testnet Dojos on Dojo Bay were at the newest block. At 21:00 UTC only one of them found payments
+  that a public explorer showed, and at 21:20 only the other three did, one of them in part. That fits an index that comes and goes. `findsCoins` checks this
+  with a stranger's old payment, and the messages test only offers Dojos that pass.
+- **A Dojo can miss a newer payment without saying so.** On 2026-12-28 one testnet Dojo knew an address, but not its unspent coin with 7
+  confirmations, which a public explorer showed. Most likely it had loaded the address earlier and then missed that payment; this isn't
+  proven. `/seen` only says whether an address was ever paid, so the app can't tell. The live test logs what differs.
 - **Sending twice is safe.** If the connection breaks while sending, the app says that it doesn't know. The same
   transaction can be sent again.
 - **Dojo Bay is checked.** Its known operator must have signed for the address, and each Dojo's owner for the pairing details.
@@ -59,6 +66,6 @@ Dojo avoids it. The API key is encrypted on the phone with a key that can't leav
 ## Not done yet
 
 - Pairing by QR code.
-- Use by the wallet: this isn't connected to the signing library or the demo.
+- Use by the demo.
 - Dojo Bay's signatures carry no date, so it could still show details that an owner has replaced.
 - An independent review.

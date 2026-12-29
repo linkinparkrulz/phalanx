@@ -21,7 +21,21 @@ import app.phalanx.collaboration.TransportState
 import app.phalanx.collaboration.WalletTerms
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.TorState
+import app.phalanx.proposals.Coins
+import app.phalanx.proposals.Draft
+import app.phalanx.proposals.Offer
+import app.phalanx.proposals.SharedPayment
+import app.phalanx.proposals.SharedWallet
+import app.phalanx.proposals.WalletCoin
+import app.phalanx.signer.Answer
+import app.phalanx.signer.Chain
+import app.phalanx.signer.Coin
 import app.phalanx.signer.FakeKeys
+import app.phalanx.signer.Output
+import app.phalanx.signer.OutputOwner
+import app.phalanx.signer.Payment
+import app.phalanx.signer.Proposal
+import app.phalanx.signer.Quote
 import app.phalanx.signer.SealKeys
 import app.phalanx.walletcreation.WalletProgress
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -52,7 +66,7 @@ class ScreensTest {
         chooseName = { taps += "name $it" },
         addPerson = { taps += "add $it" },
         useRelay = { taps += "relay $it" },
-        findRelays = { taps += "find" },
+        findServers = { taps += "find" },
         listen = { taps += "listen $it" },
         createWallet = { name, threshold, people -> taps += "create $name $threshold ${people.map { it.take(5) }}" },
         accept = { taps += "accept" },
@@ -60,6 +74,15 @@ class ScreensTest {
         cancel = { taps += "cancel" },
         confirmCode = { _, code -> taps += "same $code" },
         codeIsDifferent = { taps += "different" },
+        useDojo = { taps += "dojo $it" },
+        lookUp = { taps += "look up" },
+        prepare = { _, draft -> taps += "prepare ${draft.to} ${draft.sats} ${draft.feeRate} ${draft.signers.map { it.take(5) }}" },
+        propose = { _, _ -> taps += "propose" },
+        approve = { _, id -> taps += "approve $id" },
+        refuse = { _, id -> taps += "refuse $id" },
+        withdraw = { _, id -> taps += "withdraw $id" },
+        send = { _, id -> taps += "send $id" },
+        forget = { _, id -> taps += "forget $id" },
         delete = { taps += "delete" },
         share = { taps += "share $it" },
     )
@@ -119,7 +142,7 @@ class ScreensTest {
         show("2-home", home.copy(sessions = listOf(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob))))
         compose.onNodeWithText("2 of 3 accepted").assertExists()
         compose.onNodeWithText("Listening. You can switch to another app").assertExists()
-        tap("Listen for invitations")
+        tap("Listen for messages")
         tap("Create collaborative wallet")
         assertEquals(listOf("listen false", "open NewWallet"), taps)
     }
@@ -146,7 +169,7 @@ class ScreensTest {
     }
 
     @Test fun relays() {
-        show("5-soroban", home.copy(page = Page.Relay, offers = listOf(Offer("Test Dojo", relay))))
+        show("5-soroban", home.copy(page = Page.Relay, servers = listOf(Server("Test Dojo", "pairing", relay), Server("Without a Soroban", "pairing", null))))
         tap("Find testnet Sorobans")
         tap("Test Dojo")
         assertEquals(listOf("find", "relay $relay"), taps)
@@ -201,6 +224,104 @@ class ScreensTest {
     )
 
     private fun Screen.making(progress: WalletProgress) = copy(wallets = mapOf(sessions.single().id to progress))
+
+    private val shop = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"
+    private val coin = Coin("ab".repeat(32), 0u, 100_000u, Chain.RECEIVE, 0u)
+    private val coins = Coins(listOf(WalletCoin(coin, 3), WalletCoin(coin.copy(vout = 1u, sats = 20_000u), 0)), 1u, 0u, "tb1p" + "q".repeat(58), 2)
+
+    private fun payment(proposer: Card, answer: Answer, change: Proposal.() -> Proposal = { this }) = SharedPayment(
+        Proposal(
+            "p1", proposer.code, "cd".repeat(32), listOf(coin),
+            listOf(Output(shop, "", 60_000u, OutputOwner.SomeoneElse), Output("tb1p" + "z".repeat(58), "", 39_694u, OutputOwner.Change(0u))),
+            306u, 2.0, listOf(alice.code, bob.code), emptyList(), emptyList(), answer, null,
+        ).change(),
+        isMine = true,
+    )
+
+    private fun paying(vararg payments: SharedPayment, page: (SessionId) -> Page = { Page.Session(it) }): Screen {
+        val session = session(CollaborationState.COMPLETED, alice, alice, bob, charlie)
+        return home.showing(session).making(made)
+            .copy(page = page(session.id), dojo = "abcdef…wxyz.onion", payments = mapOf(session.id to SharedWallet(payments.toList(), coins)))
+    }
+
+    private fun showPayment(name: String, payment: SharedPayment, change: Screen.() -> Screen = { this }) =
+        show(name, paying(payment) { Page.Payment(it, payment.proposal.id) }.change())
+
+    @Test fun dojos() {
+        show("12-dojo", home.copy(page = Page.Dojo, servers = listOf(Server("Behind", "other", null, findsCoins = false), Server("Test Dojo", "pairing", null))))
+        tap("Test Dojo")
+        compose.onNodeWithText("Can't find coins now").assertExists()
+        assertEquals(listOf("dojo pairing"), taps)
+    }
+
+    @Test fun walletWithCoins() {
+        show("13-wallet", paying(payment(bob, Answer.NOT_YET).copy(isMine = false)))
+        compose.onNodeWithText("120,000 tsats").assertExists()
+        compose.onNodeWithText("Bob asks for your approval").assertExists()
+        compose.onNodeWithText("A payment needs your approval").assertExists()
+        tap("Look up the coins")
+        tap("Bob asks for your approval")
+        tap("New payment")
+        assertEquals("look up", taps.first())
+        assertEquals(3, taps.size)
+    }
+
+    @Test fun newPayment() {
+        show("14-new-payment", paying { Page.NewPayment(it) })
+        compose.onNodeWithText("Check the payment").assertIsNotEnabled()
+        type("Testnet address to pay", shop)
+        type("Amount", "60000")
+        tap("Bob")
+        tap("Check the payment")
+        assertEquals(listOf("prepare $shop 60000 2 [PM8TA, PM8TB]"), taps)
+    }
+
+    @Test fun review() {
+        val offer = Offer(Payment(listOf(coin), shop, 60_000u, 2u, 0u, listOf(alice.code, bob.code)), Quote(306u, 39_694u))
+        show("15-check", paying { Page.Review(it, Draft(shop, 60_000, 2, listOf(alice.code, bob.code)), offer) })
+        compose.onNodeWithText("The fee is high").assertDoesNotExist()
+        tap("Approve and ask Bob")
+        assertEquals(listOf("propose"), taps)
+    }
+
+    @Test fun approving() {
+        showPayment("16-approve", payment(bob, Answer.NOT_YET).copy(isMine = false))
+        tap("Approve")
+        tap("Refuse")
+        assertEquals(listOf("approve p1", "refuse p1"), taps)
+    }
+
+    @Test fun approvingSomethingStrange() {
+        val strange = payment(bob, Answer.NOT_YET) { copy(outputs = outputs + Output(null, "6a00", 0u, OutputOwner.SomeoneElse), feeSats = 30_000u) }
+        showPayment("approve-something-strange", strange.copy(isMine = false, isChangeFar = true))
+        for (warning in listOf("The fee is high", "It pays to something unusual", "The rest goes to a far address")) compose.onNodeWithText(warning).assertExists()
+    }
+
+    @Test fun waitingForApproval() {
+        showPayment("17-waiting", payment(alice, Answer.APPROVED))
+        compose.onNodeWithText("Waiting for Bob").assertExists()
+        tap("Cancel the payment")
+        assertEquals(listOf("withdraw p1"), taps)
+    }
+
+    @Test fun refused() {
+        showPayment("refused", payment(alice, Answer.APPROVED) { copy(refusedBy = listOf(bob.code)) })
+        compose.onNodeWithText("Bob refused it").assertExists()
+    }
+
+    @Test fun signedButNotSent() {
+        showPayment("signed-but-not-sent", payment(alice, Answer.APPROVED) { copy(signedTx = "0200") }) { copy(problem = "There was no answer in time.") }
+        tap("Send it now")
+        tap("Share the signed transaction")
+        assertEquals(listOf("send p1", "share 0200"), taps)
+    }
+
+    @Test fun sent() {
+        showPayment("18-sent", payment(alice, Answer.APPROVED) { copy(signedTx = "0200") }.copy(sentBy = ParticipantId(alice.code)))
+        compose.onNodeWithText("Sent to the network").assertExists()
+        tap("Remove from the list")
+        assertEquals(listOf("forget p1"), taps)
+    }
 
     @Test fun compareCode() {
         show("9-compare-code", home.showing(session(CollaborationState.IN_PROGRESS, alice, alice, bob, charlie)).making(WalletProgress.CompareCode("1A2B 3C4D 5E6F 7081", true)))
