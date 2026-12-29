@@ -28,6 +28,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.net.URL
 import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
@@ -203,8 +204,18 @@ class PhoneTest {
 
     /** Not through Tor, and only about other people's payments. */
     private fun explorer(path: String): String {
-        Thread.sleep(300)
-        return URL("https://mempool.space/testnet4/api/$path").readText()
+        val url = URL("https://mempool.space/testnet4/api/$path")
+        // It sometimes answers "not found" for a block that it has.
+        for (wait in listOf(300L, 3_000L, 10_000L)) {
+            Thread.sleep(wait)
+            try {
+                return url.readText()
+            } catch (e: IOException) {
+                Log.i(TAG, "The explorer didn't answer: $e")
+            }
+        }
+        Thread.sleep(30_000)
+        return url.readText()
     }
 
     /**
