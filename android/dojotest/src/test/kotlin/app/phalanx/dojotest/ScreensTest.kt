@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import app.phalanx.designsystem.decodePicture
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Coin

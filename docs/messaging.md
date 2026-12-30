@@ -173,5 +173,5 @@ Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one un
 
 - Wallet creation on three separate phones. It has worked with all three apps on one.
 - Telling the others in a wallet by itself that its Soroban has to change.
-- Names and pictures from PayNym. The test app draws stand-in frogs, and names come from the cards.
+- Inviting someone by their [PayNym](paynym.md) alone. Without their card, the app doesn't know which Soroban they use.
 - Cards as QR codes.

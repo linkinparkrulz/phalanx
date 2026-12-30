@@ -3,9 +3,11 @@ package app.phalanx.dojo
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -18,10 +20,11 @@ class PayNymTest {
     private val code = DojoBay.OPERATOR
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2)
     private var nym = answer("+alice", code)
+    private var post: (RecordedRequest) -> MockResponse = { MockResponse().setBody(nym) }
     private var pictures = mapOf("/$code/avatar" to file(png))
 
     init {
-        onion.respond = { if (it.method == "POST") MockResponse().setBody(nym) else pictures[it.path] ?: MockResponse().setResponseCode(404) }
+        onion.respond = { if (it.method == "POST") post(it) else pictures[it.path] ?: MockResponse().setResponseCode(404) }
     }
 
     private fun answer(name: String, code: String) = """{"nymID":"x","nymName":"$name","codes":[{"claimed":true,"code":"$code"}],"followers":[{}]}"""
@@ -38,7 +41,7 @@ class PayNymTest {
         assertEquals("+alice", profile.name)
         assertArrayEquals(png, profile.picture)
         val question = onion.requests.single { it.method == "POST" }
-        assertEquals("/api/v1/nym", question.path)
+        assertEquals("/api/v1/nym?compact=true", question.path)
         assertEquals("""{"nym":"$code"}""", question.body.readUtf8())
         assertEquals(setOf(host), onion.connections.map { it.host }.toSet())
     }
@@ -47,7 +50,7 @@ class PayNymTest {
     fun `a name counts only if it belongs to that code and looks like one`() {
         nym = answer("alice", code)
         assertEquals("+alice", find().name)
-        for (wrong in listOf(answer("+alice", "PM8Tother"), answer("+al\u202Eice", code), answer("", code), "[]", "{}")) {
+        for (wrong in listOf(answer("+alice", "PM8Tother"), answer("+al\u202Eice", code), answer("", code), answer("+alice", code).replace("true", "false"), "[]", "{}")) {
             nym = wrong
             assertNull(wrong, find().name)
         }
@@ -83,5 +86,110 @@ class PayNymTest {
         assertNull(off.name)
         assertNull(off.picture)
         assertTrue(onion.connections.isEmpty())
+    }
+
+    @Test
+    fun `says whether a missing part is certain`() {
+        post = { MockResponse().setResponseCode(404) }
+        assertTrue(find().isComplete)
+        assertNull(find().name)
+        post = { MockResponse().setResponseCode(500) }
+        assertFalse(find().isComplete)
+        post = { MockResponse().setBody(nym) }
+        pictures = mapOf("/$code/avatar" to MockResponse().setResponseCode(503))
+        assertFalse(find().isComplete)
+        assertEquals("+alice", find().name)
+    }
+
+    @Test
+    fun `a code that isn't listed has a preview`() {
+        pictures = mapOf("/preview/$code" to file(png))
+        assertArrayEquals(png, find().picture)
+    }
+
+    private fun search(name: String) = runBlocking { payNym.search(name) }
+
+    @Test
+    fun `finds the code behind a name`() {
+        assertEquals(FoundPayNym("+alice", code), search("+Alice"))
+        assertEquals("""{"nym":"+Alice"}""", onion.requests.single().body.readUtf8())
+        // It may know names without their plus.
+        post = { if ("+" in it.body.readUtf8()) MockResponse().setResponseCode(404) else MockResponse().setBody(nym) }
+        assertEquals(code, search("+alice")?.code)
+        nym = """{"nymName":"+alice","codes":[{"claimed":true,"segwit":true,"code":"PM8Tsegwit"},{"claimed":true,"segwit":false,"code":"$code"}]}"""
+        assertEquals(code, search("alice")?.code)
+    }
+
+    @Test
+    fun `another name, an unclaimed one or a wrong code isn't a find`() {
+        for (wrong in listOf(answer("+alice2", code), answer("+alice", code).replace("true", "false"), answer("+alice", "PM8Tother"))) {
+            nym = wrong
+            assertNull(wrong, search("+alice"))
+        }
+        post = { MockResponse().setResponseCode(404) }
+        assertNull(search("+alice"))
+        onion.requests.clear()
+        assertNull(search("+al ice"))
+        assertTrue(onion.requests.isEmpty())
+        post = { MockResponse().setResponseCode(500) }
+        assertEquals(Problem.ServerError(500), problemOf { payNym.search("+alice") })
+    }
+
+    /** Lists a code as the real one does, as far as its documents and Ashigaru's code tell. */
+    private inner class Directory(var isClaimed: Boolean = false, val refused: Set<String> = emptySet(), val tokens: List<String> = listOf("first.a-b_c", "second")) {
+        val log = mutableListOf<String>()
+        private var given = 0
+
+        fun answer(request: RecordedRequest): MockResponse {
+            val page = request.requestUrl!!.encodedPath.removePrefix("/api/v1/")
+            val token = request.getHeader("auth-token")
+            log += listOfNotNull(page, token).joinToString(" ")
+            return when (page) {
+                "create", "token" -> MockResponse().setBody("""{"claimed":$isClaimed,"token":"${tokens[given++]}"}""")
+                "claim" -> if (token in refused || """{"signature":"signed $token"}""" != request.body.readUtf8()) MockResponse().setResponseCode(401)
+                else MockResponse().setBody("""{"claimed":"$code"}""").also { isClaimed = true }
+                else -> MockResponse().setBody("""{"nymName":"+quiet-frog1","codes":[{"claimed":$isClaimed,"code":"$code"}]}""")
+            }
+        }
+    }
+
+    private fun claim(directory: Directory): String {
+        post = directory::answer
+        return runBlocking { payNym.claim(code) { "signed $it" } }
+    }
+
+    @Test
+    fun `claims a code with its key`() {
+        val new = Directory()
+        assertEquals("+quiet-frog1", claim(new))
+        assertEquals(listOf("create", "claim first.a-b_c", "nym"), new.log)
+        val known = Directory(isClaimed = true)
+        assertEquals("+quiet-frog1", claim(known))
+        assertEquals(listOf("create", "nym"), known.log)
+    }
+
+    @Test
+    fun `takes a new token if the first one is refused`() {
+        val directory = Directory(refused = setOf("first.a-b_c"))
+        assertEquals("+quiet-frog1", claim(directory))
+        assertEquals(listOf("create", "claim first.a-b_c", "nym", "token", "claim second", "nym"), directory.log)
+        val stubborn = Directory(refused = setOf("first.a-b_c", "second"))
+        assertEquals(Problem.ServerError(401), problemOf { claim(stubborn) })
+    }
+
+    @Test
+    fun `signs nothing but a plain token`() {
+        for (token in listOf("auth47://abc?r=x", "two words", "line\\nbreak", "")) {
+            val directory = Directory(tokens = listOf(token))
+            post = directory::answer
+            assertEquals(token, Problem.BadAnswer, problemOf { payNym.claim(code) { error("signed $it") } })
+            assertEquals(listOf("create"), directory.log)
+        }
+    }
+
+    @Test
+    fun `a name is written with its plus`() {
+        for (name in listOf("+alice", "+quiet-frog1")) assertTrue(PayNym.isName(name))
+        for (other in listOf("alice", "+", "+a b", "+" + "a".repeat(65), code)) assertFalse(PayNym.isName(other))
     }
 }

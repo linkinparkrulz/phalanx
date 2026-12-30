@@ -8,7 +8,9 @@ import app.phalanx.collaboration.TransportState
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Coin
 import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.FoundPayNym
 import app.phalanx.dojo.Pairing
+import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.SignedTransaction
 import app.phalanx.dojo.TorState
@@ -20,17 +22,22 @@ import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.FakeSoroban
 import app.phalanx.soroban.PayNymIdentity
 import app.phalanx.walletcreation.WalletProgress
+import com.samourai.wallet.bip47.rpc.PaymentCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.bitcoinj.core.ECKey
+import org.bitcoinj.params.TestNet3Params
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,7 +103,27 @@ class ThreePhonesTest {
             export(OWN_DOJO) -> Server("Own", dojo, RELAY)
             else -> throw DojoException(Problem.Unreachable)
         }
+
+        override suspend fun payNym(code: String): PayNymProfile {
+            questions += code
+            if (isDirectoryDown) throw DojoException(Problem.Unreachable)
+            return PayNymProfile(claimed[code], byteArrayOf(1))
+        }
+
+        override suspend fun search(name: String) = claimed.entries.find { it.value == name }?.let { FoundPayNym(it.value, it.key) }
+
+        override suspend fun claim(code: String, sign: (String) -> String): String {
+            // Whoever checks it finds the notification key of this code.
+            val key = ECKey.signedMessageToKey("token.1", sign("token.1"))
+            assertEquals(PaymentCode(code).notificationAddress(TestNet3Params.get()).addressString, key.toAddress(TestNet3Params.get()).toString())
+            return claimed.getOrPut(code) { "+frog${claimed.size}" }
+        }
     }
+
+    /** The PayNym directory's names, by payment code. */
+    private val claimed = ConcurrentHashMap<String, String>()
+    private val questions = CopyOnWriteArrayList<String>()
+    @Volatile private var isDirectoryDown = false
 
     private fun phone(name: String): Pair<Phone, CoroutineScope> {
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1)).also { scopes += it }
@@ -361,6 +388,65 @@ class ThreePhonesTest {
         }
     }
 
+    @Test fun peopleFindEachOtherByPayNym() = runBlocking {
+        val (alice, scope) = phone("alice").let { it.first.start("Alice") to it.second }
+        val bob = phone("bob").first.start("Bob")
+        for (person in listOf(alice, bob)) {
+            person.useDojo(BOBS_DOJO)
+            person.until { it.isSetUp && !it.isConnecting }
+        }
+        val (mine, theirs) = listOf(alice, bob).map { it.screen.value.me!!.code }
+        assertTrue("nobody claims without asking", claimed.isEmpty())
+        bob.open(Page.PayNym)
+        bob.claimPayNym()
+        assertEquals("+frog0", bob.until { it.payNyms[theirs]?.name != null && !it.isAsking }.payNyms.getValue(theirs).name)
+
+        alice.open(Page.AddPerson)
+        alice.addPerson("+nobody")
+        alice.until { it.problem != null && !it.isAsking }
+        alice.addPerson("+frog0")
+        val found = (alice.until { it.page is Page.Found }.page as Page.Found).card
+        assertEquals(Card("+frog0", theirs), found)
+        assertTrue("only after a look", alice.screen.value.people.isEmpty())
+        alice.back()
+        assertEquals(Page.AddPerson, alice.screen.value.page)
+        alice.addPerson(theirs)
+        alice.addFound((alice.until { it.page is Page.Found }.page as Page.Found).card)
+        alice.until { it.people == listOf(found) }
+
+        // They use the same Soroban, so the invitation arrives without a card. Bob sees who it is from.
+        alice.claimPayNym()
+        alice.until { it.payNyms[mine]?.name != null && !it.isAsking }
+        alice.createWallet("Holiday", 2, listOf(theirs))
+        bob.until { it.sessions.isNotEmpty() && it.payNyms[mine]?.name == "+frog1" }
+
+        // Bob's card adds where he looks for invitations, and the directory doesn't replace it.
+        alice.addPerson(bob.card())
+        alice.until { it.people == listOf(bob.screen.value.me) }
+        alice.addFound(found)
+        alice.addPerson("")
+        alice.until { it.problem != null }
+        assertEquals(listOf(bob.screen.value.me), alice.screen.value.people)
+
+        // What is known is kept, and not asked again.
+        scope.coroutineContext.job.cancelAndJoin()
+        questions.clear()
+        isDirectoryDown = true
+        val again = phone("alice").first
+        val screen = again.until { it.people.isNotEmpty() && it.payNyms.size == 2 && it.sessions.isNotEmpty() }
+        assertEquals(setOf("+frog0", "+frog1"), screen.payNyms.values.map { it.name }.toSet())
+        assertTrue(screen.payNyms.values.all { it.picture.contentEquals(byteArrayOf(1)) })
+        assertFalse(questions.any { it == mine || it == theirs })
+
+        // Somebody new comes up again until the directory answers.
+        val charlie = PayNymIdentity(ByteArray(32) { 3 }).id.value
+        again.addPerson(Card("Charlie", charlie, RELAY).write())
+        // Nothing on screen changes meanwhile.
+        withTimeout(1.minutes) { while (questions.count { it == charlie } < 2) delay(50.milliseconds) }
+        isDirectoryDown = false
+        assertEquals(null, again.until { it.payNyms[charlie]?.picture != null }.payNyms.getValue(charlie).name)
+    }
+
     @Test fun itListensByItselfUnlessItIsSwitchedOff() = runBlocking {
         val (alice, scope) = phone("alice").let { it.first.start("Alice") to it.second }
         assertFalse(alice.screen.value.isListening)
@@ -393,7 +479,7 @@ class ThreePhonesTest {
         val alice = phone("alice").first.start("Alice")
         val bob = phone("bob").first.start("Bob")
         val card = bob.card()
-        for (text in listOf("", "hello", card.dropLast(1), card.replace("PM8T", "PM8S"), card.replace("Bob", "Bob\u202e"), alice.card())) {
+        for (text in listOf("", "hello", card.dropLast(1), card.replace("PM8T", "PM8S"), card.replace("Bob", "Bob\u202e"), card.replace("Bob", "+bob"), alice.card())) {
             alice.addPerson(text)
             alice.until { it.problem != null }
             assertTrue(text, alice.screen.value.people.isEmpty())

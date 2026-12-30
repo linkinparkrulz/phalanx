@@ -3,7 +3,10 @@ package app.phalanx.messagingtest
 import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
 import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.FoundPayNym
 import app.phalanx.dojo.Pairing
+import app.phalanx.dojo.PayNym
+import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.Soroban
 import app.phalanx.dojo.SorobanAddress
@@ -47,6 +50,15 @@ interface Network {
 
     /** Tries the testnet Dojos on Dojo Bay and their Sorobans, and passes on each Dojo that answers. */
     fun servers(): Flow<Server>
+
+    /** What the PayNym directory says about this payment code. */
+    suspend fun payNym(code: String): PayNymProfile
+
+    /** Who claimed the PayNym with this name. Null if nobody did. */
+    suspend fun search(name: String): FoundPayNym?
+
+    /** Lists this payment code in the public PayNym directory, and returns its name. [sign] signs the directory's token. */
+    suspend fun claim(code: String, sign: (String) -> String): String
 }
 
 class TorNetwork(private val client: Tor) : Network {
@@ -79,6 +91,23 @@ class TorNetwork(private val client: Tor) : Network {
                     // One that doesn't work isn't offered.
                 }
             }
+        }
+    }
+
+    override suspend fun payNym(code: String) = directory { it.find(code) }
+
+    override suspend fun search(name: String) = directory { it.search(name) }
+
+    override suspend fun claim(code: String, sign: (String) -> String) = directory { it.claim(code, sign) }
+
+    /** A new one each time, because each has its own way through Tor. Otherwise the directory would see that one phone asks for all of them. */
+    private suspend fun <T> directory(action: suspend (PayNym) -> T): T {
+        connect()
+        val directory = PayNym(client)
+        return try {
+            action(directory)
+        } finally {
+            directory.close()
         }
     }
 

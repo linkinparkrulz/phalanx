@@ -32,6 +32,12 @@ class PayNymIdentity(entropy: ByteArray) {
         id = ParticipantId(account.paymentCode.toString())
     }
 
+    /**
+     * Signs a login token of the PayNym directory with the notification key. That key also signs logins elsewhere and Dojo Bay
+     * listings, so the caller has to make sure that [token] is nothing else.
+     */
+    fun signToken(token: String): String = encrypter.sign(token)
+
     companion object {
         /** Ashigaru uses these for every testnet. They only affect address formats and the path to the keys. */
         internal val NETWORK = TestNet3Params.get()

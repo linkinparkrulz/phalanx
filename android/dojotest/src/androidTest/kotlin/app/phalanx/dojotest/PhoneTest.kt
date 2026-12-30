@@ -3,6 +3,7 @@ package app.phalanx.dojotest
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.phalanx.designsystem.decodePicture
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
@@ -84,7 +85,8 @@ class PhoneTest {
         val payNym = PayNym(tor)
         for (code in list.testnet.map { it.ownerCode }.distinct()) {
             val profile = payNym.find(code)
-            Log.i(TAG, "An owner's PayNym: name ${profile.name != null}, picture ${decodePicture(profile.picture)?.width}")
+            val found = profile.name?.let { payNym.search(it) }
+            Log.i(TAG, "An owner's PayNym: name ${profile.name != null}, picture ${decodePicture(profile.picture)?.width}, found by name ${found?.code == code}, complete ${profile.isComplete}")
         }
         payNym.close()
         val sorobans = mutableListOf<Soroban>()
