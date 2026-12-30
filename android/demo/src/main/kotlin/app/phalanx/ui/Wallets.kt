@@ -54,10 +54,11 @@ import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.StatusLabel
 import app.phalanx.designsystem.TabItem
 import app.phalanx.designsystem.TextEntryDialog
+import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.Tone
 import app.phalanx.designsystem.TransactionRow
-import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.WalletCard
+import app.phalanx.designsystem.copyText
 import app.phalanx.model.AmountFormat
 import app.phalanx.model.BitcoinNetwork
 import app.phalanx.model.DemoAction

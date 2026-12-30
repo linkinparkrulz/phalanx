@@ -30,7 +30,7 @@ import app.phalanx.model.SampleData
 import app.phalanx.model.Scenario
 import app.phalanx.model.SetupPath
 import app.phalanx.model.Threshold
-import app.phalanx.ui.PassphraseModel
+import app.phalanx.designsystem.PassphraseModel
 import app.phalanx.ui.PassphraseScreen
 import app.phalanx.ui.Screen
 import app.phalanx.ui.amountDisplay
@@ -67,7 +67,7 @@ private fun AppIcon() = Box(
     Modifier.size(72.dp).clip(CircleShape).background(colorResource(R.color.logo_blue)),
     contentAlignment = Alignment.Center,
 ) {
-    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(108.dp))
+    Image(painterResource(app.phalanx.designsystem.R.drawable.ic_launcher_foreground), contentDescription = null, Modifier.requiredSize(108.dp))
 }
 
 private fun passphrase(name: String, model: PassphraseModel, size: String = PHONE, fontScale: Float = 1f) =

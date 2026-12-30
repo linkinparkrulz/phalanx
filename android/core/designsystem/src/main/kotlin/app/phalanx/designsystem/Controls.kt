@@ -1,17 +1,21 @@
 package app.phalanx.designsystem
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -19,16 +23,21 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SecureTextField as SecureTextFieldBase
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,10 +48,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private val buttonPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
@@ -315,3 +328,30 @@ fun CheckRow(
     }
     RowText(title, detail, Modifier.weight(1f))
 }
+
+/** A fee rate in sat/vB. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RateSlider(rate: Int, range: IntRange, description: String, onChange: (Int) -> Unit) = Column {
+    val colors = SliderDefaults.colors(activeTrackColor = AppColors.ArcticBlue, inactiveTrackColor = AppColors.Outline)
+    Text(description, style = AppType.body, color = AppColors.TextPrimary)
+    val state = remember { SliderState(rate.toFloat(), trackRange = range.first.toFloat()..range.last.toFloat()) }
+    SideEffect { state.value = rate.toFloat() }
+    Slider(
+        state = state,
+        onValueChange = { onChange(it.roundToInt()) },
+        modifier = Modifier.semantics {
+            contentDescription = "Transaction priority"
+            stateDescription = description
+        },
+        thumb = { Box(Modifier.size(20.dp).background(AppColors.ArcticBlue, CircleShape)) },
+        track = {
+            SliderDefaults.Track(it, Modifier.height(4.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp)
+        },
+    )
+}
+
+/** Nobody should agree to amounts that they can't see, so hidden balances come first. */
+@Composable
+fun AmountsGate(onShow: () -> Unit, content: @Composable () -> Unit) =
+    if (LocalAmountDisplay.current.isHidden) PrimaryButton("Show amounts to continue", onShow, icon = AppIcons.Eye) else content()

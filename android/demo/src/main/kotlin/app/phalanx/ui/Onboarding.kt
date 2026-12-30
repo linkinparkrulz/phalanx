@@ -1,11 +1,7 @@
 package app.phalanx.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,12 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import app.phalanx.Route
 import app.phalanx.designsystem.AppCard
 import app.phalanx.designsystem.AppColors
@@ -28,6 +19,7 @@ import app.phalanx.designsystem.AppScaffold
 import app.phalanx.designsystem.AppTextField
 import app.phalanx.designsystem.AppType
 import app.phalanx.designsystem.BodyText
+import app.phalanx.designsystem.BrandHeader
 import app.phalanx.designsystem.CheckRow
 import app.phalanx.designsystem.ChoiceRow
 import app.phalanx.designsystem.DetailRow
@@ -36,7 +28,6 @@ import app.phalanx.designsystem.IconAction
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.Pepehash
 import app.phalanx.designsystem.PrimaryButton
-import app.phalanx.designsystem.R as DesignR
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
@@ -57,22 +48,7 @@ fun WelcomeScreen(ui: Ui) = AppScaffold(
     isTitleShown = false,
     actions = { IconAction(AppIcons.Network, "Network settings", { ui.go(Route.OnboardingNetwork) }) },
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painterResource(DesignR.drawable.logo), contentDescription = null, Modifier.size(112.dp))
-        Text(
-            "PHALANX",
-            Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() },
-            style = AppType.mainBalance.copy(letterSpacing = 0.12.em),
-            color = AppColors.TextPrimary,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            "Collective defence. Individual sovereignty.",
-            style = AppType.body,
-            color = AppColors.TextSecondary,
-            textAlign = TextAlign.Center,
-        )
-    }
+    BrandHeader()
     AppCard {
         NavigationRow("Create a wallet", "New recovery words, and a passphrase rolled with dice", AppIcons.Add) {
             ui.go(startOf(ui, SetupPath.Create))

@@ -1,12 +1,7 @@
 package app.phalanx.ui
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import android.os.PersistableBundle
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import app.phalanx.Route
@@ -241,17 +236,6 @@ fun decisionStatus(decision: MemberDecision): Pair<String, Tone> = when (decisio
     MemberDecision.Approved -> "Approved, not signed" to Tone.Info
     MemberDecision.Signed -> "Signed (simulated)" to Tone.Success
     MemberDecision.Rejected -> "Rejected" to Tone.Error
-}
-
-/** Copies only when asked. Android 13 and later keep the text out of the clipboard preview. */
-fun copyText(context: Context, label: String, text: String) {
-    val clip = ClipData.newPlainText(label, text)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = PersistableBundle().apply {
-            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-    }
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }
 
 fun shareText(context: Context, text: String) {

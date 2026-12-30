@@ -31,6 +31,7 @@ import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.TextEntryDialog
 import app.phalanx.designsystem.Tone
+import app.phalanx.designsystem.copyText
 import app.phalanx.model.ActivityGroup
 import app.phalanx.model.ActivityTarget
 import app.phalanx.model.Contact

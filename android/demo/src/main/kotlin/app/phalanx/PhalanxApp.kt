@@ -6,19 +6,8 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,9 +16,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination
@@ -41,10 +28,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
-import app.phalanx.designsystem.AppShapes
-import app.phalanx.designsystem.AppType
+import app.phalanx.designsystem.AppMenu
+import app.phalanx.designsystem.MenuItem
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.model.ActivityGroup
 import app.phalanx.model.activity
@@ -101,13 +87,15 @@ fun PhalanxApp(viewModel: DemoViewModel = viewModel()) {
             drawerState = drawer,
             gesturesEnabled = drawer.isOpen || menu.any { destination?.hasRoute(it.route::class) == true },
             drawerContent = {
-                Menu(
-                    selected = menu.find { destination?.hasRoute(it.route::class) == true },
-                    actionCount = state.activity(ui.now).count { it.group == ActivityGroup.ActionRequired },
-                    onSelect = {
-                        scope.launch { drawer.close() }
-                        if (it.route == Route.Wallets) nav.restart(it.route) else nav.openTopLevel(it.route)
+                val count = state.activity(ui.now).count { it.group == ActivityGroup.ActionRequired }
+                AppMenu(
+                    menu.map { entry ->
+                        MenuItem(entry.title, entry.icon, if (entry.route == Route.Activity && count > 0) "$count to review" else null) {
+                            scope.launch { drawer.close() }
+                            if (entry.route == Route.Wallets) nav.restart(entry.route) else nav.openTopLevel(entry.route)
+                        }
                     },
+                    menu.indexOfFirst { destination?.hasRoute(it.route::class) == true },
                 )
             },
         ) {
@@ -121,33 +109,6 @@ fun PhalanxApp(viewModel: DemoViewModel = viewModel()) {
         }
     }
 }
-
-@Composable
-private fun Menu(selected: MenuEntry?, actionCount: Int, onSelect: (MenuEntry) -> Unit) =
-    ModalDrawerSheet(drawerShape = AppShapes.dialog, drawerContainerColor = AppColors.Graphite) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-            Text("Phalanx", Modifier.padding(16.dp), style = AppType.screenTitle, color = AppColors.TextPrimary)
-            menu.forEach { item ->
-                NavigationDrawerItem(
-                    label = { Text(item.title, style = AppType.bodyMedium) },
-                    selected = item == selected,
-                    onClick = { onSelect(item) },
-                    icon = { Icon(item.icon, contentDescription = null) },
-                    badge = {
-                        if (item.route == Route.Activity && actionCount > 0) {
-                            Text("$actionCount to review", style = AppType.secondary)
-                        }
-                    },
-                    shape = AppShapes.control,
-                    colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = AppColors.SlateBlue,
-                        unselectedContainerColor = AppColors.Graphite,
-                    ),
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-    }
 
 /** Keeps the window out of screenshots, screen recordings and the recent apps list. */
 @Composable

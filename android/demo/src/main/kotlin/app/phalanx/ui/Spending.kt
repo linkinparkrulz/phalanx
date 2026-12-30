@@ -1,23 +1,13 @@
 package app.phalanx.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.runtime.SideEffect
-import androidx.compose.material3.SliderState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,14 +16,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.phalanx.Route
+import app.phalanx.designsystem.AmountsGate
 import app.phalanx.designsystem.AppCard
-import app.phalanx.designsystem.AppColors
 import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.AppTextField
 import app.phalanx.designsystem.AppType
@@ -50,6 +37,7 @@ import app.phalanx.designsystem.LinkButton
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.ParticipantRow
 import app.phalanx.designsystem.PrimaryButton
+import app.phalanx.designsystem.RateSlider
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
@@ -78,7 +66,6 @@ import app.phalanx.model.SpendPlanner
 import app.phalanx.model.TxPart
 import app.phalanx.model.Wallet
 import app.phalanx.model.total
-import kotlin.math.roundToInt
 
 private enum class SendStep { Details, Coins, Review }
 
@@ -173,7 +160,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
                     error = if (customRate.isEmpty() || feeRate in SpendPlanner.feeRates) null else "Use a rate from 1 to 1000",
                 )
             } else {
-                RateSlider(sliderRate, "${priority(feeRate)}, $feeRate sat/vB") { sliderRate = it }
+                RateSlider(sliderRate, SLOWEST..FASTEST, "${priority(feeRate)}, $feeRate sat/vB") { sliderRate = it }
             }
             AppCard {
                 DetailRow("Total miner fee") {
@@ -206,7 +193,7 @@ fun SendScreen(ui: Ui, wallet: Wallet) {
                 return@DetailScreen
             }
             BodyText("Creating a proposal doesn't send anything. ${wallet.threshold.required} people have to approve it, and that includes you if you want to take part.")
-            AmountsGate(ui) {
+            AmountsGate({ ui.act(DemoAction.ToggleBalances) }) {
                 PrimaryButton("Create proposal", {
                     val id = "proposal-${ui.state.sequence}"
                     ui.act(DemoAction.CreateProposal(wallet.id, recipient.trim(), label, plan))
@@ -224,7 +211,7 @@ private fun SendNow(ui: Ui, wallet: Wallet, recipient: String, label: String, pl
     val display = ui.state.settings.denomination
     fun text(amount: Sats) = "${AmountFormat.format(amount, display)} ${display.unit(wallet.network)}"
     BodyText("Only you approve payments from ${wallet.name}. Once sent, a payment can't be called back.")
-    AmountsGate(ui) {
+    AmountsGate({ ui.act(DemoAction.ToggleBalances) }) {
         PrimaryButton("Send payment", { isConfirming = true }, enabled = ui.state.network.isOnline)
     }
     if (!ui.state.network.isOnline) BodyText("You're offline. Nothing can be sent until you reconnect.")
@@ -243,27 +230,6 @@ private fun SendNow(ui: Ui, wallet: Wallet, recipient: String, label: String, pl
             onDismiss = { isConfirming = false },
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RateSlider(rate: Int, description: String, onChange: (Int) -> Unit) = Column {
-    val colors = SliderDefaults.colors(activeTrackColor = AppColors.ArcticBlue, inactiveTrackColor = AppColors.Outline)
-    Text(description, style = AppType.body, color = AppColors.TextPrimary)
-    val state = remember { SliderState(rate.toFloat(), trackRange = SLOWEST.toFloat()..FASTEST.toFloat()) }
-    SideEffect { state.value = rate.toFloat() }
-    Slider(
-        state = state,
-        onValueChange = { onChange(it.roundToInt()) },
-        modifier = Modifier.semantics {
-            contentDescription = "Transaction priority"
-            stateDescription = description
-        },
-        thumb = { Box(Modifier.size(20.dp).background(AppColors.ArcticBlue, CircleShape)) },
-        track = {
-            SliderDefaults.Track(it, Modifier.height(4.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp)
-        },
-    )
 }
 
 private fun amountError(text: String, amount: Sats?, unit: String, result: PlanResult): String? {
@@ -290,15 +256,6 @@ private fun PlanSummary(wallet: Wallet, recipient: String, plan: SpendPlan) = Ap
     RowDivider()
     DetailRow("Change, back to this account") { BitcoinAmount(plan.change) }
 }
-
-/** Nobody should agree to amounts that they can't see, so hidden balances come first. */
-@Composable
-private fun AmountsGate(ui: Ui, content: @Composable () -> Unit) =
-    if (ui.state.settings.hideBalances) {
-        PrimaryButton("Show amounts to continue", { ui.act(DemoAction.ToggleBalances) }, icon = AppIcons.Eye)
-    } else {
-        content()
-    }
 
 // Coins
 
@@ -433,7 +390,7 @@ fun ProposalScreen(ui: Ui, proposal: Proposal, wallet: Wallet) = DetailScreen(
     }
     SecondaryButton("Inspect transaction", { ui.go(Route.ProposalTransaction(proposal.id)) }, icon = AppIcons.Document)
     if (proposal.needsYou) {
-        AmountsGate(ui) {
+        AmountsGate({ ui.act(DemoAction.ToggleBalances) }) {
             PrimaryButton("Approve and participate", { question = ProposalQuestion.Approve }, enabled = isOnline)
         }
         DestructiveButton("Reject", { question = ProposalQuestion.Reject }, enabled = isOnline)

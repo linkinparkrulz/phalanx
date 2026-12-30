@@ -28,6 +28,7 @@ import app.phalanx.designsystem.ServiceRow
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.Tone
+import app.phalanx.designsystem.copyText
 import app.phalanx.model.DemoAction
 import app.phalanx.model.Denomination
 import app.phalanx.model.NetworkState
