@@ -7,6 +7,7 @@ import app.phalanx.collaboration.CollaborationRepository
 import app.phalanx.collaboration.SessionId
 import app.phalanx.collaboration.Snapshot
 import app.phalanx.collaboration.WalletTerms
+import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.SorobanRelay
 import app.phalanx.proposals.Reach
 import app.phalanx.soroban.PayNymIdentity
@@ -15,9 +16,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import java.util.Base64
 import javax.crypto.SecretKey
 
 /** What people send each other once, over any channel they trust. Nothing in it is secret. */
@@ -44,7 +48,8 @@ data class Card(
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            val isValid = card.kind == KIND && WalletTerms.isNameValid(card.name) && PayNymIdentity.isPaymentCode(card.code)
+            // Only the directory gives out names with a plus. Nobody can call themselves by one.
+            val isValid = card.kind == KIND && !card.name.startsWith("+") && WalletTerms.isNameValid(card.name) && PayNymIdentity.isPaymentCode(card.code)
             return card.takeIf { isValid }?.copy(relay = card.relay?.let(SorobanRelay::address)?.let(SorobanRelay::text))
         }
     }
@@ -64,6 +69,8 @@ data class Profile(
     /** I switched it off. Otherwise the app listens whenever it runs. */
     val isListeningOff: Boolean = false,
     val people: List<Card> = emptyList(),
+    /** Whom my PayNym followed when the directory last said. Not in a backup, because the directory keeps it. */
+    val follows: List<Card> = emptyList(),
     /** Pairing details of the Dojo that looks up coins and sends payments. */
     val dojo: String? = null,
     /** From the last backup, so that the next one needs no password. It can't open any. */
@@ -128,13 +135,32 @@ class BackupContents(
     }
 }
 
+/** What the PayNym directory said about someone, so that it isn't asked again. */
+@Serializable
+private class SavedPayNym(val name: String?, val picture: String?)
+
 class Storage(folder: File, key: () -> SecretKey) {
     private val profile = SecretFile(File(folder, "profile"), key)
+    private val payNyms = SecretFile(File(folder, "paynyms"), key)
     private val sessions = SecretFile(File(folder, "sessions"), key)
 
     suspend fun loadProfile() = profile.read(Profile.serializer())
 
     suspend fun saveProfile(new: Profile) = withContext(Dispatchers.IO) { profile.save(Json.encodeToString(Profile.serializer(), new)) }
+
+    /** By payment code. Nothing is lost if this can't be read, because the directory can be asked again. */
+    suspend fun loadPayNyms(): Map<String, PayNymProfile> = try {
+        payNyms.read(SAVED_PAYNYMS).orEmpty().mapValues { (_, saved) -> PayNymProfile(saved.name, saved.picture?.let(Base64.getDecoder()::decode)) }
+    } catch (_: IOException) {
+        emptyMap()
+    } catch (_: IllegalArgumentException) {
+        emptyMap()
+    }
+
+    suspend fun savePayNyms(all: Map<String, PayNymProfile>) = withContext(Dispatchers.IO) {
+        val saved = all.mapValues { (_, one) -> SavedPayNym(one.name, one.picture?.let(Base64.getEncoder()::encodeToString)) }
+        payNyms.save(Json.encodeToString(SAVED_PAYNYMS, saved))
+    }
 
     val repository = object : CollaborationRepository {
         override suspend fun load() = sessions.read(Snapshot.serializer()) ?: Snapshot()
@@ -153,5 +179,9 @@ class Storage(folder: File, key: () -> SecretKey) {
         } catch (e: SerializationException) {
             throw IOException("Saved by another version", e)
         }
+    }
+
+    private companion object {
+        val SAVED_PAYNYMS = MapSerializer(String.serializer(), SavedPayNym.serializer())
     }
 }

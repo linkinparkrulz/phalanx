@@ -15,7 +15,7 @@ These parts are adapted from Sentinel's Dojo connection, in
 | `TorSocks` | `TorIsolatedSocks` | Shorter |
 | `Tor` | `SentinelTorManager` | No Android code. Restarts a stuck start the same way |
 | `DojoBay`, `PaymentCode` | `DojoBaySignatures`, `DojoBayTrust`, `DojoBaySource` | Uses only the signed copy of a listing, so it needn't compare the unsigned one |
-| `PayNym` | `PayNymLookup` | Keeps what it finds in memory only |
+| `PayNym` | `PayNymLookup` | Keeps nothing itself. Can also search by name and claim: see [PayNyms](paynym.md) |
 | `Pairing`, `Dojo` | Ideas only | Written for testnet4 and single addresses |
 
 Signature checks and address handling use ACINQ's `bitcoin-kmp` instead of Sentinel's bundled bitcoinj. Tor 0.4.9.16 runs

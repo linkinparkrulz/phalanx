@@ -39,7 +39,7 @@ What each project brings:
 - **Dojo**: the server that looks up addresses and sends transactions
 - **Dojo Bay**: the public list of Dojos that people share
 - **Soroban**: carries the encrypted messages between phones
-- **[paynym.rs](https://paynym.rs)**: names and pictures for payment codes. So far only for the people who run Dojos
+- **[paynym.rs](https://paynym.rs)**: names and pictures for payment codes. See [how it is used](docs/paynym.md)
 - **bip47db**: a possible addition later
 
 None of this has been independently reviewed.
@@ -107,8 +107,8 @@ To test against a real Dojo and two Sorobans on your own computer, see
 ## What the demo leaves open
 
 - `SpendPlan`, `Proposal` and the other model classes describe the demo, not a wallet or message format.
-- The demo doesn't use the signing library or the Dojo connection yet. PayNym is only in the Dojo test,
-  to show who runs a Dojo.
+- The demo doesn't use the signing library or the Dojo connection yet. Its PayNyms
+  are samples. Real ones are in the messages test, and in the Dojo test to show who runs a Dojo.
 - `app.phalanx.demo` is a placeholder app ID. A real release needs its own.
 - Text is English only and not yet in string resources.
 

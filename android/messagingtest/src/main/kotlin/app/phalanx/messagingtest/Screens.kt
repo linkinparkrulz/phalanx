@@ -1,13 +1,18 @@
 package app.phalanx.messagingtest
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.phalanx.collaboration.CollaborationError
 import app.phalanx.collaboration.CollaborationSession
 import app.phalanx.collaboration.CollaborationState
@@ -36,14 +41,17 @@ import app.phalanx.designsystem.DestructiveButton
 import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.IconAction
 import app.phalanx.designsystem.LoadingState
+import app.phalanx.designsystem.LocalPayNymPictures
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.ParticipantRow
+import app.phalanx.designsystem.Pepehash
 import app.phalanx.designsystem.PrimaryButton
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.ToggleRow
 import app.phalanx.designsystem.Tone
+import app.phalanx.designsystem.decodePicture
 import app.phalanx.dojo.SorobanRelay
 import app.phalanx.dojo.TorState
 import app.phalanx.proposals.Draft
@@ -60,6 +68,9 @@ class Actions(
     val back: () -> Unit = {},
     val chooseName: (String) -> Unit = {},
     val addPerson: (String) -> Unit = {},
+    val addFound: (Card) -> Unit = {},
+    val claimPayNym: () -> Unit = {},
+    val follow: (String, Boolean) -> Unit = { _, _ -> },
     val useRelay: (String) -> Unit = {},
     val findServers: () -> Unit = {},
     val useDojo: (String) -> Unit = {},
@@ -87,7 +98,7 @@ class Actions(
     val restore: (String) -> Unit = {},
 ) {
     constructor(phone: Phone, share: (String) -> Unit, saveBackup: () -> Unit, openBackup: () -> Unit) : this(
-        phone::open, phone::back, phone::chooseName, phone::addPerson, phone::useRelay, phone::findServers, phone::useDojo, phone::listen,
+        phone::open, phone::back, phone::chooseName, phone::addPerson, phone::addFound, phone::claimPayNym, phone::follow, phone::useRelay, phone::findServers, phone::useDojo, phone::listen,
         phone::createWallet, phone::accept, phone::decline, phone::cancel, phone::confirmCode, phone::codeIsDifferent, phone::lookUp,
         phone::prepare, phone::propose, phone::approve, phone::refuse, phone::withdraw, phone::send, phone::forget, phone::delete, share,
         phone::acceptPhone, phone::makeBackup, saveBackup, openBackup, phone::restore,
@@ -95,12 +106,21 @@ class Actions(
 }
 
 @Composable
-fun TestApp(screen: Screen, actions: Actions) = when (val page = screen.page) {
+fun TestApp(screen: Screen, actions: Actions) {
+    val pictures = remember(screen.payNyms) { screen.payNyms.mapNotNull { (code, one) -> decodePicture(one.picture)?.let { code to it } }.toMap() }
+    CompositionLocalProvider(LocalPayNymPictures provides pictures) { Pages(screen, actions) }
+}
+
+@Composable
+private fun Pages(screen: Screen, actions: Actions) = when (val page = screen.page) {
     Page.Opening -> Start(screen) { if (screen.problem == null) LoadingState("Opening") }
     Page.Name -> Start(screen) { NamePage(actions) }
     Page.Home -> HomePage(screen, actions)
     Page.MyCard -> Inner("My card", screen, actions) { MyCardPage(screen, actions) }
-    Page.AddPerson -> Inner("Add a person", screen, actions) { AddPersonPage(actions) }
+    Page.AddPerson -> Inner("Add a person", screen, actions) { AddPersonPage(screen, actions) }
+    is Page.Found -> Inner("Add a person", screen, actions) { FoundPage(page.card, screen, actions) }
+    Page.PayNym -> Inner("My PayNym", screen, actions) { PayNymPage(screen, actions) }
+    is Page.Person -> Inner("PayNym", screen, actions) { PersonPage(page.card, screen, actions) }
     is Page.Relay -> Inner("Choose a Soroban", screen, actions) { RelayPage(page.wallet, screen, actions) }
     Page.Dojo -> if (screen.isSetUp) Inner("Choose a Dojo", screen, actions) { DojoPage(screen, actions) } else Start(screen, "Connect to a Dojo") { DojoPage(screen, actions) }
     Page.NewWallet -> Inner("New collaborative wallet", screen, actions) { NewWalletPage(screen, actions) }
@@ -162,6 +182,8 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
     UnsavedBanner(screen, actions)
     Section("This phone") {
         NavigationRow(me.name, "${short(me.code)} · Show my card", paymentCode = me.code) { actions.open(Page.MyCard) }
+        val payNym = screen.payNyms[me.code]?.name
+        NavigationRow("PayNym", payNym ?: "Not claimed. Gives your code a public name", icon = AppIcons.Person) { actions.open(Page.PayNym) }
         NavigationRow("Dojo", screen.dojo ?: "Not chosen yet. Choose one to see coins and to send", icon = AppIcons.Coins) { actions.open(Page.Dojo) }
         val relay = me.relay?.let(::relayLabel) ?: "Not chosen yet"
         val whose = if (screen.isRelayBorrowed) "Not your Dojo's" else "For messages"
@@ -178,14 +200,15 @@ private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx me
             }
         }
     }
-    Section("People") {
-        for (person in screen.people) {
-            val hint = if (person.relay == null) " · Their card is from before they chose a Dojo. Ask for a new one" else ""
-            NavigationRow(person.name, short(person.code) + hint, paymentCode = person.code) { actions.open(Page.NewWallet) }
+    Section("PayNyms") {
+        val followed = screen.follows.map { it.code }.toSet()
+        for (person in screen.contacts) {
+            val hint = if (person.code in followed) " · Following" else ""
+            NavigationRow(person.name, screen.detail(person) + hint, paymentCode = person.code) { actions.open(Page.Person(person)) }
         }
-        NavigationRow("Add a person", "Paste the card that their phone shares", icon = AppIcons.Add) { actions.open(Page.AddPerson) }
+        NavigationRow("Add a person", "With their card or PayNym", icon = AppIcons.Add) { actions.open(Page.AddPerson) }
     }
-    if (screen.people.isNotEmpty()) PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
+    if (screen.contacts.isNotEmpty()) PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
     LicensesRow(actions)
 }
 
@@ -226,11 +249,101 @@ private fun ColumnScope.MyCardPage(screen: Screen, actions: Actions) {
 }
 
 @Composable
-private fun ColumnScope.AddPersonPage(actions: Actions) {
-    BodyText("On the other phone, open My card and share it with yourself. Then paste the whole text here.")
+private fun ColumnScope.AddPersonPage(screen: Screen, actions: Actions) {
+    BodyText("On the other phone, open My card and share it with yourself. Then paste the whole text here. That is the surest way, because the card also says where to leave invitations.")
+    BodyText("If they have claimed a PayNym, you can write its name instead, with the plus. Their payment code works too.")
     var text by rememberSaveable { mutableStateOf("") }
-    AppTextField(text, { text = it }, "Card", technical = true, singleLine = false)
-    PrimaryButton("Add", { actions.addPerson(text) }, enabled = text.isNotBlank())
+    AppTextField(text, { text = it }, "Card, +name or payment code", technical = true, singleLine = false)
+    if (screen.isAsking) LoadingState(askingText(screen)) else PrimaryButton("Add", { actions.addPerson(text) }, enabled = text.isNotBlank())
+}
+
+private fun askingText(screen: Screen) = if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking the PayNym directory through Tor"
+
+@Composable
+private fun ColumnScope.Portrait(code: String) = Pepehash(code, 112.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 16.dp))
+
+@Composable
+private fun ColumnScope.FoundPage(card: Card, screen: Screen, actions: Actions) {
+    Portrait(card.code)
+    Section("From the PayNym directory") {
+        DetailRow("PayNym", screen.payNyms[card.code]?.name ?: "None claimed")
+        DetailRow("Payment code", card.code.chunked(4).joinToString(" "), technical = true)
+    }
+    BodyText("Only you can tell whether this is the right person. Compare the payment code with the one on their phone, in a call or in person.")
+    if (screen.people.find { it.code == card.code }?.relay == null) {
+        BodyText("The directory doesn't know their Soroban. An invitation reaches them only if they use the same one as you, or once you have added their card. They need this app: Ashigaru can't show these invitations.")
+    }
+    PrimaryButton("Add this person", { actions.addFound(card) })
+}
+
+@Composable
+private fun ColumnScope.PersonPage(card: Card, screen: Screen, actions: Actions) {
+    val person = screen.contacts.find { it.code == card.code } ?: card
+    val name = screen.payNyms[person.code]?.name ?: screen.follows.find { it.code == person.code }?.name
+    val isKnown = screen.payNyms[person.code]?.isComplete == true
+    val isFollowed = screen.follows.any { it.code == person.code }
+    val mine = screen.me?.let { screen.payNyms[it.code]?.name }
+    Portrait(person.code)
+    Section(person.name) {
+        DetailRow("PayNym", name ?: if (isKnown) "None claimed" else "Not looked up yet")
+        DetailRow("Soroban", person.relay?.let(::relayLabel) ?: "Unknown", technical = person.relay != null)
+        DetailRow("Payment code", person.code.chunked(4).joinToString(" "), technical = true)
+    }
+    if (person.relay == null) BodyText("To be sure that invitations reach them, add their card. They need this app: Ashigaru can't show these invitations.")
+    var isConfirming by rememberSaveable { mutableStateOf(false) }
+    when {
+        screen.isAsking -> LoadingState(askingText(screen))
+        isFollowed -> {
+            BodyText("Your PayNym follows this one, and anyone can see that.")
+            SecondaryButton("Unfollow", { actions.follow(person.code, false) })
+        }
+        name == null -> if (isKnown) BodyText("Only a claimed PayNym can be followed.")
+        mine == null -> {
+            BodyText("To follow $name, claim your own PayNym first.")
+            SecondaryButton("My PayNym", { actions.open(Page.PayNym) })
+        }
+        else -> SecondaryButton("Follow", { isConfirming = true })
+    }
+    PrimaryButton("Create collaborative wallet", { actions.open(Page.NewWallet) })
+    if (isConfirming && name != null) {
+        ConfirmationDialog(
+            title = "Follow $name in public?",
+            text = "Anyone can then see in the PayNym directory that $mine follows $name. You can unfollow later, but someone may have seen it by then. It sends no Bitcoin.",
+            confirm = "Follow",
+            onConfirm = { isConfirming = false; actions.follow(person.code, true) },
+            onDismiss = { isConfirming = false },
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.PayNymPage(screen: Screen, actions: Actions) {
+    val me = screen.me ?: return
+    val mine = screen.payNyms[me.code]
+    Portrait(me.code)
+    Section("My PayNym") {
+        DetailRow("Name", mine?.name ?: if (mine == null) "Not looked up yet" else if (mine.isComplete) "Not claimed" else "Unknown. The directory didn't answer")
+        if (mine?.name != null) DetailRow("Following", "${screen.follows.size}")
+        DetailRow("Payment code", me.code.chunked(4).joinToString(" "), technical = true)
+    }
+    BodyText("PayNym is a public directory, also used by Ashigaru. It gives each payment code a name and a picture, a pepehash. They help to recognise people, but don't prove who somebody is.")
+    if (mine?.name != null) {
+        BodyText("Others can add you by this name. Don't let anyone pay it: this test app can't receive payments to a PayNym.")
+        return
+    }
+    BodyText("Shared wallets work without one. If you claim it, others can add you by name.")
+    var isConfirming by rememberSaveable { mutableStateOf(false) }
+    if (screen.isAsking) LoadingState(askingText(screen)) else PrimaryButton("Claim my PayNym", { isConfirming = true })
+    if (isConfirming) {
+        ConfirmationDialog(
+            title = "Claim it in public?",
+            text = "Anyone can then see this test identity's payment code, name and picture, and this app can't remove them again. The directory chooses the name. " +
+                "Nobody should send Bitcoin to it, because this test app couldn't receive it.",
+            confirm = "Claim",
+            onConfirm = { isConfirming = false; actions.claimPayNym() },
+            onDismiss = { isConfirming = false },
+        )
+    }
 }
 
 @Composable
@@ -275,15 +388,19 @@ private fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
         }
     }
     Section("Invite ${count - 1} ${if (count == 2) "person" else "people"}") {
-        for (person in screen.people) {
+        for (person in screen.contacts) {
             CheckRow(
-                person.name, short(person.code), person.code in chosen,
+                person.name, screen.detail(person), person.code in chosen,
                 { if (it) chosen += person.code else chosen -= person.code },
                 enabled = person.code in chosen || chosen.size < count - 1, paymentCode = person.code,
             )
         }
     }
-    if (screen.people.size < count - 1) BodyText("You need ${count - 1} people for this size. Add more on the first page.")
+    val unreachable = screen.contacts.filter { it.code in chosen && it.relay == null }
+    if (unreachable.isNotEmpty()) {
+        StatusBanner("Do they use your Soroban?", "It isn't known where ${unreachable.joinToString(" and ") { it.name }} looks for invitations. The invitation waits at yours. If they use another one, add their card first. They need this app too.", Tone.Warning)
+    }
+    if (screen.contacts.size < count - 1) BodyText("You need ${count - 1} people for this size. Add more on the first page.")
     PrimaryButton(
         "Create collaborative wallet", { actions.createWallet(name, threshold, chosen.toList()) },
         enabled = WalletTerms.isNameValid(name.trim()) && chosen.size == count - 1,
@@ -294,8 +411,8 @@ private fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
 @Composable
 private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Screen, actions: Actions) {
     StatusBanner(session.terms.walletName, summary(session, screen), session.state.tone())
-    if (session.state == AWAITING_REVIEW && screen.nameOf(session.initiator) == null) {
-        StatusBanner("You don't have this person's card", "Anyone who knows your payment code can invite you. Accept only if you expected it.", Tone.Warning)
+    if (session.state == AWAITING_REVIEW && screen.contacts.none { it.code == session.initiator.value }) {
+        StatusBanner("You haven't added this person", "Anyone who knows your payment code can invite you. Accept only if you expected it.", Tone.Warning)
     }
     val relay = session.terms.relay
     if (screen.isListening && (session.canPay || !session.state.isOver) && screen.connections[relay] == TransportState.ERROR) {
@@ -322,7 +439,7 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
     Section("People") {
         for (person in session.terms.participants) {
             val (status, tone) = status(person, session)
-            ParticipantRow(screen.title(person, session), person.value, short(person.value), status, tone)
+            ParticipantRow(screen.title(person, session), person.value, screen.detail(person.value, session), status, tone)
         }
     }
     when {
@@ -431,7 +548,14 @@ private fun CollaborationState.tone() = when (this) {
     else -> Tone.Info
 }
 
-private fun Screen.nameOf(person: ParticipantId) = people.find { it.code == person.value }?.name
+/** What I know them by, or else their claimed PayNym. */
+private fun Screen.nameOf(person: ParticipantId) = contacts.find { it.code == person.value }?.name ?: payNyms[person.value]?.name
+
+private fun Screen.detail(person: Card) = listOfNotNull(payNyms[person.code]?.name.takeIf { it != person.name }, short(person.code)).joinToString(" · ")
+
+/** The PayNym only if it isn't already the title. */
+private fun Screen.detail(code: String, session: CollaborationSession) =
+    listOfNotNull(payNyms[code]?.name.takeIf { it != title(ParticipantId(code), session) }, short(code)).joinToString(" · ")
 
 internal fun Screen.title(person: ParticipantId, session: CollaborationSession) =
     if (person == session.self) "You" else nameOf(person) ?: "Someone unknown"

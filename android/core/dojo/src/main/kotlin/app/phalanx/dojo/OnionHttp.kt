@@ -81,12 +81,13 @@ internal class OnionHttp(private val tor: () -> InetSocketAddress?) {
 
     /**
      * Sends to [url], and once more on new Tor circuits if that fails: the first circuit after a start can hang. Only
-     * for requests that are harmless to repeat, which all of Dojo's and Soroban's here are.
+     * for requests that are harmless to repeat, which all of Dojo's, Soroban's and PayNym's here are.
      */
     suspend fun send(
         url: HttpUrl,
         body: RequestBody? = null,
         token: String? = null,
+        headers: Map<String, String> = emptyMap(),
         maxBytes: Int = MAX_BYTES,
         timeout: Duration = 60.seconds,
     ): Answer {
@@ -94,6 +95,7 @@ internal class OnionHttp(private val tor: () -> InetSocketAddress?) {
         val request = Request.Builder().url(url).apply {
             if (body != null) post(body)
             if (token != null) header("Authorization", "Bearer $token")
+            headers.forEach(::header)
         }.build()
         return try {
             attempt(request, maxBytes, timeout)

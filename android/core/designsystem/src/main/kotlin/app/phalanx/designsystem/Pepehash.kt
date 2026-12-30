@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -37,15 +38,20 @@ import app.phalanx.model.MockPepehash.Mouth
 
 /**
  * The picture that goes with a payment code. It always sits next to a name, so screen readers skip
- * it. The finished app shows the directory's picture here instead of this drawing.
+ * it. It is the directory's own where [LocalPayNymPictures] gives one, and otherwise a drawing that stands in for it.
  */
 @Composable
 fun Pepehash(paymentCode: String, size: Dp, modifier: Modifier = Modifier) {
+    val pictures = LocalPayNymPictures.current
+    if (pictures != null) return PayNymPicture(pictures[paymentCode], size, modifier)
     val features = remember(paymentCode) { MockPepehash(paymentCode) }
     Canvas(modifier.size(size).clip(CircleShape)) {
         scale(this.size.width / GRID, pivot = Offset.Zero) { drawFrog(features) }
     }
 }
+
+/** The real pictures, by payment code. Null in an app that doesn't ask the directory. */
+val LocalPayNymPictures = staticCompositionLocalOf<Map<String, ImageBitmap>?> { null }
 
 /** The real picture from the PayNym directory. Without one it shows a grey outline, never a made-up frog. */
 @Composable

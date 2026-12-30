@@ -86,9 +86,9 @@ jobs:
           working-directory: android
           script: ./gradlew :core:signer:connectedDebugAndroidTest :signingtest:connectedDebugAndroidTest :dojotest:connectedDebugAndroidTest :messagingtest:connectedDebugAndroidTest
       # Gradle's own output only says that a test failed.
-      - name: Show what failed on the emulators
+      - name: Show what failed
         if: failure()
-        run: grep -rhA 25 '<failure' --include='TEST-*.xml' */build/outputs/androidTest-results core/*/build/outputs/androidTest-results || true
+        run: grep -rhA 25 '<failure' --include='TEST-*.xml' {.,core,features,infrastructure}/*/build/{test-results,outputs/androidTest-results} || true
 
   soroban:
     name: Messages through a real Soroban

@@ -8,7 +8,9 @@ import app.phalanx.collaboration.TransportState
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Coin
 import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.FoundPayNym
 import app.phalanx.dojo.Pairing
+import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.SignedTransaction
 import app.phalanx.dojo.TorState
@@ -20,17 +22,22 @@ import app.phalanx.signer.VaultStore
 import app.phalanx.soroban.FakeSoroban
 import app.phalanx.soroban.PayNymIdentity
 import app.phalanx.walletcreation.WalletProgress
+import com.samourai.wallet.bip47.rpc.PaymentCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.bitcoinj.core.ECKey
+import org.bitcoinj.params.TestNet3Params
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,7 +103,39 @@ class ThreePhonesTest {
             export(OWN_DOJO) -> Server("Own", dojo, RELAY)
             else -> throw DojoException(Problem.Unreachable)
         }
+
+        override suspend fun payNym(code: String): PayNymProfile {
+            questions += code
+            if (isDirectoryDown) throw DojoException(Problem.Unreachable)
+            return PayNymProfile(claimed[code], byteArrayOf(1))
+        }
+
+        override suspend fun search(name: String) = claimed.entries.find { it.value == name }?.let { FoundPayNym(it.value, it.key) }
+
+        override suspend fun claim(code: String, sign: (String) -> String): String {
+            // Whoever checks it finds the notification key of this code.
+            val key = ECKey.signedMessageToKey("token.1", sign("token.1"))
+            assertEquals(PaymentCode(code).notificationAddress(TestNet3Params.get()).addressString, key.toAddress(TestNet3Params.get()).toString())
+            return claimed.getOrPut(code) { "+frog${claimed.size}" }
+        }
+
+        override suspend fun follows(code: String): List<FoundPayNym> {
+            if (isDirectoryDown) throw DojoException(Problem.Unreachable)
+            return followed[code].orEmpty().map { FoundPayNym(claimed.getValue(it), it) }
+        }
+
+        override suspend fun follow(code: String, target: String, isOn: Boolean, sign: (String) -> String): List<FoundPayNym> {
+            if (isDirectoryDown) throw DojoException(Problem.Unreachable)
+            followed[code] = followed[code].orEmpty().let { if (isOn) it + target else it - target }
+            return follows(code)
+        }
     }
+
+    /** The PayNym directory's names, by payment code. */
+    private val claimed = ConcurrentHashMap<String, String>()
+    private val followed = ConcurrentHashMap<String, Set<String>>()
+    private val questions = CopyOnWriteArrayList<String>()
+    @Volatile private var isDirectoryDown = false
 
     private fun phone(name: String): Pair<Phone, CoroutineScope> {
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1)).also { scopes += it }
@@ -218,10 +257,10 @@ class ThreePhonesTest {
         assertEquals(RELAY, from.screen.value.sessions.single().terms.relay)
         from.open(Page.Session(id))
         // Opening the page asks the Dojo by itself, and so finds nothing yet.
-        from.until { it.payments.getValue(id).coins != null && it.looking == null }
+        from.until { it.payments[id]?.coins != null && it.looking == null }
         chain.coins[address] = 100_000
         from.lookUp(id)
-        from.until { it.payments.getValue(id).coins?.spendable == 100_000L && it.looking == null }
+        from.until { it.payments[id]?.coins?.spendable == 100_000L && it.looking == null }
         val signers = listOf(from, with).map { it.screen.value.me!!.code }
         from.prepare(id, Draft(SHOP, 200_000, 2, signers))
         from.until { it.problem != null }
@@ -239,7 +278,7 @@ class ThreePhonesTest {
         assertEquals(PaymentStage.SIGNED, stuck.stage)
         chain.isDown = false
         from.send(id, asked.proposal.id)
-        for (phone in listOf(from, with)) phone.until { it.payments.getValue(id).payments.single().stage == PaymentStage.SENT }
+        for (phone in listOf(from, with)) phone.until { it.payments[id]?.payments?.single()?.stage == PaymentStage.SENT }
         assertEquals(listOf(asked.proposal.txid), chain.broadcasts)
     }
 
@@ -252,7 +291,10 @@ class ThreePhonesTest {
         val everyone = listOf(alice, bob, charlie)
         val codes = everyone.map { it.untilWallet<WalletProgress.CompareCode>(id) { code -> code.everyoneMatches }.code }
         everyone.forEach { it.confirmCode(id, codes.first()) }
-        return id to everyone.map { it.untilWallet<WalletProgress.Made>(id).address }.toSet().single()
+        val address = everyone.map { it.untilWallet<WalletProgress.Made>(id).address }.toSet().single()
+        // On a slow phone, it can be paid from only a moment after it is shown.
+        everyone.forEach { person -> person.until { id in it.payments } }
+        return id to address
     }
 
     private suspend fun Phone.backUp(password: String?): String {
@@ -287,18 +329,18 @@ class ThreePhonesTest {
         val code = until { it.payments[id]?.newPhones?.containsKey(person) == true }.payments.getValue(id).newPhones.getValue(person)
         assertEquals(other.until { it.payments[id]?.myPhoneCode != null }.payments.getValue(id).myPhoneCode, code)
         acceptPhone(id, person, code)
-        until { it.payments.getValue(id).newPhones.isEmpty() }
+        until { it.payments[id]?.newPhones?.isEmpty() == true }
     }
 
     private suspend fun payTogether(id: SessionId, from: Phone, with: Phone) {
         from.open(Page.Session(id))
         from.lookUp(id)
-        from.until { it.payments.getValue(id).coins?.spendable == 100_000L && it.looking == null }
+        from.until { it.payments[id]?.coins?.spendable == 100_000L && it.looking == null }
         from.prepare(id, Draft(SHOP, 60_000, 2, listOf(from, with).map { it.screen.value.me!!.code }))
         from.propose(id, (from.until { it.page is Page.Review }.page as Page.Review).offer)
         val asked = with.until { screen -> screen.payments[id]?.payments.orEmpty().any { it.stage == PaymentStage.ASKS_ME } }.payments.getValue(id).payments.single { it.stage == PaymentStage.ASKS_ME }
         with.approve(id, asked.proposal.id)
-        with.until { screen -> screen.payments.getValue(id).payments.any { it.proposal.id == asked.proposal.id && it.stage == PaymentStage.SENT } }
+        with.until { screen -> screen.payments[id]?.payments.orEmpty().any { it.proposal.id == asked.proposal.id && it.stage == PaymentStage.SENT } }
         assertTrue(asked.proposal.txid in chain.broadcasts)
     }
 
@@ -308,14 +350,15 @@ class ThreePhonesTest {
         chain.coins[address] = 100_000
         bob.open(Page.Session(id))
         bob.lookUp(id)
-        bob.until { it.payments.getValue(id).coins?.total == 100_000L && it.looking == null }
-        assertTrue(alice.screen.value.unsaved.isNotEmpty())
+        bob.until { it.payments[id]?.coins?.total == 100_000L && it.looking == null }
+        alice.until { it.unsaved.isNotEmpty() }
         // The same backup without the password again, which Bob makes after he has seen the coin.
         bob.backUp(PASSWORD)
         bob.makeBackup()
         val bobs = bob.until { it.newBackup != null }.newBackup!!
         val (alices, charlies) = listOf(alice, charlie).map { it.backUp(PASSWORD) }
-        for (secret in listOf("Bob", "Family", address, bob.screen.value.me!!.code)) assertFalse(secret, secret in bobs)
+        // With its quotes, as it is written inside. Three letters alone turn up in encrypted text by chance, about once in 50 files.
+        for (secret in listOf("\"Bob\"", "Family", address, bob.screen.value.me!!.code)) assertFalse(secret, secret in bobs)
 
         // Bob loses his phone, and nobody else does.
         scopes[1].coroutineContext.job.cancelAndJoin()
@@ -328,17 +371,18 @@ class ThreePhonesTest {
         chain.missing += address
         bobAgain.open(Page.Session(id))
         bobAgain.lookUp(id)
-        val doubtful = bobAgain.until { it.payments.getValue(id).coins != null && it.looking == null }.payments.getValue(id).coins!!
+        val doubtful = bobAgain.until { it.payments[id]?.coins != null && it.looking == null }.payments.getValue(id).coins!!
         assertTrue(doubtful.missesPast && doubtful.total == 0L && doubtful.receiveAddress != address)
         chain.missing.clear()
         bobAgain.lookUp(id)
-        assertFalse(bobAgain.until { it.payments.getValue(id).coins?.total == 100_000L && it.looking == null }.payments.getValue(id).coins!!.missesPast)
+        assertFalse(bobAgain.until { it.payments[id]?.coins?.total == 100_000L && it.looking == null }.payments.getValue(id).coins!!.missesPast)
         alice.accept(id, bobAgain)
-        assertTrue("her backup still knows the old one", alice.screen.value.unsaved.isNotEmpty())
-        bobAgain.until { !it.payments.getValue(id).isLinking }
+        // Her backup still knows the old one.
+        alice.until { it.unsaved.isNotEmpty() }
+        bobAgain.until { it.payments[id]?.isLinking == false }
         payTogether(id, bobAgain, alice)
         charlie.accept(id, bobAgain)
-        bobAgain.until { it.sessions.single().awaiting.isEmpty() && it.payments.getValue(id).myPhoneCode == null }
+        bobAgain.until { it.sessions.single().awaiting.isEmpty() && it.payments[id].let { wallet -> wallet != null && wallet.myPhoneCode == null } }
 
         // Then everyone does, and only two come back. Their backups are from before Bob's new phone.
         scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
@@ -346,7 +390,7 @@ class ThreePhonesTest {
         val charlieAgain = comeBack("charlie on a new phone", charlies)
         aliceAgain.accept(id, charlieAgain)
         charlieAgain.accept(id, aliceAgain)
-        for (phone in listOf(aliceAgain, charlieAgain)) phone.until { !it.payments.getValue(id).isLinking }
+        for (phone in listOf(aliceAgain, charlieAgain)) phone.until { it.payments[id]?.isLinking == false }
         payTogether(id, charlieAgain, aliceAgain)
     }
 
@@ -359,6 +403,105 @@ class ThreePhonesTest {
             val session = person.until { it.sessions.singleOrNull()?.state == CollaborationState.DECLINED }.sessions.single()
             assertEquals(charlie.screen.value.me!!.code, session.endedBy!!.value)
         }
+    }
+
+    @Test fun peopleFindEachOtherByPayNym() = runBlocking {
+        val (alice, scope) = phone("alice").let { it.first.start("Alice") to it.second }
+        val bob = phone("bob").first.start("Bob")
+        for (person in listOf(alice, bob)) {
+            person.useDojo(BOBS_DOJO)
+            person.until { it.isSetUp && !it.isConnecting }
+        }
+        val (mine, theirs) = listOf(alice, bob).map { it.screen.value.me!!.code }
+        assertTrue("nobody claims without asking", claimed.isEmpty())
+        bob.open(Page.PayNym)
+        bob.claimPayNym()
+        assertEquals("+frog0", bob.until { it.payNyms[theirs]?.name != null && !it.isAsking }.payNyms.getValue(theirs).name)
+
+        alice.open(Page.AddPerson)
+        alice.addPerson("+nobody")
+        alice.until { it.problem != null && !it.isAsking }
+        alice.addPerson("+frog0")
+        val found = (alice.until { it.page is Page.Found }.page as Page.Found).card
+        assertEquals(Card("+frog0", theirs), found)
+        assertTrue("only after a look", alice.screen.value.people.isEmpty())
+        alice.back()
+        assertEquals(Page.AddPerson, alice.screen.value.page)
+        alice.addPerson(theirs)
+        alice.addFound((alice.until { it.page is Page.Found }.page as Page.Found).card)
+        alice.until { it.people == listOf(found) }
+
+        // They use the same Soroban, so the invitation arrives without a card. Bob sees who it is from.
+        alice.claimPayNym()
+        alice.until { it.payNyms[mine]?.name != null && !it.isAsking }
+        alice.createWallet("Holiday", 2, listOf(theirs))
+        bob.until { it.sessions.isNotEmpty() && it.payNyms[mine]?.name == "+frog1" }
+
+        // Bob's card adds where he looks for invitations, and the directory doesn't replace it.
+        alice.addPerson(bob.card())
+        alice.until { it.people == listOf(bob.screen.value.me) }
+        alice.addFound(found)
+        alice.addPerson("")
+        alice.until { it.problem != null }
+        assertEquals(listOf(bob.screen.value.me), alice.screen.value.people)
+
+        // What is known is kept, and not asked again.
+        scope.coroutineContext.job.cancelAndJoin()
+        questions.clear()
+        isDirectoryDown = true
+        val again = phone("alice").first
+        val screen = again.until { it.people.isNotEmpty() && it.payNyms.size == 2 && it.sessions.isNotEmpty() }
+        assertEquals(setOf("+frog0", "+frog1"), screen.payNyms.values.map { it.name }.toSet())
+        assertTrue(screen.payNyms.values.all { it.picture.contentEquals(byteArrayOf(1)) })
+        assertFalse(questions.any { it == mine || it == theirs })
+
+        // Somebody new comes up again until the directory answers.
+        val charlie = PayNymIdentity(ByteArray(32) { 3 }).id.value
+        again.addPerson(Card("Charlie", charlie, RELAY).write())
+        // Nothing on screen changes meanwhile.
+        withTimeout(1.minutes) { while (questions.count { it == charlie } < 2) delay(50.milliseconds) }
+        isDirectoryDown = false
+        assertEquals(null, again.until { it.payNyms[charlie]?.picture != null }.payNyms.getValue(charlie).name)
+    }
+
+    @Test fun followedPeopleCanBeInvited() = runBlocking {
+        val (alice, scope) = phone("alice").let { it.first.start("Alice") to it.second }
+        val bob = phone("bob").first.start("Bob")
+        for (person in listOf(alice, bob)) {
+            person.useDojo(BOBS_DOJO)
+            person.until { it.isSetUp && !it.isConnecting }
+            person.claimPayNym()
+            person.until { screen -> screen.payNyms[screen.me?.code]?.name != null && !screen.isAsking }
+        }
+        val (mine, theirs) = listOf(alice, bob).map { it.screen.value.me!!.code }
+        val card = Card("+frog1", theirs)
+        alice.follow(theirs, true)
+        assertEquals(listOf(card), alice.until { it.follows.isNotEmpty() && !it.isAsking }.contacts)
+        assertTrue("only in the directory", alice.screen.value.people.isEmpty())
+        alice.until { it.payNyms[theirs]?.picture != null }
+        alice.createWallet("Holiday", 2, listOf(theirs))
+        bob.until { it.sessions.isNotEmpty() }
+
+        // It is still there without the directory. Once that answers again, its list counts.
+        scope.coroutineContext.job.cancelAndJoin()
+        isDirectoryDown = true
+        val again = phone("alice").first
+        assertEquals(listOf(card), again.until { it.me != null && it.sessions.isNotEmpty() }.contacts)
+        again.follow(theirs, false)
+        again.until { it.problem != null && !it.isAsking }
+        assertEquals(listOf(card), again.screen.value.follows)
+        followed.clear()
+        isDirectoryDown = false
+        again.until { it.follows.isEmpty() }
+        again.follow(theirs, true)
+        again.until { it.follows == listOf(card) && !it.isAsking }
+        again.addPerson(bob.card())
+        assertEquals(listOf(bob.screen.value.me), again.until { it.people.isNotEmpty() }.contacts)
+        again.follow(theirs, false)
+        assertEquals(1, again.until { it.follows.isEmpty() && !it.isAsking }.contacts.size)
+        again.follow(mine, true)
+        again.until { it.problem != null }
+        assertTrue(followed.values.all { it.isEmpty() })
     }
 
     @Test fun itListensByItselfUnlessItIsSwitchedOff() = runBlocking {
@@ -393,7 +536,7 @@ class ThreePhonesTest {
         val alice = phone("alice").first.start("Alice")
         val bob = phone("bob").first.start("Bob")
         val card = bob.card()
-        for (text in listOf("", "hello", card.dropLast(1), card.replace("PM8T", "PM8S"), card.replace("Bob", "Bob\u202e"), alice.card())) {
+        for (text in listOf("", "hello", card.dropLast(1), card.replace("PM8T", "PM8S"), card.replace("Bob", "Bob\u202e"), card.replace("Bob", "+bob"), alice.card())) {
             alice.addPerson(text)
             alice.until { it.problem != null }
             assertTrue(text, alice.screen.value.people.isEmpty())

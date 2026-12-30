@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.phalanx.designsystem.decodePicture
 import app.phalanx.dojo.AddressReport
 import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay

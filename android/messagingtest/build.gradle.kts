@@ -19,8 +19,8 @@ android {
         applicationId = "app.phalanx.messagingtest" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 8
+        versionName = "0.7.0"
         manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Messages Test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -97,6 +97,8 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.test.junit4)
 
+    testImplementation(project(":infrastructure:ashigaru-client"))
+    androidTestImplementation(project(":infrastructure:ashigaru-client"))
     androidTestImplementation(testFixtures(project(":infrastructure:soroban")))
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)

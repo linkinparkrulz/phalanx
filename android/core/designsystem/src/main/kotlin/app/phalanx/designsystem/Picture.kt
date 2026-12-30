@@ -1,4 +1,4 @@
-package app.phalanx.dojotest
+package app.phalanx.designsystem
 
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap

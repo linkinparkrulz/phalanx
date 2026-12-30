@@ -12,7 +12,10 @@ import app.phalanx.collaboration.Snapshot
 import app.phalanx.collaboration.TransportState
 import app.phalanx.collaboration.WalletTerms
 import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.FoundPayNym
 import app.phalanx.dojo.Pairing
+import app.phalanx.dojo.PayNym
+import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.SorobanRelay
 import app.phalanx.dojo.TorState
 import app.phalanx.proposals.Bitcoin
@@ -39,12 +42,16 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.security.SecureRandom
 import kotlin.time.Duration
@@ -54,7 +61,10 @@ import kotlin.time.Duration.Companion.seconds
 data class Screen(
     val page: Page = Page.Opening,
     val me: Card? = null,
+    /** Those that I added on this phone. */
     val people: List<Card> = emptyList(),
+    /** Those that my PayNym follows in public. */
+    val follows: List<Card> = emptyList(),
     val sessions: List<CollaborationSession> = emptyList(),
     val wallets: Map<SessionId, WalletProgress> = emptyMap(),
     /** Or trying to: then [listeningProblem] says why it doesn't work yet. */
@@ -86,7 +96,14 @@ data class Screen(
     val savedAt: Long? = null,
     /** See [Profile.saved]. */
     val saved: Map<String, String> = emptyMap(),
+    /** What the PayNym directory says about people, by payment code. Missing while it hasn't been asked. */
+    val payNyms: Map<String, PayNymProfile> = emptyMap(),
+    /** Waiting for the PayNym directory, to claim mine or to find somebody. */
+    val isAsking: Boolean = false,
 ) {
+    /** Everyone I can invite. What I added says more than the directory. */
+    val contacts get() = (people + follows).distinctBy { it.code }
+
     /** Finished wallets that the last backup doesn't hold, or knows with somebody's old phone. */
     val unsaved get() = sessions.filter { it.canPay && saved[it.id.value] != it.phones() }
 
@@ -101,6 +118,13 @@ sealed interface Page {
     data object Home : Page
     data object MyCard : Page
     data object AddPerson : Page
+
+    /** Someone from the PayNym directory, to look at before adding them. */
+    data class Found(val card: Card) : Page
+    data object PayNym : Page
+
+    /** One of my contacts. */
+    data class Person(val card: Card) : Page
 
     /** To choose a Soroban for my card and new wallets, or for a finished [wallet]. */
     data class Relay(val wallet: SessionId? = null) : Page
@@ -151,6 +175,15 @@ class Phone(
     private var listening: Job? = null
     private var searching: Job? = null
     private var connecting: Job? = null
+    private var asking: Job? = null
+
+    /** People about whom the directory has answered everything since the app was opened. */
+    private val asked = mutableSetOf<String>()
+    private val saving = Mutex()
+
+    /** Whether the directory has said whom I follow since the app was opened. */
+    private val hasFollows = MutableStateFlow(false)
+    private val following = Mutex()
 
     init {
         scope.launch { network.tor.collect { new -> state.update { it.copy(tor = new) } } }
@@ -168,16 +201,18 @@ class Phone(
     fun back() {
         searching?.cancel()
         connecting?.cancel()
+        asking?.cancel()
         state.update {
             val page = when (val page = it.page) {
                 is Page.License -> Page.Licenses
+                is Page.Found -> Page.AddPerson
                 is Page.NewPayment -> Page.Session(page.id)
                 is Page.Review -> Page.NewPayment(page.id, page.draft)
                 is Page.Payment -> Page.Session(page.id)
                 is Page.Relay -> page.wallet?.let(Page::Session) ?: firstPage()
                 else -> firstPage()
             }
-            it.copy(page = page, isSearching = false, isConnecting = false, problem = null, newBackup = null, chosenBackup = null)
+            it.copy(page = page, isSearching = false, isConnecting = false, isAsking = false, problem = null, newBackup = null, chosenBackup = null)
         }
     }
 
@@ -186,6 +221,7 @@ class Phone(
     fun chooseName(text: String) = act {
         val name = text.trim()
         if (!WalletTerms.isNameValid(name)) return@act say("Choose a name of at most ${WalletTerms.MAX_NAME_LENGTH} characters.")
+        if (name.startsWith("+")) return@act say("Only names from the PayNym directory start with a plus. You can claim yours later.")
         if (profile != null) return@act
         // From a restore that was cut short. Nobody could use it without a profile.
         storage.repository.save(Snapshot())
@@ -194,12 +230,142 @@ class Phone(
         use(new)
     }
 
+    /** From the card that they shared, or else from the PayNym directory by their name there or their payment code. */
     fun addPerson(text: String) = act {
-        val old = profile ?: return@act
         val card = withContext(Dispatchers.Default) { Card.read(text) }
-            ?: return@act say("This isn't a complete test card. Copy the whole text that the other phone shares.")
-        if (card.code == state.value.me?.code) return@act say("This is your own card.")
+        val name = text.trim()
+        when {
+            card != null -> add(card)
+            PayNym.isName(name) || PayNymIdentity.isPaymentCode(name) -> find(name)
+            else -> say("This is neither a complete test card nor a PayNym. Copy the whole text that the other phone shares, or write a PayNym's name with its plus, like +name.")
+        }
+    }
+
+    /** The owner looked at this person from the directory. */
+    fun addFound(found: Card) = act {
+        // A card that they shared says more than the directory.
+        add(profile?.people?.find { it.code == found.code } ?: found)
+    }
+
+    private suspend fun add(card: Card) {
+        val old = profile ?: return
+        if (card.code == state.value.me?.code) return say("This is your own payment code.")
+        // They may have claimed one since.
+        if (state.value.payNyms[card.code]?.name == null) asked -= card.code
         change(old.copy(people = old.people.filter { it.code != card.code } + card))
+    }
+
+    private fun find(text: String) = ask {
+        val isCode = PayNymIdentity.isPaymentCode(text)
+        val found = if (isCode) null else network.search(text)
+        if (!isCode && (found == null || !PayNymIdentity.isPaymentCode(found.code))) throw PaymentProblem("Nobody has claimed a PayNym called $text.")
+        val code = found?.code ?: text
+        val profile = network.payNym(code)
+        keep(code, profile)
+        val name = found?.name ?: profile.name ?: "${code.take(8)}…${code.takeLast(4)}"
+        state.update { it.copy(page = Page.Found(Card(name.take(WalletTerms.MAX_NAME_LENGTH), code))) }
+    }
+
+    /** Lists my payment code in the public directory. Its owner agreed to that. */
+    fun claimPayNym() = ask {
+        val person = identity ?: return@ask
+        val code = person.id.value
+        // If this is cut short, it may have been claimed all the same.
+        asked -= code
+        val name = network.claim(code, person::signToken)
+        keep(code, PayNymProfile(name, state.value.payNyms[code]?.picture, isComplete = false))
+        // The directory may have a picture only now.
+        keep(code, network.payNym(code).let { PayNymProfile(it.name ?: name, it.picture ?: state.value.payNyms[code]?.picture, it.isComplete) })
+    }
+
+    /** In public. Its owner agreed to that. */
+    fun follow(code: String, isOn: Boolean) = ask {
+        val person = identity ?: return@ask
+        if (code == person.id.value) throw PaymentProblem("This is your own PayNym.")
+        // If this is cut short, it may have worked all the same.
+        var isDone = false
+        try {
+            following.withLock { keepFollows(network.follow(person.id.value, code, isOn, person::signToken)) }
+            isDone = true
+        } finally {
+            hasFollows.value = isDone
+        }
+    }
+
+    private suspend fun keepFollows(found: List<FoundPayNym>) = lock.withLock {
+        val follows = found.filter { PayNymIdentity.isPaymentCode(it.code) }.map { Card(it.name.take(WalletTerms.MAX_NAME_LENGTH), it.code) }
+        val new = profile?.copy(follows = follows) ?: return@withLock
+        storage.saveProfile(new)
+        profile = new
+        state.update { it.with(new) }
+    }
+
+    /** Asks once whom I follow, as soon as I have a PayNym and Tor is connected. */
+    private suspend fun findFollows() {
+        var wait = retryAfter
+        while (true) {
+            val code = combine(state, hasFollows) { screen, isKnown ->
+                screen.me?.code.takeIf { !isKnown && screen.tor is TorState.On && screen.payNyms[it]?.name != null }
+            }.filterNotNull().first()
+            following.withLock {
+                if (!hasFollows.value) problemOf {
+                    keepFollows(network.follows(code))
+                    hasFollows.value = true
+                }
+            }
+            if (hasFollows.value) {
+                wait = retryAfter
+            } else {
+                delay(wait)
+                wait = minOf(wait * 2, 10.minutes)
+            }
+        }
+    }
+
+    /** One question to the directory at a time. Going back ends it. */
+    private fun ask(question: suspend () -> Unit) {
+        if (state.value.isAsking) return
+        state.update { it.copy(isAsking = true, problem = null) }
+        asking = scope.launch {
+            val problem = problemOf(question)
+            state.update { it.copy(isAsking = false, problem = problem) }
+        }
+    }
+
+    private suspend fun keep(code: String, new: PayNymProfile) {
+        if (new.isComplete) asked += code else asked -= code
+        val old = state.value.payNyms[code]
+        // What was known before stays if the directory didn't answer this time.
+        val best = if (new.isComplete) new else PayNymProfile(new.name ?: old?.name, new.picture ?: old?.picture, isComplete = false)
+        state.update { it.copy(payNyms = it.payNyms + (code to best)) }
+        saving.withLock {
+            val all = state.value
+            val people = all.known()
+            storage.savePayNyms(all.payNyms.filter { (code, one) -> code in people && (one.name != null || one.picture != null) })
+        }
+    }
+
+    /** Everyone whose name and picture the screens show. */
+    private fun Screen.known() = (listOfNotNull(me?.code) + people.map { it.code } + sessions.flatMap { session -> session.terms.participants.map { it.value } } + follows.take(MAX_FOLLOWED_PICTURES).map { it.code }).toSet()
+
+    private fun Screen.missing() = if (tor !is TorState.On) emptySet() else (known() - asked).filterTo(mutableSetOf()) { code ->
+        payNyms[code].let { it?.name == null || it.picture == null }
+    }
+
+    /** Asks about everyone once, while Tor is connected anyway. Someone without a claimed name comes up again when the app is next opened. */
+    private suspend fun findPayNyms() {
+        var wait = retryAfter
+        while (true) {
+            val codes = state.map { it.missing() }.first { it.isNotEmpty() }
+            for (code in codes) problemOf { keep(code, network.payNym(code)) }
+            if (asked.containsAll(codes)) {
+                wait = retryAfter
+            } else {
+                // The directory or Tor has a problem. Somebody new is worth another try before that.
+                withTimeoutOrNull(wait) { state.first { screen -> (screen.missing() - codes).isNotEmpty() } }
+                wait = minOf(wait * 2, 10.minutes)
+            }
+        }
     }
 
     fun useRelay(text: String) = act {
@@ -458,7 +624,7 @@ class Phone(
         use(new)
     }
 
-    private fun Screen.with(new: Profile) = copy(hasBackupPassword = new.lock != null, savedAt = new.savedAt, saved = new.saved)
+    private fun Screen.with(new: Profile) = copy(follows = new.follows, hasBackupPassword = new.lock != null, savedAt = new.savedAt, saved = new.saved)
 
     /** Remembers how far each wallet's addresses are in use. It only ever grows. */
     private fun remember(wallets: Map<SessionId, SharedWallet>) {
@@ -520,7 +686,10 @@ class Phone(
         backups = WalletBackups(open)
         val creator = WalletCreator(manager, open).also { this.creator = it }
         val payments = SharedPayments(manager, open).also { this.payments = it }
+        state.update { it.copy(payNyms = storage.loadPayNyms() + it.payNyms) }
         scope.launch {
+            launch { findPayNyms() }
+            launch { findFollows() }
             launch { creator.run() }
             launch { payments.run() }
             launch {
@@ -597,5 +766,8 @@ class Phone(
     companion object {
         /** Part of every message, so that people on another network never meet these. */
         const val NETWORK = "testnet4"
+
+        /** Each is a picture that is asked for and kept. The rest have an outline until they are in a wallet. */
+        private const val MAX_FOLLOWED_PICTURES = 50
     }
 }
