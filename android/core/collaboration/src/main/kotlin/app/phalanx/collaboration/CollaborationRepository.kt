@@ -38,7 +38,7 @@ data class RestoredWallet(val id: SessionId, val terms: WalletTerms, val devices
         val everyone = terms.participants.toSet()
         require(self in everyone && devices.keys == everyone)
         return CollaborationSession(
-            id, CollaborationSessionType.WALLET_CREATION, CollaborationState.COMPLETED, self, terms, everyone, devices, isCodeConfirmed = true,
+            id, CollaborationSessionType.WALLET_CREATION, CollaborationState.COMPLETED, self, terms, everyone, devices = devices, isCodeConfirmed = true,
             wallets = everyone.associateWith { hash }, completedAt = now, awaiting = everyone - self,
         )
     }

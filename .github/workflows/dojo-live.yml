@@ -34,6 +34,8 @@ jobs:
             test: app.phalanx.dojotest.PhoneTest#realTestnetDojosFindTaprootCoins
           - module: messagingtest
             test: app.phalanx.messagingtest.PhoneTest#threePeopleMakeAWalletOverARealSoroban
+          - module: messagingtest
+            test: app.phalanx.messagingtest.PhoneTest#aPaymentCodeIsEnoughAcrossRealSorobans
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
