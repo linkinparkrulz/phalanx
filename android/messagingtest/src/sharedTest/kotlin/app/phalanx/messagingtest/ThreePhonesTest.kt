@@ -245,10 +245,10 @@ class ThreePhonesTest {
         assertEquals(RELAY, from.screen.value.sessions.single().terms.relay)
         from.open(Page.Session(id))
         // Opening the page asks the Dojo by itself, and so finds nothing yet.
-        from.until { it.payments.getValue(id).coins != null && it.looking == null }
+        from.until { it.payments[id]?.coins != null && it.looking == null }
         chain.coins[address] = 100_000
         from.lookUp(id)
-        from.until { it.payments.getValue(id).coins?.spendable == 100_000L && it.looking == null }
+        from.until { it.payments[id]?.coins?.spendable == 100_000L && it.looking == null }
         val signers = listOf(from, with).map { it.screen.value.me!!.code }
         from.prepare(id, Draft(SHOP, 200_000, 2, signers))
         from.until { it.problem != null }
@@ -266,7 +266,7 @@ class ThreePhonesTest {
         assertEquals(PaymentStage.SIGNED, stuck.stage)
         chain.isDown = false
         from.send(id, asked.proposal.id)
-        for (phone in listOf(from, with)) phone.until { it.payments.getValue(id).payments.single().stage == PaymentStage.SENT }
+        for (phone in listOf(from, with)) phone.until { it.payments[id]?.payments?.single()?.stage == PaymentStage.SENT }
         assertEquals(listOf(asked.proposal.txid), chain.broadcasts)
     }
 
@@ -279,7 +279,10 @@ class ThreePhonesTest {
         val everyone = listOf(alice, bob, charlie)
         val codes = everyone.map { it.untilWallet<WalletProgress.CompareCode>(id) { code -> code.everyoneMatches }.code }
         everyone.forEach { it.confirmCode(id, codes.first()) }
-        return id to everyone.map { it.untilWallet<WalletProgress.Made>(id).address }.toSet().single()
+        val address = everyone.map { it.untilWallet<WalletProgress.Made>(id).address }.toSet().single()
+        // On a slow phone, it can be paid from only a moment after it is shown.
+        everyone.forEach { person -> person.until { id in it.payments } }
+        return id to address
     }
 
     private suspend fun Phone.backUp(password: String?): String {
@@ -314,18 +317,18 @@ class ThreePhonesTest {
         val code = until { it.payments[id]?.newPhones?.containsKey(person) == true }.payments.getValue(id).newPhones.getValue(person)
         assertEquals(other.until { it.payments[id]?.myPhoneCode != null }.payments.getValue(id).myPhoneCode, code)
         acceptPhone(id, person, code)
-        until { it.payments.getValue(id).newPhones.isEmpty() }
+        until { it.payments[id]?.newPhones?.isEmpty() == true }
     }
 
     private suspend fun payTogether(id: SessionId, from: Phone, with: Phone) {
         from.open(Page.Session(id))
         from.lookUp(id)
-        from.until { it.payments.getValue(id).coins?.spendable == 100_000L && it.looking == null }
+        from.until { it.payments[id]?.coins?.spendable == 100_000L && it.looking == null }
         from.prepare(id, Draft(SHOP, 60_000, 2, listOf(from, with).map { it.screen.value.me!!.code }))
         from.propose(id, (from.until { it.page is Page.Review }.page as Page.Review).offer)
         val asked = with.until { screen -> screen.payments[id]?.payments.orEmpty().any { it.stage == PaymentStage.ASKS_ME } }.payments.getValue(id).payments.single { it.stage == PaymentStage.ASKS_ME }
         with.approve(id, asked.proposal.id)
-        with.until { screen -> screen.payments.getValue(id).payments.any { it.proposal.id == asked.proposal.id && it.stage == PaymentStage.SENT } }
+        with.until { screen -> screen.payments[id]?.payments.orEmpty().any { it.proposal.id == asked.proposal.id && it.stage == PaymentStage.SENT } }
         assertTrue(asked.proposal.txid in chain.broadcasts)
     }
 
@@ -335,7 +338,7 @@ class ThreePhonesTest {
         chain.coins[address] = 100_000
         bob.open(Page.Session(id))
         bob.lookUp(id)
-        bob.until { it.payments.getValue(id).coins?.total == 100_000L && it.looking == null }
+        bob.until { it.payments[id]?.coins?.total == 100_000L && it.looking == null }
         assertTrue(alice.screen.value.unsaved.isNotEmpty())
         // The same backup without the password again, which Bob makes after he has seen the coin.
         bob.backUp(PASSWORD)
@@ -355,17 +358,17 @@ class ThreePhonesTest {
         chain.missing += address
         bobAgain.open(Page.Session(id))
         bobAgain.lookUp(id)
-        val doubtful = bobAgain.until { it.payments.getValue(id).coins != null && it.looking == null }.payments.getValue(id).coins!!
+        val doubtful = bobAgain.until { it.payments[id]?.coins != null && it.looking == null }.payments.getValue(id).coins!!
         assertTrue(doubtful.missesPast && doubtful.total == 0L && doubtful.receiveAddress != address)
         chain.missing.clear()
         bobAgain.lookUp(id)
-        assertFalse(bobAgain.until { it.payments.getValue(id).coins?.total == 100_000L && it.looking == null }.payments.getValue(id).coins!!.missesPast)
+        assertFalse(bobAgain.until { it.payments[id]?.coins?.total == 100_000L && it.looking == null }.payments.getValue(id).coins!!.missesPast)
         alice.accept(id, bobAgain)
         assertTrue("her backup still knows the old one", alice.screen.value.unsaved.isNotEmpty())
-        bobAgain.until { !it.payments.getValue(id).isLinking }
+        bobAgain.until { it.payments[id]?.isLinking == false }
         payTogether(id, bobAgain, alice)
         charlie.accept(id, bobAgain)
-        bobAgain.until { it.sessions.single().awaiting.isEmpty() && it.payments.getValue(id).myPhoneCode == null }
+        bobAgain.until { it.sessions.single().awaiting.isEmpty() && it.payments[id].let { wallet -> wallet != null && wallet.myPhoneCode == null } }
 
         // Then everyone does, and only two come back. Their backups are from before Bob's new phone.
         scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
@@ -373,7 +376,7 @@ class ThreePhonesTest {
         val charlieAgain = comeBack("charlie on a new phone", charlies)
         aliceAgain.accept(id, charlieAgain)
         charlieAgain.accept(id, aliceAgain)
-        for (phone in listOf(aliceAgain, charlieAgain)) phone.until { !it.payments.getValue(id).isLinking }
+        for (phone in listOf(aliceAgain, charlieAgain)) phone.until { it.payments[id]?.isLinking == false }
         payTogether(id, charlieAgain, aliceAgain)
     }
 
