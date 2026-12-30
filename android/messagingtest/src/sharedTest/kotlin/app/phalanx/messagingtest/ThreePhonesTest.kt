@@ -339,13 +339,14 @@ class ThreePhonesTest {
         bob.open(Page.Session(id))
         bob.lookUp(id)
         bob.until { it.payments[id]?.coins?.total == 100_000L && it.looking == null }
-        assertTrue(alice.screen.value.unsaved.isNotEmpty())
+        alice.until { it.unsaved.isNotEmpty() }
         // The same backup without the password again, which Bob makes after he has seen the coin.
         bob.backUp(PASSWORD)
         bob.makeBackup()
         val bobs = bob.until { it.newBackup != null }.newBackup!!
         val (alices, charlies) = listOf(alice, charlie).map { it.backUp(PASSWORD) }
-        for (secret in listOf("Bob", "Family", address, bob.screen.value.me!!.code)) assertFalse(secret, secret in bobs)
+        // With its quotes, as it is written inside. Three letters alone turn up in encrypted text by chance, about once in 50 files.
+        for (secret in listOf("\"Bob\"", "Family", address, bob.screen.value.me!!.code)) assertFalse(secret, secret in bobs)
 
         // Bob loses his phone, and nobody else does.
         scopes[1].coroutineContext.job.cancelAndJoin()
@@ -364,7 +365,8 @@ class ThreePhonesTest {
         bobAgain.lookUp(id)
         assertFalse(bobAgain.until { it.payments[id]?.coins?.total == 100_000L && it.looking == null }.payments.getValue(id).coins!!.missesPast)
         alice.accept(id, bobAgain)
-        assertTrue("her backup still knows the old one", alice.screen.value.unsaved.isNotEmpty())
+        // Her backup still knows the old one.
+        alice.until { it.unsaved.isNotEmpty() }
         bobAgain.until { it.payments[id]?.isLinking == false }
         payTogether(id, bobAgain, alice)
         charlie.accept(id, bobAgain)
