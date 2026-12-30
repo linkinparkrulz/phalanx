@@ -3,7 +3,7 @@
 A PayNym is an entry in the public directory at paynym.rs: a name and a picture (a pepehash) for a payment code. Ashigaru uses the same directory.
 The messages test shows them for everyone in a shared wallet, can claim one for its own test identity, can add a person by name, and can follow others.
 
-`core/dojo/PayNym` talks to the directory. `messagingtest` decides when, and keeps the answers.
+`core/dojo/PayNym` talks to the directory. `features/phone` decides when, and keeps the answers.
 
 | What | Request to the directory |
 |---|---|

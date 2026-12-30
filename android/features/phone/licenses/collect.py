@@ -12,7 +12,7 @@ import subprocess
 import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-ANDROID = HERE.parent.parent
+ANDROID = HERE.parent.parent.parent
 RUST = ANDROID.parent / "rust"
 CLIENT = ANDROID / "infrastructure/ashigaru-client"
 FONTS = ANDROID / "core/designsystem/src/main/res/raw"
@@ -24,6 +24,7 @@ LICENSE_FILE = re.compile(r"(licen[cs]e|copying|copyright|notice|unlicense)", re
 KNOWN = {
     "com.google.guava": "Apache-2.0",
     "com.google.protobuf": "protobuf",
+    "com.google.zxing": "Apache-2.0",
     "commons-codec": "Apache-2.0",
     "net.java.dev.jna": "Apache-2.0",
     "org.apache.commons": "Apache-2.0",
@@ -89,7 +90,7 @@ def bundled_in_crates():
 
 
 def libraries():
-    listed = run("./gradlew", "-q", ":messagingtest:dependencies", "--configuration", "debugRuntimeClasspath", folder=ANDROID)
+    listed = run("./gradlew", "-q", ":app:dependencies", "--configuration", "debugRuntimeClasspath", folder=ANDROID)
     apache = (CLIENT / "LICENSE-bitcoinj").read_text()
     found = set()
     for line in listed.splitlines():
@@ -140,6 +141,7 @@ def by_hand():
     yield "GeoIP database in Tor", "CC-BY-SA-4.0", [text("geoip")]
     yield "libffi, in Java Native Access", "MIT", [text("libffi")]
     yield "Inter", "OFL-1.1", [(FONTS / "license_inter.txt").read_text()]
+    yield "EFF Long Wordlist", "CC-BY-3.0-US", [text("eff-wordlist")]
     yield "IBM Plex Mono", "OFL-1.1", [(FONTS / "license_plex_mono.txt").read_text()]
 
 

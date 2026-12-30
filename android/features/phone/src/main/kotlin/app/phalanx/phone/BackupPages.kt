@@ -32,8 +32,9 @@ fun UnsavedBanner(screen: Screen, actions: Actions) {
     StatusBanner(if (screen.savedAt == null) "You have no backup" else "A new backup is needed", text, Tone.Warning, action = "Back up", onAction = { actions.open(Page.Backup) })
 }
 
+/** With [rollDice] it offers to choose the password with dice. */
 @Composable
-fun ColumnScope.BackupPage(screen: Screen, actions: Actions) {
+fun ColumnScope.BackupPage(screen: Screen, actions: Actions, rollDice: (() -> Unit)? = null) {
     BodyText(
         "The backup is one encrypted file, phalanx.txt. It holds your share of each shared wallet, your identity and your people. " +
             "Your share alone can't spend anything. After each new wallet you need a new backup.",
@@ -52,12 +53,12 @@ fun ColumnScope.BackupPage(screen: Screen, actions: Actions) {
             StatusBanner("Now save it", "The backup only counts once it is saved. Keep it somewhere that survives the loss of this phone.", Tone.Info)
             PrimaryButton("Choose where to save it", actions.saveBackup, icon = AppIcons.Document)
         }
-        else -> NewBackup(screen, actions)
+        else -> NewBackup(screen, actions, rollDice)
     }
 }
 
 @Composable
-private fun NewBackup(screen: Screen, actions: Actions) {
+private fun NewBackup(screen: Screen, actions: Actions, rollDice: (() -> Unit)?) {
     var isChanging by rememberSaveable { mutableStateOf(false) }
     if (screen.hasBackupPassword && !isChanging) {
         PrimaryButton("Make a new backup", { actions.makeBackup(null) })
@@ -69,6 +70,7 @@ private fun NewBackup(screen: Screen, actions: Actions) {
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     BodyText("Choose a password that opens the file. Several random words are best, and dice are the best way to choose them.")
+    if (rollDice != null) SecondaryButton("Choose it with dice", rollDice, icon = AppIcons.Dice)
     val isShort = password.isNotEmpty() && password.length < STRONG
     AppTextField(
         password, { password = it }, "Password", keyboardType = KeyboardType.Password, technical = true,

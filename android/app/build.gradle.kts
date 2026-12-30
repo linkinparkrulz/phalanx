@@ -19,8 +19,8 @@ android {
         applicationId = "app.phalanx.testnet" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0-testnet"
+        versionCode = 9
+        versionName = "0.9.0"
         manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Testnet"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -68,11 +68,14 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.secp256k1.jvm)
     testImplementation(libs.robolectric)
+    testImplementation(libs.zxing)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.test.junit4)
 
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.test.junit4)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
 }

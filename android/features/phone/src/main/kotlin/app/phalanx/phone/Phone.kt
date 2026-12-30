@@ -300,7 +300,8 @@ class Phone(
         if (card.code == state.value.me?.code) return say("This is your own payment code.")
         // They may have claimed one since.
         if (state.value.payNyms[card.code]?.name == null) asked -= card.code
-        change(old.copy(people = old.people.filter { it.code != card.code } + card))
+        // Back to where they are needed, which can be the choice of people for a new wallet.
+        change(old.copy(people = old.people.filter { it.code != card.code } + card)) { it == Page.AddPerson || it is Page.Found }
     }
 
     private fun find(text: String) = ask {
@@ -757,11 +758,12 @@ class Phone(
         }
     }
 
-    private suspend fun change(new: Profile) {
+    /** Then leaves the pages where [isDone]. */
+    private suspend fun change(new: Profile, isDone: (Page) -> Boolean = Page::isStep) {
         // If that failed when the app opened, the wallets' relay has to be written down before it changes here.
         manager?.open(profile?.relay)
         storage.saveProfile(new)
-        show(new) { it.done() }
+        show(new) { it.without(firstPage(), isDone) }
         if (new.relay != null && !new.isListeningOff) startListening()
     }
 

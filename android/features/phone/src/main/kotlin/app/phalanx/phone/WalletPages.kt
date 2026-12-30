@@ -55,16 +55,22 @@ fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
             )
         }
     }
-    val unknown = screen.contacts.filter { it.code in chosen && it.relay == null }
-    if (unknown.isNotEmpty()) {
-        StatusBanner("Invited by PayNym alone", "It isn't known which Soroban ${unknown.joinToString(" and ") { it.name }} looks at, so the invitation is left at every one on Dojo Bay. Their operators can't read it, but they see your payment code on it, and could work out whom it is for. With a card it goes to one Soroban only.", Tone.Info)
-    }
+    InvitedByNameBanner(screen, chosen)
     if (screen.contacts.size < count - 1) BodyText("You need ${count - 1} people for this size. Add more on the first page.")
     PrimaryButton(
         "Create collaborative wallet", { actions.createWallet(name, threshold, chosen.toList()) },
         enabled = WalletTerms.isNameValid(name.trim()) && chosen.size == count - 1,
     )
     BodyText("Everyone needs version 0.4 or newer of this app, but can use a Dojo of their own. The wallet's messages go through your Soroban. Everyone also has to be there at the same time: at the end you compare a code with each other.")
+}
+
+/** Says what it means to invite someone without their card. */
+@Composable
+fun InvitedByNameBanner(screen: Screen, chosen: List<String>) {
+    val unknown = screen.contacts.filter { it.code in chosen && it.relay == null }
+    if (unknown.isNotEmpty()) {
+        StatusBanner("Invited by PayNym alone", "It isn't known which Soroban ${unknown.joinToString(" and ") { it.name }} looks at, so the invitation is left at every one on Dojo Bay. Their operators can't read it, but they see your payment code on it, and could work out whom it is for. With a card it goes to one Soroban only.", Tone.Info)
+    }
 }
 
 /** An invitation, a setup that is under way or over, and after that the wallet. [finished] is what the app shows of its coins. */

@@ -5,7 +5,8 @@ those messages: for making a shared wallet on Testnet4, from the invitation unti
 [paying from it](payments.md).
 
 ```
-messagingtest            screens, Tor, storage
+app, messagingtest       screens
+features/phone           one person's phone: Tor, storage, shared pages
 features/walletcreation  makes the wallet: carries letters between a session and the signing library
 features/proposals       pays from the wallet: the same letters, and coins from a Dojo
 core/collaboration       Phalanx's own protocol and sessions. Plain Kotlin, knows nothing of Soroban, Tor or Android

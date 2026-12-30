@@ -66,6 +66,5 @@ Dojo avoids it. The API key is encrypted on the phone with a key that can't leav
 ## Not done yet
 
 - Pairing by QR code.
-- Use by the demo.
 - Dojo Bay's signatures carry no date, so it could still show details that an owner has replaced.
 - An independent review.
