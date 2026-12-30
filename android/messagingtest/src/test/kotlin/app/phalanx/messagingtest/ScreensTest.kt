@@ -25,6 +25,7 @@ import app.phalanx.collaboration.WalletTerms
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.TorState
+import app.phalanx.phone.Actions
 import app.phalanx.phone.Card
 import app.phalanx.phone.License
 import app.phalanx.phone.Page

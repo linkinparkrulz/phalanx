@@ -159,6 +159,20 @@ class DojoTest {
     }
 
     @Test
+    fun `each address gets what every transaction did to it`() = runBlocking {
+        val change = """{"n":1,"value":300,"addr":"$ADDRESS"}"""
+        val spent = """{"vin":0,"prev_out":{"txid":"aa","vout":1,"value":1000,"addr":"$ADDRESS"},"sequence":1}"""
+        answers["wallet"] = """{"addresses":[{"address":"$ADDRESS","final_balance":300,"n_tx":2},{"address":"$OTHER","final_balance":500,"n_tx":1}],"unspent_outputs":[],"txs":[""" +
+            """{"hash":"bb","time":20,"result":-200,"inputs":[$spent],"out":[$change,{"n":0,"value":500,"addr":"$OTHER"}]},""" +
+            """{"block_height":7,"hash":"aa","time":10,"result":1000,"inputs":[],"out":[{"n":1,"value":1000,"addr":"$ADDRESS"}]}]}"""
+        val (first, second) = dojo.lookUp(listOf(ADDRESS, OTHER)).map { report ->
+            (report as AddressReport.Used).movements.map { listOf(it.txid, it.sats, it.time, it.block) }
+        }
+        assertEquals(listOf(listOf("bb", -700L, 20L, null), listOf("aa", 1000L, 10L, 7)), first)
+        assertEquals(listOf(listOf<Any?>("bb", 500L, 20L, null)), second)
+    }
+
+    @Test
     fun `addresses of other networks are refused`() {
         for (it in listOf("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", ADDRESS.dropLast(1), "hello", "")) assertNull(it, Dojo.address(it))
         assertEquals(ADDRESS, Dojo.address(" ${ADDRESS.uppercase()} "))

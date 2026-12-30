@@ -1,6 +1,7 @@
 package app.phalanx.proposals
 
 import app.phalanx.dojo.AddressReport
+import app.phalanx.dojo.Movement
 import app.phalanx.signer.Chain
 import app.phalanx.signer.Coin
 
@@ -8,6 +9,9 @@ data class WalletCoin(val coin: Coin, val confirmations: Int) {
     /** Someone else can still replace a payment to us before it is in a block. Our own change only comes from the wallet itself. */
     val isSpendable get() = confirmations > 0 || coin.chain == Chain.CHANGE
 }
+
+/** One transaction, and what it did to the wallet's balance. A fee that the wallet paid is part of [sats]. */
+data class WalletEvent(val txid: String, val sats: Long, val time: Long, val block: Int?)
 
 /** What a Dojo knew about the wallet at one moment. A dishonest one can hide coins or make them up, but not spend them. */
 data class Coins(
@@ -19,6 +23,10 @@ data class Coins(
     val feeRate: Long,
     /** The Dojo doesn't know of payments that this wallet had before, so there may be more coins than it shows. */
     val missesPast: Boolean = false,
+    /** The newest first. */
+    val history: List<WalletEvent> = emptyList(),
+    /** The Dojo said that there were more transactions than it listed. */
+    val missesHistory: Boolean = false,
 ) {
     /** The Dojo knows of no payment to this wallet at all, now or before. */
     val isUnused get() = nextReceive == 0u && nextChange == 0u
@@ -34,7 +42,12 @@ data class Reach(val receive: UInt = 0u, val change: UInt = 0u)
 class IncompleteAnswer(val isPaid: Boolean) : Exception()
 
 /** One chain of addresses, looked up until [GAP] in a row were never used. All before [ChainScan.next] may have been. */
-internal class ChainScan(val coins: List<WalletCoin>, val next: UInt, val missesPast: Boolean)
+internal class ChainScan(val coins: List<WalletCoin>, val next: UInt, val missesPast: Boolean, val movements: List<Movement>, val missesHistory: Boolean)
+
+/** Puts together what each transaction did to all addresses of the wallet. */
+internal fun history(movements: List<Movement>) = movements.groupBy { it.txid }
+    .map { (txid, all) -> WalletEvent(txid, all.sumOf { it.sats }, all.minOf { it.time }, all.firstNotNullOfOrNull { it.block }) }
+    .sortedWith(compareBy<WalletEvent> { it.block != null }.thenByDescending { it.time })
 
 /** Wallets look this many unused addresses ahead. A coin further away could be missed by one that is restored. */
 internal const val GAP = 20u
@@ -42,6 +55,8 @@ internal const val GAP = 20u
 /** Those before [reached] were in use once, so it always looks past them. */
 internal suspend fun scan(chain: Chain, bitcoin: Bitcoin, reached: UInt = 0u, addresses: suspend (UIntRange) -> List<String>): ChainScan {
     val coins = mutableListOf<WalletCoin>()
+    val movements = mutableListOf<Movement>()
+    var missesHistory = false
     var next = 0u
     var start = 0u
     while (start < maxOf(next, reached) + GAP) {
@@ -53,6 +68,8 @@ internal suspend fun scan(chain: Chain, bitcoin: Bitcoin, reached: UInt = 0u, ad
                 is AddressReport.NeverUsed -> Unit
                 is AddressReport.Used -> {
                     next = index + 1u
+                    movements += report.movements
+                    if (report.movements.size < report.transactions) missesHistory = true
                     report.coins.filter { it.output >= 0 && it.sats > 0 }.mapTo(coins) {
                         WalletCoin(Coin(it.txid, it.output.toUInt(), it.sats.toULong(), chain, index), it.confirmations)
                     }
@@ -62,5 +79,5 @@ internal suspend fun scan(chain: Chain, bitcoin: Bitcoin, reached: UInt = 0u, ad
         }
         start = range.last + 1u
     }
-    return ChainScan(coins, maxOf(next, reached), missesPast = next < reached)
+    return ChainScan(coins, maxOf(next, reached), missesPast = next < reached, movements, missesHistory)
 }

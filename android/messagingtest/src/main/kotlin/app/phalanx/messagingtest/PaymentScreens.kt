@@ -29,61 +29,27 @@ import app.phalanx.designsystem.Tone
 import app.phalanx.model.AmountFormat
 import app.phalanx.model.Denomination
 import app.phalanx.model.Sats
+import app.phalanx.phone.Actions
+import app.phalanx.phone.ListeningBanner
 import app.phalanx.phone.Page
 import app.phalanx.phone.Screen
+import app.phalanx.phone.and
+import app.phalanx.phone.approval
+import app.phalanx.phone.groups
+import app.phalanx.phone.short
+import app.phalanx.phone.status
+import app.phalanx.phone.title
+import app.phalanx.phone.tone
+import app.phalanx.phone.withNames
 import app.phalanx.proposals.Draft
 import app.phalanx.proposals.Offer
 import app.phalanx.proposals.PaymentStage
 import app.phalanx.proposals.SharedPayment
-import app.phalanx.signer.Answer
-import app.phalanx.signer.Output
-import app.phalanx.signer.OutputOwner
 import app.phalanx.walletcreation.WalletProgress
 
 private const val UNIT = "tsats"
 
 private fun amount(sats: Long) = "${AmountFormat.format(Sats(sats), Denomination.Sats)} $UNIT"
-
-private fun groups(address: String) = address.chunked(4).joinToString(" ")
-
-@Composable
-internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
-    BodyText(
-        "A Dojo is a Bitcoin server. It finds your wallets' coins, sends payments, and passes on messages through its Soroban, always " +
-            "over Tor. Its owner sees which addresses belong together. Each person can use another one, and you can change it later.",
-    )
-    if (screen.isConnecting) {
-        LoadingState(screen.waiting("Connecting. This can take two minutes"))
-        return
-    }
-    if (screen.isSearching) {
-        LoadingState(screen.waiting("Asking testnet Dojos. This can take two minutes"))
-    } else {
-        PrimaryButton("Find testnet Dojos", actions.findServers)
-    }
-    if (screen.servers.isNotEmpty()) {
-        Section("From Dojo Bay") {
-            for (server in screen.servers.sortedByDescending { it.findsCoins }) {
-                val text = when {
-                    server.findsCoins && server.relay != null -> "Finds coins and passes on messages"
-                    server.findsCoins -> "Finds coins. Another Dojo's Soroban will pass on messages"
-                    server.relay != null -> "Passes on messages, but can't find coins right now"
-                    else -> null
-                }
-                if (text == null) DetailRow(server.name, "Not working now") else NavigationRow(server.name, text, icon = AppIcons.Coins) { actions.useDojo(server.dojo) }
-            }
-        }
-        if (!screen.isSearching && screen.servers.none { it.findsCoins }) {
-            BodyText("None of these can find coins right now. That can change within minutes. You can still make a wallet, and change the Dojo later.")
-        }
-    }
-    var text by rememberSaveable { mutableStateOf("") }
-    AppTextField(
-        text, { text = it }, "Or paste your own Dojo's pairing details", technical = true, singleLine = false,
-        support = "In its maintenance tool, open Pairing and copy the text. If it shares no Soroban, one from Dojo Bay is used.",
-    )
-    SecondaryButton("Use this Dojo", { actions.useDojo(text) }, enabled = text.isNotBlank())
-}
 
 /** What a finished wallet has, and what can be done with it. */
 @Composable
@@ -257,52 +223,3 @@ internal fun ColumnScope.PaymentPage(session: CollaborationSession, payment: Sha
 @Composable
 private fun Remove(session: CollaborationSession, id: String, actions: Actions) =
     SecondaryButton("Remove from the list", { actions.forget(session.id, id) })
-
-private fun Output.title() = when (val owner = owner) {
-    OutputOwner.SomeoneElse -> "Pays"
-    is OutputOwner.ThisWallet -> "To this wallet's address ${owner.index}:"
-    is OutputOwner.Change -> "Back to this wallet:"
-}
-
-private fun approval(person: String, session: CollaborationSession, payment: SharedPayment): Pair<String, Tone> {
-    val proposal = payment.proposal
-    val isDone = payment.stage == PaymentStage.SENT || payment.stage == PaymentStage.SIGNED
-    return when {
-        person !in proposal.signers -> "Not needed" to Tone.Neutral
-        isDone || person in proposal.approvedBy -> "Approved" to Tone.Success
-        person in proposal.refusedBy -> "Refused" to Tone.Error
-        person == session.self.value -> when (proposal.myAnswer) {
-            Answer.APPROVED -> "Approved" to Tone.Success
-            Answer.REFUSED -> "Refused" to Tone.Error
-            Answer.WITHDRAWN -> "Not needed any more" to Tone.Neutral
-            Answer.NOT_YET, Answer.NOT_ASKED -> "Your answer is needed" to Tone.Pending
-        }
-        // Approvals only go to the proposer.
-        payment.isMine -> "Waiting for an answer" to Tone.Pending
-        else -> "Only the proposer's phone knows" to Tone.Neutral
-    }
-}
-
-private fun status(payment: SharedPayment, session: CollaborationSession, screen: Screen): String {
-    val proposal = payment.proposal
-    val proposer = screen.title(ParticipantId(proposal.proposer), session)
-    return when (payment.stage) {
-        PaymentStage.ASKS_ME -> if (payment.isMine) "Waiting for your approval" else "$proposer asks for your approval"
-        PaymentStage.WAITING -> if (!payment.isMine) "You approved it" else {
-            val missing = proposal.signers.filter { it != session.self.value && it !in proposal.approvedBy }
-            "Waiting for ${missing.joinToString(" and ") { screen.title(ParticipantId(it), session) }}"
-        }
-        PaymentStage.SIGNED -> if (proposal.id in screen.sending) "Everyone approved. Sending" else "Everyone approved, but it isn't sent yet"
-        PaymentStage.SENT -> if (payment.isMine) "Sent to the network" else "${payment.sentBy?.let { screen.title(it, session) }} says it was sent"
-        PaymentStage.REFUSED -> if (proposal.myAnswer == Answer.REFUSED) "You refused it" else "${proposal.refusedBy.joinToString(" and ") { screen.title(ParticipantId(it), session) }} refused it"
-        PaymentStage.WITHDRAWN -> "$proposer cancelled it"
-    }
-}
-
-private fun PaymentStage.tone() = when (this) {
-    PaymentStage.ASKS_ME -> Tone.Pending
-    PaymentStage.WAITING -> Tone.Info
-    PaymentStage.SIGNED, PaymentStage.WITHDRAWN -> Tone.Warning
-    PaymentStage.SENT -> Tone.Success
-    PaymentStage.REFUSED -> Tone.Error
-}

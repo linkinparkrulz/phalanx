@@ -42,10 +42,21 @@ class DojoStatus(
 
 class Coin(val txid: String, val output: Int, val sats: Long, val confirmations: Int)
 
+/** What one transaction did to one address. [sats] is negative if it spent more there than it paid. */
+class Movement(
+    val txid: String,
+    val sats: Long,
+    /** In seconds since 1970: when its block was made, or when the Dojo first saw it. */
+    val time: Long,
+    /** Null until it is in a block. */
+    val block: Int?,
+)
+
 sealed interface AddressReport {
     val address: String
 
-    class Used(override val address: String, val sats: Long, val transactions: Int, val coins: List<Coin>) : AddressReport
+    /** A Dojo only lists its newest transactions, so there can be fewer [movements] than [transactions]. */
+    class Used(override val address: String, val sats: Long, val transactions: Int, val coins: List<Coin>, val movements: List<Movement> = emptyList()) : AddressReport
 
     /** The Dojo's index has looked and found nothing. */
     class NeverUsed(override val address: String) : AddressReport
@@ -120,7 +131,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
                 entry != null && entry.transactions > 0 -> {
                     val coins = wallet.coins.filter { it.address == address }
                         .map { Coin(it.txid, it.output, it.sats, it.confirmations) }
-                    AddressReport.Used(address, entry.sats, entry.transactions, coins)
+                    AddressReport.Used(address, entry.sats, entry.transactions, coins, wallet.transactions.mapNotNull { it.at(address) })
                 }
                 seen[address] == false -> AddressReport.NeverUsed(address)
                 else -> AddressReport.Unknown(address, isPaid = seen[address] == true)
@@ -236,7 +247,33 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
     }
 
     @Serializable
-    private class Wallet(val addresses: List<Entry>, @SerialName("unspent_outputs") val coins: List<Unspent>)
+    private class Wallet(
+        val addresses: List<Entry>,
+        @SerialName("unspent_outputs") val coins: List<Unspent>,
+        @SerialName("txs") val transactions: List<Listed> = emptyList(),
+    )
+
+    /** The Dojo only lists the inputs and outputs that belong to the addresses in the question. */
+    @Serializable
+    private class Listed(
+        val hash: String,
+        val time: Long,
+        @SerialName("block_height") val block: Int? = null,
+        val inputs: List<Spent> = emptyList(),
+        val out: List<Part> = emptyList(),
+    ) {
+        fun at(address: String): Movement? {
+            val spent = inputs.mapNotNull { it.output }.filter { it.address == address }
+            val paid = out.filter { it.address == address }
+            return if (spent.isEmpty() && paid.isEmpty()) null else Movement(hash, paid.sumOf { it.sats } - spent.sumOf { it.sats }, time, block)
+        }
+    }
+
+    @Serializable
+    private class Spent(@SerialName("prev_out") val output: Part? = null)
+
+    @Serializable
+    private class Part(@SerialName("addr") val address: String? = null, @SerialName("value") val sats: Long = 0)
 
     @Serializable
     private class Entry(

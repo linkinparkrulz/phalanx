@@ -63,6 +63,11 @@ class LocalDojoPaymentTest {
             local.ctl("mine", "1")
             val last = bob.coins { all -> all.list.singleOrNull()?.let { it.coin.txid == second && it.confirmations > 0 } == true }
             assertTrue("${last.total}", last.total in 40_000L..49_900L)
+            // The Dojo's history explains the whole balance.
+            assertEquals(listOf(second, first), last.history.dropLast(1).map { it.txid })
+            assertEquals(100_000L, last.history.last().sats)
+            assertEquals(last.total, last.history.sumOf { it.sats })
+            assertTrue(!last.missesHistory && last.history.all { it.block != null && it.time > 0 })
         } finally {
             phones.close()
             local.stop()

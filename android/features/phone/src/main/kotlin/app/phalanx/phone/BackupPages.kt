@@ -1,4 +1,4 @@
-package app.phalanx.messagingtest
+package app.phalanx.phone
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
@@ -20,28 +20,12 @@ import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.Tone
-import app.phalanx.phone.Page
-import app.phalanx.phone.Screen
-import java.text.DateFormat
-import java.util.Date
 
 /** Shorter passwords can be guessed by someone who has the file. Six dice words with dashes have at least 23 characters. */
 private const val STRONG = 16
 
-private fun date(time: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
-
-private fun names(sessions: List<CollaborationSession>) = and(sessions.map { it.terms.walletName })
-
-private fun and(all: List<String>) = if (all.size < 2) all.joinToString() else all.dropLast(1).joinToString() + " and " + all.last()
-
-internal fun backupText(screen: Screen) = when {
-    screen.unsaved.isNotEmpty() -> if (screen.savedAt == null) "None yet" else "A new one is needed"
-    screen.savedAt != null -> "Made ${screen.savedAt?.let(::date)}"
-    else -> "Needed once you have a wallet"
-}
-
 @Composable
-internal fun UnsavedBanner(screen: Screen, actions: Actions) {
+fun UnsavedBanner(screen: Screen, actions: Actions) {
     val unsaved = screen.unsaved.ifEmpty { return }
     val text = if (unsaved.any { it.id.value !in screen.saved }) "If this phone is lost, your share of ${names(unsaved)} is gone."
     else "Someone in ${names(unsaved)} has a new phone since your last backup. The old file still works, but is out of date."
@@ -49,9 +33,9 @@ internal fun UnsavedBanner(screen: Screen, actions: Actions) {
 }
 
 @Composable
-internal fun ColumnScope.BackupPage(screen: Screen, actions: Actions) {
+fun ColumnScope.BackupPage(screen: Screen, actions: Actions) {
     BodyText(
-        "The backup is one encrypted file, phalanx.txt. It holds your share of each shared wallet, this test identity and your people. " +
+        "The backup is one encrypted file, phalanx.txt. It holds your share of each shared wallet, your identity and your people. " +
             "Your share alone can't spend anything. After each new wallet you need a new backup.",
     )
     if (screen.savedAt != null) {
@@ -84,7 +68,7 @@ private fun NewBackup(screen: Screen, actions: Actions) {
     // Not kept with the rest of the screen, because Android would write it down.
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    BodyText("In the finished wallet, the passphrase that you roll with dice opens this file. This test app has none, so choose a password.")
+    BodyText("Choose a password that opens the file. Several random words are best, and dice are the best way to choose them.")
     val isShort = password.isNotEmpty() && password.length < STRONG
     AppTextField(
         password, { password = it }, "Password", keyboardType = KeyboardType.Password, technical = true,
@@ -98,9 +82,9 @@ private fun NewBackup(screen: Screen, actions: Actions) {
 }
 
 @Composable
-internal fun ColumnScope.RestorePage(screen: Screen, actions: Actions) {
+fun ColumnScope.RestorePage(screen: Screen, actions: Actions) {
     BodyText(
-        "This brings back your test identity, your people and your share of each shared wallet. This phone gets new keys, so the others " +
+        "This brings back your identity, your people and your share of each shared wallet. This phone gets new keys, so the others " +
             "have to accept it before you can approve payments.",
     )
     StatusBanner(
@@ -122,7 +106,7 @@ internal fun ColumnScope.RestorePage(screen: Screen, actions: Actions) {
 
 /** Everything about new phones: mine that others have to accept, and theirs that I do. */
 @Composable
-internal fun ColumnScope.PhonesSection(session: CollaborationSession, screen: Screen, actions: Actions) {
+fun ColumnScope.PhonesSection(session: CollaborationSession, screen: Screen, actions: Actions) {
     val wallet = screen.payments[session.id] ?: return
     for ((person, code) in wallet.newPhones) {
         val name = screen.title(ParticipantId(person), session)
