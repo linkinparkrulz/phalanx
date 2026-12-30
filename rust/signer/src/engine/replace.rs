@@ -7,7 +7,7 @@ use super::*;
 
 impl Engine {
     pub fn wallet_record(&self) -> Res<WalletRecord> {
-        let (_, access) = self.ready()?;
+        let (_, access) = self.existing()?;
         let key = self
             .coordinator
             .root_shared_key(access.access_structure_ref(), self.app_key())

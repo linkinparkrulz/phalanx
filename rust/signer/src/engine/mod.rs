@@ -357,6 +357,14 @@ impl Engine {
         self.wallet().ok_or(VaultError::NotReady)
     }
 
+    /// Also a restored one that nobody has accepted yet. It can't sign, but may already hold coins.
+    fn existing(&self) -> Res<(MasterAppkey, CoordAccessStructure)> {
+        if !self.db.has("restored")? {
+            return self.ready();
+        }
+        self.wallet().ok_or(VaultError::NotReady)
+    }
+
     pub fn status(&self) -> Res<Status> {
         let stage = if let Some(reason) = self.failure()? {
             Stage::Failed { reason }
@@ -393,7 +401,7 @@ impl Engine {
     }
 
     fn spk(&self, keychain: Chain, index: u32) -> Res<LocalSpk> {
-        let (master_appkey, _) = self.ready()?;
+        let (master_appkey, _) = self.existing()?;
         let index = NormalIndex::new(index).ok_or_else(|| invalid("the address number is too large"))?;
         let bip32_path = match keychain {
             Chain::Receive => BitcoinBip32Path::external(index),
@@ -409,7 +417,7 @@ impl Engine {
     }
 
     pub fn descriptors(&self) -> Res<Descriptors> {
-        let app = self.ready()?.0.derive_appkey(AppTweakKind::Bitcoin);
+        let app = self.existing()?.0.derive_appkey(AppTweakKind::Bitcoin);
         let xpub = app.derive_bip32([0u32, 0]).to_bitcoin_xpub_with_lies(bitcoin::NetworkKind::Test);
         let origin = app.fingerprint();
         let make = |chain: u8| -> Res<String> {

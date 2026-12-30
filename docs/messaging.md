@@ -95,6 +95,12 @@ The cryptography is all in [the signing library](signing-library.md). `WalletCre
 
 The session's file and the letters in it are encrypted with a Keystore key. Shares are only in the signing library's own storage.
 
+## Coming back on a new phone
+
+A member who [restored a backup](backup.md) has a new device key, and tells the others in a `PHONE` message. It names the wallet and the new key. The
+answer names the key that was accepted. Nothing changes until the other member has compared a code and accepted. Until then the two phones send each other no wallet or
+payment letters, because the signing library would refuse them. Test apps before 0.5 ignore these messages.
+
 ## Which Soroban
 
 The testnet Dojos' Sorobans don't pass notes on to each other ([more](dojo-connection.md)), so everybody in a session has to use the same one.
@@ -167,6 +173,5 @@ Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one un
 
 - Wallet creation on three separate phones. It has worked with all three apps on one.
 - Telling the others in a wallet by itself that its Soroban has to change.
-- A backup in this app. Deleting it, or its data, loses that phone's share.
 - Names and pictures from PayNym. The test app draws stand-in frogs, and names come from the cards.
 - Cards as QR codes.

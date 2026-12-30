@@ -1,8 +1,10 @@
 package app.phalanx.messagingtest
 
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -10,22 +12,29 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.phalanx.backup.BackupFile
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.Tor
 import app.phalanx.proposals.PaymentStage
 import app.phalanx.signer.VaultStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
@@ -63,7 +72,7 @@ class MainActivity : ComponentActivity() {
             val phone = viewModel<PhoneModel>().phone
             val screen by phone.screen.collectAsStateWithLifecycle()
             // In its deep sleep, a phone stops all apps from using the network. So it stays awake while others are expected to answer.
-            val isAwaited = screen.isListening && (screen.sessions.any { !it.state.isOver } || screen.payments.values.any { wallet -> wallet.payments.any { it.stage == PaymentStage.WAITING } })
+            val isAwaited = screen.isListening && (screen.sessions.any { !it.state.isOver } || screen.payments.values.any { it.isLinking } || screen.payments.values.any { wallet -> wallet.payments.any { it.stage == PaymentStage.WAITING } })
             LaunchedEffect(isAwaited) {
                 if (isAwaited) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -85,8 +94,58 @@ class MainActivity : ComponentActivity() {
             PhalanxTheme(notice = NOTICE) {
                 val isFirst = screen.page in setOf(Page.Opening, Page.Name, Page.Home) || screen.page == Page.Dojo && !screen.isSetUp
                 BackHandler(enabled = !isFirst, onBack = phone::back)
-                TestApp(screen, Actions(phone, ::share))
+                TestApp(screen, Actions(phone, ::share, ::saveBackup, ::openBackup))
             }
+        }
+    }
+
+    /** The answer can come to a new screen, after Android closed the old one. */
+    private val phone get() = ViewModelProvider(this)[PhoneModel::class.java].phone
+
+    private val saving = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { place ->
+        val text = phone.screen.value.newBackup
+        if (place != null) lifecycleScope.launch { phone.backupSaved(text != null && write(place, text)) }
+    }
+
+    private val opening = registerForActivityResult(ActivityResultContracts.OpenDocument()) { place ->
+        if (place != null) lifecycleScope.launch { phone.chooseBackup(read(place)) }
+    }
+
+    private fun saveBackup() = choosing { saving.launch(BackupFile.NAME) }
+
+    private fun openBackup() = choosing { opening.launch(arrayOf("*/*")) }
+
+    private fun choosing(action: () -> Unit) = try {
+        action()
+    } catch (_: ActivityNotFoundException) {
+        phone.noFiles()
+    }
+
+    /** True only if the same text comes back. */
+    private suspend fun write(place: Uri, text: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            contentResolver.openOutputStream(place, "wt")!!.use { it.write(text.encodeToByteArray()) }
+            read(place) == text
+        } catch (_: Exception) {
+            // Each app that keeps files fails in its own way.
+            false
+        }
+    }
+
+    private suspend fun read(place: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            contentResolver.openInputStream(place)!!.use { file ->
+                val bytes = ByteArrayOutputStream()
+                val part = ByteArray(64 * 1024)
+                while (bytes.size() <= BackupFile.MAX_BYTES) {
+                    val count = file.read(part)
+                    if (count < 0) return@withContext bytes.toByteArray().decodeToString()
+                    bytes.write(part, 0, count)
+                }
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

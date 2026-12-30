@@ -4,7 +4,7 @@ use super::*;
 
 impl Engine {
     pub(super) fn backup(&mut self) -> Res<ShareBackup> {
-        let (_, access) = self.ready()?;
+        let (_, access) = self.existing()?;
         let (me, key) = (self.me(), self.app_key());
         let ask = self.coordinator.request_device_display_backup(me, access.access_structure_ref(), key);
         self.pass_from_coordinator(ask.map_err(refused)?)?;

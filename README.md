@@ -12,7 +12,7 @@ accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-
   that another wallet signed. It has no wallet keys.
 - **Phalanx Messages Test** lets three phones make a real shared wallet on Testnet4, with encrypted messages through a
   Soroban over Tor, and pay from it: one person proposes, others approve, and the payment goes out through a testnet Dojo. It makes
-  a throwaway payment code. It has no backup, so only use testnet coins that you can lose.
+  a throwaway payment code. Each person can save an encrypted backup and come back on another phone. Only use testnet coins that you can lose.
 
 The first two have no network permission, and the Dojo test has no wallet keys. Never type real recovery words or mainnet credentials into them.
 
@@ -95,6 +95,7 @@ To test against a real Dojo and two Sorobans on your own computer, see
 | `android/infrastructure/ashigaru-client` | The parts of Ashigaru's own source that this needs, unchanged. GPLv3 |
 | `android/features/walletcreation` | Makes a shared wallet, by carrying the signing library's letters through a session |
 | `android/features/proposals` | Pays from a shared wallet: finds its coins through a Dojo, and carries proposals and approvals. See [how it works](docs/payments.md) |
+| `android/features/backup` | Writes a member's encrypted `phalanx.txt`, and restores shared wallets from it. See [how it works](docs/backup.md) |
 | `android/messagingtest` | The messages test app |
 | `infrastructure/soroban-test` | Lets three programs make a wallet through a real Soroban server on this computer |
 | `infrastructure/dojo-test` | Starts a real Dojo, two Sorobans and Bitcoin on a private Tor network |

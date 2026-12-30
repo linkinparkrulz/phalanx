@@ -259,6 +259,42 @@ fn a_backup_that_doesnt_fit_changes_nothing() {
     assert!(new.vault.restore(b.record, b.words).is_err(), "it already has a wallet");
 }
 
+/// Two lost phones of a 2 of 3 wallet, or both of a 2 of 2. Nobody is left who could vouch for the wallet.
+#[test]
+fn enough_members_come_back_when_all_phones_are_lost() {
+    for (count, back) in [(2, vec![0, 1]), (3, vec![0, 2])] {
+        let mut group = Group::ready(2, count);
+        group.spend(0, &[0, 1]);
+        let descriptors = group.phones[0].vault.descriptors().unwrap();
+        let saved: Vec<_> = group.phones.iter().map(backup).collect();
+        for (who, saved) in saved.into_iter().enumerate() {
+            lose(&mut group, who, saved);
+            group.phones[who].is_online = back.contains(&who);
+        }
+        // The coins can be found, and a new backup made, before anybody is accepted.
+        for who in &back {
+            let phone = &group.phones[*who];
+            assert_eq!(phone.vault.descriptors().unwrap(), descriptors);
+            assert_eq!(phone.vault.check_backup(backup(phone).words), Ok(true));
+            assert!(phone.vault.proposals().unwrap().is_empty());
+        }
+        accept(&group, back[0], back[1]);
+        group.deliver_for_a_while();
+        assert_eq!(group.phones[back[0]].stage(), Stage::Linking);
+        accept(&group, back[1], back[0]);
+        group.deliver_for_a_while();
+        for proposer in &back {
+            let payment = group.payment(&back, 70_000);
+            let id = group.phones[*proposer].vault.propose(payment.clone()).unwrap();
+            group.deliver_for_a_while();
+            back.iter().for_each(|i| group.phones[*i].vault.approve(id.clone()).unwrap());
+            group.deliver_for_a_while();
+            let signed = group.phones[*proposer].proposal(&id).signed_tx.expect("both approved");
+            group.check(&signed, &payment);
+        }
+    }
+}
+
 #[test]
 fn only_another_members_phone_can_be_replaced() {
     let group = Group::ready(2, 3);

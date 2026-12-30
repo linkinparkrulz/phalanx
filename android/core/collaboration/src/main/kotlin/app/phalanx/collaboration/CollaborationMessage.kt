@@ -26,6 +26,9 @@ enum class CollaborationMessageType {
 
     /** The sender's Dojo took a payment, so it is on its way to the network. */
     TRANSACTION_BROADCAST,
+
+    /** The sender's key for this wallet, after they came back on a new phone, and whether they have accepted mine. */
+    PHONE,
     ERROR,
     ACKNOWLEDGEMENT,
 }
@@ -105,6 +108,15 @@ internal class Signing(
 
 @Serializable
 internal class Broadcast(val fingerprint: String, val txid: String)
+
+@Serializable
+internal class PhoneKey(
+    val fingerprint: String,
+    /** The sender's public key for this wallet. */
+    val device: String,
+    /** The recipient's new key, if the sender has accepted it. */
+    val accepts: String? = null,
+)
 
 @Serializable
 internal class Acknowledgement(val messageId: MessageId)

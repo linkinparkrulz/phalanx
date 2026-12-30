@@ -447,6 +447,58 @@ class CollaborationManagerTest {
         assertTrue(people.bob.session(id)!!.broadcasts.isEmpty())
     }
 
+    /** Bob's new phone knows only what a backup holds, and one of Bob's last messages was never sent. */
+    @Test fun `someone comes back on a new phone, and each of the others accepts it`() = test { people ->
+        relay.deliver = { if (it.sender == people.bob.id && it.recipient == people.charlie.id && type(it) == CollaborationMessageType.WALLET_READY) emptyList() else listOf(it) }
+        val id = people.invite()
+        pass()
+        people.bob.manager.accept(id)
+        people.charlie.manager.accept(id)
+        pass()
+        val old = people.bob.session(id)!!
+        assertEquals(IN_PROGRESS, people.charlie.state(id))
+        people.bob.off()
+        relay.deliver = { listOf(it) }
+        val backup = RestoredWallet(id, old.terms, old.devices + (people.bob.id to "new key"), "wallet")
+        people.bob.storage.saved = Snapshot.restored(listOf(backup), people.bob.id, START + currentTime)
+        people.bob.on()
+        pass(4.minutes)
+        assertEquals("Charlie's phone was still waiting for the old one", COMPLETED, people.charlie.state(id))
+        for (other in listOf(people.alice, people.charlie)) {
+            assertEquals(mapOf(people.bob.id to "new key"), other.session(id)!!.newPhones)
+            assertEquals("key of bob", other.session(id)!!.devices[people.bob.id])
+        }
+        assertEquals(setOf(people.alice.id, people.charlie.id), people.bob.session(id)!!.awaiting)
+
+        people.alice.manager.acceptPhone(id, people.bob.id, "another key")
+        pass()
+        assertEquals(setOf(people.alice.id, people.charlie.id), people.bob.session(id)!!.awaiting)
+        people.alice.manager.acceptPhone(id, people.bob.id, "new key")
+        pass()
+        assertEquals("new key", people.alice.session(id)!!.devices[people.bob.id])
+        assertFalse(people.alice.session(id)!!.isApart(people.bob.id))
+        assertEquals(setOf(people.charlie.id), people.bob.session(id)!!.awaiting)
+        people.alice.manager.exchange(id, emptySet(), mapOf(people.bob.id to ByteArray(3)))
+        pass()
+        assertEquals(1, people.bob.session(id)!!.letters.size)
+
+        // Alice loses hers too. Bob's phone and hers then have to accept each other, because the backup is older than Bob's new phone.
+        people.alice.off()
+        val alices = RestoredWallet(id, old.terms, old.devices + (people.alice.id to "newer key"), "wallet")
+        people.alice.storage.saved = Snapshot.restored(listOf(alices), people.alice.id, START + currentTime)
+        people.alice.on()
+        pass(2.minutes)
+        assertFalse("Bob's phone never said that it was new", people.alice.session(id)!!.newPhones.isNotEmpty())
+        people.bob.manager.acceptPhone(id, people.alice.id, "newer key")
+        pass()
+        assertEquals(mapOf(people.bob.id to "new key"), people.alice.session(id)!!.newPhones)
+        assertFalse(people.bob.id in people.alice.session(id)!!.awaiting)
+        people.alice.manager.acceptPhone(id, people.bob.id, "new key")
+        pass(2.minutes)
+        assertFalse(people.alice.session(id)!!.isApart(people.bob.id) || people.bob.session(id)!!.isApart(people.alice.id))
+        assertEquals(setOf(people.charlie.id), people.alice.session(id)!!.awaiting)
+    }
+
     /** Everyone looks for invitations somewhere else. */
     @Test fun `a wallet's messages go through the relay that its invitation names, until everyone moves`() = runTest {
         val relays = listOf("a", "b", "c", "d").map(::InMemoryRelay)

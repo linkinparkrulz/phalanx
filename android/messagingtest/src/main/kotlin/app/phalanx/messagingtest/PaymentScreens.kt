@@ -102,13 +102,21 @@ internal fun ColumnScope.WalletSection(session: CollaborationSession, made: Wall
         val address = coins?.receiveAddress ?: made.address
         DetailRow(if (coins == null || address == made.address) "First receive address" else "Next receive address", groups(address), technical = true)
     }
+    if (coins?.missesPast == true) {
+        StatusBanner(
+            "This balance may be too low", "The wallet was paid before at addresses where this Dojo knows of nothing. Try another Dojo before you rely on it.",
+            Tone.Warning, action = "Choose a Dojo", onAction = { actions.open(Page.Dojo) },
+        )
+    } else if (coins?.isUnused == true) {
+        BodyText("This Dojo knows of no payment to this wallet. If you expected coins, another Dojo may find them.")
+    }
     if (screen.looking == session.id) {
         LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking the Dojo")
     } else if (screen.dojo != null) {
         SecondaryButton("Look up the coins", { actions.lookUp(session.id) }, enabled = screen.looking == null)
     }
     SecondaryButton("Share the address", { actions.share(coins?.receiveAddress ?: made.address) }, icon = AppIcons.Share)
-    BodyText("Only send Testnet4 coins here. This app has no backup, so they are lost if fewer than ${session.terms.threshold} people keep it.")
+    BodyText("Only send Testnet4 coins here. They are lost if fewer than ${session.terms.threshold} people keep their phone or a backup.")
     val payments = wallet?.payments.orEmpty()
     if (payments.isNotEmpty()) {
         Section("Payments") {
@@ -119,7 +127,7 @@ internal fun ColumnScope.WalletSection(session: CollaborationSession, made: Wall
             }
         }
     }
-    if (coins != null && coins.spendable > 0) PrimaryButton("New payment", { actions.open(Page.NewPayment(session.id)) }, icon = AppIcons.Send)
+    if (coins != null && coins.spendable > 0 && !wallet.isLinking) PrimaryButton("New payment", { actions.open(Page.NewPayment(session.id)) }, icon = AppIcons.Send)
 }
 
 @Composable
@@ -131,7 +139,7 @@ internal fun ColumnScope.NewPaymentPage(session: CollaborationSession, draft: Dr
     val needed = session.terms.threshold - 1
     val chosen = remember {
         // Without a choice to make, everyone is asked.
-        val people = draft?.signers?.minus(session.self.value) ?: session.others.map { it.value }.takeIf { it.size == needed }.orEmpty()
+        val people = draft?.signers?.minus(session.self.value) ?: session.others.filterNot(session::isApart).map { it.value }.takeIf { it.size == needed }.orEmpty()
         mutableStateListOf(*people.toTypedArray())
     }
     BodyText("You can spend ${amount(coins.spendable)}, less the fee.")
@@ -144,9 +152,9 @@ internal fun ColumnScope.NewPaymentPage(session: CollaborationSession, draft: Dr
     Section("Who approves it with you? Choose $needed") {
         for (person in session.others) {
             CheckRow(
-                screen.title(person, session), short(person.value), person.value in chosen,
+                screen.title(person, session), if (session.isApart(person)) "One of you has a new phone that isn't accepted yet" else short(person.value), person.value in chosen,
                 { if (it) chosen += person.value else chosen -= person.value },
-                enabled = person.value in chosen || chosen.size < needed, paymentCode = person.value,
+                enabled = person.value in chosen || chosen.size < needed && !session.isApart(person), paymentCode = person.value,
             )
         }
     }
