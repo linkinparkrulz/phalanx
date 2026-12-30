@@ -45,9 +45,26 @@ class IncompleteAnswer(val isPaid: Boolean) : Exception()
 internal class ChainScan(val coins: List<WalletCoin>, val next: UInt, val missesPast: Boolean, val movements: List<Movement>, val missesHistory: Boolean)
 
 /** Puts together what each transaction did to all addresses of the wallet. */
-internal fun history(movements: List<Movement>) = movements.groupBy { it.txid }
-    .map { (txid, all) -> WalletEvent(txid, all.sumOf { it.sats }, all.minOf { it.time }, all.firstNotNullOfOrNull { it.block }) }
-    .sortedWith(compareBy<WalletEvent> { it.block != null }.thenByDescending { it.time })
+internal fun history(movements: List<Movement>): List<WalletEvent> {
+    val all = movements.groupBy { it.txid }
+    val events = all.map { (txid, parts) -> WalletEvent(txid, parts.sumOf { it.sats }, parts.minOf { it.time }, parts.firstNotNullOfOrNull { it.block }) }
+    return events.groupBy { (it.block != null) to it.time }.toSortedMap(compareBy<Pair<Boolean, Long>> { it.first }.thenByDescending { it.second })
+        .values.flatMap { sameTime -> newestFirst(sameTime) { event -> all.getValue(event.txid).flatMap { it.spends } } }
+}
+
+/** All in one block have the same time, but one that spends another's coins came after it. */
+private fun newestFirst(events: List<WalletEvent>, spends: (WalletEvent) -> List<String>): List<WalletEvent> {
+    var rest = events
+    return buildList {
+        while (rest.isNotEmpty()) {
+            val spent = rest.flatMap(spends).toSet()
+            // A dishonest Dojo could name two that spend each other.
+            val newest = rest.filter { it.txid !in spent }.ifEmpty { rest }.toSet()
+            addAll(newest)
+            rest = rest.filter { it !in newest }
+        }
+    }
+}
 
 /** Wallets look this many unused addresses ahead. A coin further away could be missed by one that is restored. */
 internal const val GAP = 20u

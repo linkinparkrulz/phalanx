@@ -234,6 +234,15 @@ class SharedPaymentsTest {
         assertTrue("the Dojo listed only one of two", coins().missesHistory)
     }
 
+    @Test fun `in one block, a payment comes after the one whose coins it spends`() {
+        fun order(vararg all: Movement) = history(all.toList()).map { it.txid }
+        val paid = Movement("aa", 1_000, 10, 7)
+        val spent = Movement("bb", -400, 10, 7, setOf("aa"))
+        val last = Movement("cc", -100, 10, 7, setOf("bb"))
+        assertEquals(listOf("new", "cc", "bb", "aa", "old"), order(Movement("old", 5, 9, 6), paid, last, spent, Movement("new", 5, 3, null)))
+        assertEquals("a made-up circle", 2, order(spent, Movement("aa", 1, 10, 7, setOf("bb"))).size)
+    }
+
     @Test fun `bad input and a Dojo without its index are explained`() = runBlocking {
         pay(Chain.RECEIVE, 0u, 100_000)
         for (address in listOf("", "hello", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", SHOP.dropLast(1))) {

@@ -26,8 +26,6 @@ class LocalDojoPaymentTest {
             val (id, people, address) = phones.make()
             val (alice, bob, charlie) = people
 
-            // The coins arrive before any Dojo has heard of the wallet.
-            local.ctl("pay", address, "0.001")
             suspend fun Phones.Phone.coins(what: (Coins) -> Boolean) = withTimeout(90.seconds) {
                 while (true) {
                     payments.refresh(id, dojo)
@@ -36,6 +34,10 @@ class LocalDojoPaymentTest {
                 }
                 @Suppress("UNREACHABLE_CODE") error("never")
             }
+            // As in the app, the Dojo hears of the wallet before anybody pays it. See "Payments before the first lookup" in
+            // docs/dojo-connection.md for what happens otherwise.
+            alice.coins { it.isUnused }
+            local.ctl("pay", address, "0.001")
             assertEquals(0L, alice.coins { it.total == 100_000L }.spendable)
             local.ctl("mine", "1")
             val before = alice.coins { it.spendable == 100_000L }

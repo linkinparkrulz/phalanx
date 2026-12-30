@@ -37,6 +37,13 @@ inside the app, through `kmp-tor` and the same build of Tor that Sentinel uses.
 - **A Dojo can miss a newer payment without saying so.** On 2026-12-28 one testnet Dojo knew an address, but not its unspent coin with 7
   confirmations, which a public explorer showed. It had loaded the address earlier, missed the payment that spent the older
   coin, and still listed that coin. `/seen` only says whether an address was ever paid, so the app can't tell. The live test logs what differs.
+- **A new payment is waited for.** A Dojo's index has a payment at once, but its wallet pages load it up to 2 seconds later. If `/seen` knows of a
+  payment that `/wallet` doesn't, the app asks up to 3 more times before it says that the balance is unknown.
+- **Payments before the first lookup.** A Dojo keeps a list of the transactions that it has checked, for 7 days. One that it checked before it heard of
+  the address stays marked as nobody's, also when its block comes. If the first lookup finds it in the index, it only shows as confirmed up to 5 minutes
+  late. If the first lookup comes in the same instant, before the index has it, the Dojo doesn't load it at all, and the app says that the balance is
+  unknown and to choose another Dojo. Seen on 2026-12-30 with a local Dojo, and read in its `tracker/transactions-bundle.ts`. The app asks about 20
+  addresses ahead, so this can only happen with a wallet that no phone has looked up yet.
 - **Sending twice is safe.** If the connection breaks while sending, the app says that it doesn't know. The same
   transaction can be sent again.
 - **Dojo Bay is checked.** Its known operator must have signed for the address, and each Dojo's owner for the pairing details.

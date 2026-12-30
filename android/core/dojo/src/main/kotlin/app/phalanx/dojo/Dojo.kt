@@ -3,6 +3,7 @@ package app.phalanx.dojo
 import fr.acinq.bitcoin.Bitcoin
 import fr.acinq.bitcoin.Block
 import fr.acinq.bitcoin.Transaction
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -50,6 +51,8 @@ class Movement(
     val time: Long,
     /** Null until it is in a block. */
     val block: Int?,
+    /** The transactions whose coins it spent there. */
+    val spends: Set<String> = emptySet(),
 )
 
 sealed interface AddressReport {
@@ -72,7 +75,12 @@ sealed interface AddressReport {
  * One Dojo, reached through Tor. It only ever talks to the address it was paired with. Nothing about a wallet is sent
  * before the Dojo has shown that it is on testnet4.
  */
-class Dojo internal constructor(private val pairing: Pairing, private val chain: Chain, tor: () -> InetSocketAddress?) {
+class Dojo internal constructor(
+    private val pairing: Pairing,
+    private val chain: Chain,
+    tor: () -> InetSocketAddress?,
+    private val loading: Duration = 2.seconds,
+) {
     constructor(pairing: Pairing, tor: Tor) : this(pairing, Chain.Testnet4, tor::socks)
 
     private val http = OnionHttp(tor)
@@ -116,7 +124,17 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
     suspend fun lookUp(addresses: List<String>): List<AddressReport> {
         checkNetwork()
         return addresses.map { address(it) ?: throw IllegalArgumentException("Not a testnet address") }.distinct()
-            .chunked(ADDRESSES_AT_ONCE).flatMap { lookUpSome(it) }
+            .chunked(ADDRESSES_AT_ONCE).flatMap { some ->
+                // A new payment is in the index at once, but a Dojo loads it up to 2 seconds later.
+                var reports = lookUpSome(some)
+                repeat(LOADING_LOOKS) {
+                    if (reports.any { it is AddressReport.Unknown && it.isPaid }) {
+                        delay(loading)
+                        reports = lookUpSome(some)
+                    }
+                }
+                reports
+            }
     }
 
     private suspend fun lookUpSome(addresses: List<String>): List<AddressReport> {
@@ -265,7 +283,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
         fun at(address: String): Movement? {
             val spent = inputs.mapNotNull { it.output }.filter { it.address == address }
             val paid = out.filter { it.address == address }
-            return if (spent.isEmpty() && paid.isEmpty()) null else Movement(hash, paid.sumOf { it.sats } - spent.sumOf { it.sats }, time, block)
+            return if (spent.isEmpty() && paid.isEmpty()) null else Movement(hash, paid.sumOf { it.sats } - spent.sumOf { it.sats }, time, block, spent.mapNotNull { it.txid }.toSet())
         }
     }
 
@@ -273,7 +291,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
     private class Spent(@SerialName("prev_out") val output: Part? = null)
 
     @Serializable
-    private class Part(@SerialName("addr") val address: String? = null, @SerialName("value") val sats: Long = 0)
+    private class Part(val txid: String? = null, @SerialName("addr") val address: String? = null, @SerialName("value") val sats: Long = 0)
 
     @Serializable
     private class Entry(
@@ -293,6 +311,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
 
     companion object {
         private const val ADDRESSES_AT_ONCE = 25
+        private const val LOADING_LOOKS = 3
 
         /** A stranger's taproot address, paid in testnet4's block 60000. */
         internal const val KNOWN_PAYMENT = "tb1pndxkmm3ukuljjr6yc6e3h9vs37yl76qh2qwmdpz9a0efzdh9usmqy77qet"

@@ -256,7 +256,7 @@ fun ReceiveScreen(ui: Ui, session: CollaborationSession) = DetailScreen(
         { SecondaryButton("Copy", { copyText(context, "Testnet address", address) }, it, icon = AppIcons.Copy) },
         { SecondaryButton("Share", { ui.actions.share(address) }, it, icon = AppIcons.Share) },
     )
-    if (coins == null) StatusBanner("This address may have been used", "The wallet's coins aren't looked up yet. Once they are, a new address appears here.", Tone.Info)
+    if (coins == null) StatusBanner("This address may have been used", "The wallet's coins aren't looked up yet. Once they are, a new address appears here. Wait for that if you can, because a Dojo can be late with payments to an address that it hasn't heard of.", Tone.Info)
     BodyText("Everyone in the wallet sees the same address while nobody has paid it. Compare it with someone before a large payment. After each payment you get a new one.")
 }
 
