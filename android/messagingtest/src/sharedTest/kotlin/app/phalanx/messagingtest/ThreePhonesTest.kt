@@ -118,10 +118,22 @@ class ThreePhonesTest {
             assertEquals(PaymentCode(code).notificationAddress(TestNet3Params.get()).addressString, key.toAddress(TestNet3Params.get()).toString())
             return claimed.getOrPut(code) { "+frog${claimed.size}" }
         }
+
+        override suspend fun follows(code: String): List<FoundPayNym> {
+            if (isDirectoryDown) throw DojoException(Problem.Unreachable)
+            return followed[code].orEmpty().map { FoundPayNym(claimed.getValue(it), it) }
+        }
+
+        override suspend fun follow(code: String, target: String, isOn: Boolean, sign: (String) -> String): List<FoundPayNym> {
+            if (isDirectoryDown) throw DojoException(Problem.Unreachable)
+            followed[code] = followed[code].orEmpty().let { if (isOn) it + target else it - target }
+            return follows(code)
+        }
     }
 
     /** The PayNym directory's names, by payment code. */
     private val claimed = ConcurrentHashMap<String, String>()
+    private val followed = ConcurrentHashMap<String, Set<String>>()
     private val questions = CopyOnWriteArrayList<String>()
     @Volatile private var isDirectoryDown = false
 
@@ -450,6 +462,46 @@ class ThreePhonesTest {
         withTimeout(1.minutes) { while (questions.count { it == charlie } < 2) delay(50.milliseconds) }
         isDirectoryDown = false
         assertEquals(null, again.until { it.payNyms[charlie]?.picture != null }.payNyms.getValue(charlie).name)
+    }
+
+    @Test fun followedPeopleCanBeInvited() = runBlocking {
+        val (alice, scope) = phone("alice").let { it.first.start("Alice") to it.second }
+        val bob = phone("bob").first.start("Bob")
+        for (person in listOf(alice, bob)) {
+            person.useDojo(BOBS_DOJO)
+            person.until { it.isSetUp && !it.isConnecting }
+            person.claimPayNym()
+            person.until { screen -> screen.payNyms[screen.me?.code]?.name != null && !screen.isAsking }
+        }
+        val (mine, theirs) = listOf(alice, bob).map { it.screen.value.me!!.code }
+        val card = Card("+frog1", theirs)
+        alice.follow(theirs, true)
+        assertEquals(listOf(card), alice.until { it.follows.isNotEmpty() && !it.isAsking }.contacts)
+        assertTrue("only in the directory", alice.screen.value.people.isEmpty())
+        alice.until { it.payNyms[theirs]?.picture != null }
+        alice.createWallet("Holiday", 2, listOf(theirs))
+        bob.until { it.sessions.isNotEmpty() }
+
+        // It is still there without the directory. Once that answers again, its list counts.
+        scope.coroutineContext.job.cancelAndJoin()
+        isDirectoryDown = true
+        val again = phone("alice").first
+        assertEquals(listOf(card), again.until { it.me != null && it.sessions.isNotEmpty() }.contacts)
+        again.follow(theirs, false)
+        again.until { it.problem != null && !it.isAsking }
+        assertEquals(listOf(card), again.screen.value.follows)
+        followed.clear()
+        isDirectoryDown = false
+        again.until { it.follows.isEmpty() }
+        again.follow(theirs, true)
+        again.until { it.follows == listOf(card) && !it.isAsking }
+        again.addPerson(bob.card())
+        assertEquals(listOf(bob.screen.value.me), again.until { it.people.isNotEmpty() }.contacts)
+        again.follow(theirs, false)
+        assertEquals(1, again.until { it.follows.isEmpty() && !it.isAsking }.contacts.size)
+        again.follow(mine, true)
+        again.until { it.problem != null }
+        assertTrue(followed.values.all { it.isEmpty() })
     }
 
     @Test fun itListensByItselfUnlessItIsSwitchedOff() = runBlocking {

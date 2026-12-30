@@ -27,6 +27,16 @@ internal fun notificationAddresses(code: String): List<String> {
     }
 }
 
+/**
+ * The same code without the marks that wallets add to say what they can do, such as Samourai's for segwit payments. They come
+ * after the keys, so a code with and without them belongs to the same person. Null if it isn't a valid code.
+ */
+internal fun plainCode(code: String): String? {
+    if (notificationAddresses(code).isEmpty()) return null
+    val (prefix, data) = Base58Check.decode(code)
+    return Base58Check.encode(prefix, data.copyOf(67) + ByteArray(13))
+}
+
 /** Checks a Bitcoin signed message against the kind of address a payment code signs with. */
 internal fun isSignedBy(address: String, message: String, signature: String): Boolean = try {
     val bytes = Base64.getDecoder().decode(signature)

@@ -86,7 +86,7 @@ class PhoneTest {
         for (code in list.testnet.map { it.ownerCode }.distinct()) {
             val profile = payNym.find(code)
             val found = profile.name?.let { payNym.search(it) }
-            Log.i(TAG, "An owner's PayNym: name ${profile.name != null}, picture ${decodePicture(profile.picture)?.width}, found by name ${found?.code == code}, complete ${profile.isComplete}")
+            Log.i(TAG, "An owner's PayNym: name ${profile.name != null}, picture ${decodePicture(profile.picture)?.width}, found by name ${found?.code == code}, complete ${profile.isComplete}, follows ${payNym.follows(code).size}")
         }
         payNym.close()
         val sorobans = mutableListOf<Soroban>()

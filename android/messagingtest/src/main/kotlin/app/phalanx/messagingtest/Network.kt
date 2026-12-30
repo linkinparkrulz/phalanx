@@ -59,6 +59,12 @@ interface Network {
 
     /** Lists this payment code in the public PayNym directory, and returns its name. [sign] signs the directory's token. */
     suspend fun claim(code: String, sign: (String) -> String): String
+
+    /** Everyone whom this PayNym follows. */
+    suspend fun follows(code: String): List<FoundPayNym>
+
+    /** Follows or unfollows [target] in public, and returns everyone whom [code] then follows. */
+    suspend fun follow(code: String, target: String, isOn: Boolean, sign: (String) -> String): List<FoundPayNym>
 }
 
 class TorNetwork(private val client: Tor) : Network {
@@ -99,6 +105,10 @@ class TorNetwork(private val client: Tor) : Network {
     override suspend fun search(name: String) = directory { it.search(name) }
 
     override suspend fun claim(code: String, sign: (String) -> String) = directory { it.claim(code, sign) }
+
+    override suspend fun follows(code: String) = directory { it.follows(code) }
+
+    override suspend fun follow(code: String, target: String, isOn: Boolean, sign: (String) -> String) = directory { it.follow(code, target, isOn, sign) }
 
     /** A new one each time, because each has its own way through Tor. Otherwise the directory would see that one phone asks for all of them. */
     private suspend fun <T> directory(action: suspend (PayNym) -> T): T {

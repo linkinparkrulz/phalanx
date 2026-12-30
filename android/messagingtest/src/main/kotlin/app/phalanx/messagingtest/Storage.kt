@@ -69,6 +69,8 @@ data class Profile(
     /** I switched it off. Otherwise the app listens whenever it runs. */
     val isListeningOff: Boolean = false,
     val people: List<Card> = emptyList(),
+    /** Whom my PayNym followed when the directory last said. Not in a backup, because the directory keeps it. */
+    val follows: List<Card> = emptyList(),
     /** Pairing details of the Dojo that looks up coins and sends payments. */
     val dojo: String? = null,
     /** From the last backup, so that the next one needs no password. It can't open any. */

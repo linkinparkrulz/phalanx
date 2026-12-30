@@ -1,5 +1,6 @@
 package app.phalanx.dojo
 
+import fr.acinq.bitcoin.Base58Check
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
@@ -116,7 +117,7 @@ class PayNymTest {
         // It may know names without their plus.
         post = { if ("+" in it.body.readUtf8()) MockResponse().setResponseCode(404) else MockResponse().setBody(nym) }
         assertEquals(code, search("+alice")?.code)
-        nym = """{"nymName":"+alice","codes":[{"claimed":true,"segwit":true,"code":"PM8Tsegwit"},{"claimed":true,"segwit":false,"code":"$code"}]}"""
+        nym = answer("+alice", segwit(code))
         assertEquals(code, search("alice")?.code)
     }
 
@@ -191,5 +192,51 @@ class PayNymTest {
     fun `a name is written with its plus`() {
         for (name in listOf("+alice", "+quiet-frog1")) assertTrue(PayNym.isName(name))
         for (other in listOf("alice", "+", "+a b", "+" + "a".repeat(65), code)) assertFalse(PayNym.isName(other))
+    }
+
+    /** With the mark that Samourai and Ashigaru add for segwit payments. */
+    private fun segwit(code: String): String {
+        val (prefix, data) = Base58Check.decode(code)
+        return Base58Check.encode(prefix, data.also { it[67] = 1 })
+    }
+
+    @Test
+    fun `lists whom a PayNym follows`() {
+        nym = """{"nymName":"+bob","codes":[],"followers":[{"code":"x"}],"following":[{"code":"${segwit(code)}","nymId":"1","nymName":"+alice","segwit":true},
+            {"code":"$code","nymName":"+alice"},{"code":"PM8Twrong","nymName":"+eve"},{"code":"$code","nymName":"+e ve"},{"nymName":"+no"}]}"""
+        assertEquals(listOf(FoundPayNym("+alice", code)), runBlocking { payNym.follows(code) })
+        assertEquals("/api/v1/nym", onion.requests.single().path)
+        post = { MockResponse().setResponseCode(404) }
+        assertTrue(runBlocking { payNym.follows(code) }.isEmpty())
+    }
+
+    @Test
+    fun `follows and unfollows with the key`() {
+        // Any other code will do. Keys don't matter to the directory's stand-in.
+        val me = Base58Check.decode(code).let { (prefix, data) -> Base58Check.encode(prefix, data.also { it[40] = 1 }) }
+        var isFollowing = false
+        var refuses = false
+        val log = mutableListOf<String>()
+        post = { request ->
+            val page = request.requestUrl!!.encodedPath.removePrefix("/api/v1/")
+            val body = request.body.readUtf8()
+            log += page
+            when (page) {
+                "token" -> MockResponse().setBody("""{"token":"t.1"}""").also { assertEquals("""{"code":"$me"}""", body) }
+                "nym" -> MockResponse().setBody("""{"nymName":"+me","codes":[],"following":[${if (isFollowing) """{"code":"$code","nymName":"+alice"}""" else ""}]}""")
+                else -> {
+                    assertEquals("""{"target":"$code","signature":"signed t.1"}""", body)
+                    assertEquals("t.1", request.getHeader("auth-token"))
+                    if (refuses) MockResponse().setResponseCode(400) else MockResponse().setBody("{}").also { isFollowing = page == "follow" }
+                }
+            }
+        }
+        fun follow(isOn: Boolean) = runBlocking { payNym.follow(me, code, isOn) { "signed $it" } }
+        assertEquals(listOf(FoundPayNym("+alice", code)), follow(true))
+        assertEquals(listOf("token", "follow", "nym"), log)
+        assertTrue(follow(false).isEmpty())
+        refuses = true
+        assertTrue("already so", follow(false).isEmpty())
+        assertEquals(Problem.ServerError(400), problemOf { follow(true) })
     }
 }

@@ -72,6 +72,7 @@ class ScreensTest {
         addPerson = { taps += "add $it" },
         addFound = { taps += "add ${it.name}" },
         claimPayNym = { taps += "claim" },
+        follow = { code, isOn -> taps += "follow ${code.take(5)} $isOn" },
         useRelay = { taps += "relay $it" },
         findServers = { taps += "find" },
         listen = { taps += "listen $it" },
@@ -163,7 +164,6 @@ class ScreensTest {
         show("home-another-soroban", home.copy(people = listOf(bob.copy(relay = null)), connections = mapOf(relay to TransportState.ERROR), isRelayBorrowed = true))
         compose.onNodeWithText("The Soroban doesn't answer. Trying again").assertExists()
         compose.onNodeWithText("Not your Dojo's", substring = true).assertExists()
-        compose.onNodeWithText("Ask for their card", substring = true).assertExists()
     }
 
     @Test fun firstStep() {
@@ -223,6 +223,52 @@ class ScreensTest {
         compose.onNodeWithText("+frostyriver42", substring = true).assertExists()
         tap("PayNym")
         assertEquals(listOf("open PayNym"), taps)
+    }
+
+    private val named = payNyms + (alice.code to PayNymProfile("+quietfrog1", null))
+    private val rock = Card("+rockyshore9", "PM8TR" + "M".repeat(111))
+
+    @Test fun followedAtHome() {
+        show("follow-home", home.copy(payNyms = named, follows = listOf(rock, Card("+frostyriver42", bob.code))))
+        compose.onNodeWithText("+frostyriver42 · PM8TBJJJ…JJJJ · Following").assertExists()
+        tap("+rockyshore9")
+        assertEquals(listOf("open ${Page.Person(rock)}"), taps)
+    }
+
+    @Test fun followingIsConfirmed() {
+        show("follow-person", home.copy(page = Page.Person(bob), payNyms = named))
+        tap("Follow")
+        assertEquals(emptyList<String>(), taps)
+        compose.onAllNodesWithText("Follow").onLast().performClick()
+        assertEquals(listOf("follow PM8TB true"), taps)
+    }
+
+    @Test fun unfollow() {
+        show("follow-followed", home.copy(page = Page.Person(rock), payNyms = named, follows = listOf(rock)))
+        tap("Unfollow")
+        assertEquals(listOf("follow PM8TR false"), taps)
+    }
+
+    @Test fun followingNeedsMyOwn() {
+        show("follow-unclaimed", home.copy(page = Page.Person(bob), payNyms = payNyms))
+        compose.onNodeWithText("Follow").assertDoesNotExist()
+        tap("My PayNym")
+        assertEquals(listOf("open PayNym"), taps)
+    }
+
+    @Test fun someoneWithoutAPayNym() {
+        show("follow-nobody", home.copy(page = Page.Person(charlie), payNyms = named))
+        compose.onNodeWithText("Only a claimed PayNym can be followed.").assertExists()
+        compose.onNodeWithText("Follow").assertDoesNotExist()
+    }
+
+    @Test fun followedInNewWallet() {
+        show("follow-new-wallet", home.copy(page = Page.NewWallet, people = listOf(bob), payNyms = named, follows = listOf(rock)))
+        type("Wallet name", "Vault")
+        tap("Bob")
+        tap("+rockyshore9")
+        tap("Create collaborative wallet")
+        assertEquals(listOf("create Vault 2 [PM8TB, PM8TR]"), taps)
     }
 
     @Test fun claimingIsConfirmed() {

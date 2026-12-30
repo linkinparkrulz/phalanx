@@ -19,6 +19,7 @@ sealed class Problem(val text: String) {
     data object MaybeSent :
         Problem("The connection broke while sending, so the transaction may or may not have gone out. Sending the same one again is safe.")
     data object NotClaimed : Problem("PayNym took the claim, but doesn't list this payment code yet. Try again in a minute.")
+    data object NotFollowed : Problem("PayNym took this, but its list hasn't changed yet. Try again in a minute.")
     data object UntrustedDirectory : Problem("This isn't the Dojo Bay list that was expected, so nothing from it is shown.")
 }
 

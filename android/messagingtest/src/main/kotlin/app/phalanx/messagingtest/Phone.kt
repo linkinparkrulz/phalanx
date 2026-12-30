@@ -12,6 +12,7 @@ import app.phalanx.collaboration.Snapshot
 import app.phalanx.collaboration.TransportState
 import app.phalanx.collaboration.WalletTerms
 import app.phalanx.dojo.DojoException
+import app.phalanx.dojo.FoundPayNym
 import app.phalanx.dojo.Pairing
 import app.phalanx.dojo.PayNym
 import app.phalanx.dojo.PayNymProfile
@@ -41,6 +42,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -58,7 +61,10 @@ import kotlin.time.Duration.Companion.seconds
 data class Screen(
     val page: Page = Page.Opening,
     val me: Card? = null,
+    /** Those that I added on this phone. */
     val people: List<Card> = emptyList(),
+    /** Those that my PayNym follows in public. */
+    val follows: List<Card> = emptyList(),
     val sessions: List<CollaborationSession> = emptyList(),
     val wallets: Map<SessionId, WalletProgress> = emptyMap(),
     /** Or trying to: then [listeningProblem] says why it doesn't work yet. */
@@ -95,6 +101,9 @@ data class Screen(
     /** Waiting for the PayNym directory, to claim mine or to find somebody. */
     val isAsking: Boolean = false,
 ) {
+    /** Everyone I can invite. What I added says more than the directory. */
+    val contacts get() = (people + follows).distinctBy { it.code }
+
     /** Finished wallets that the last backup doesn't hold, or knows with somebody's old phone. */
     val unsaved get() = sessions.filter { it.canPay && saved[it.id.value] != it.phones() }
 
@@ -113,6 +122,9 @@ sealed interface Page {
     /** Someone from the PayNym directory, to look at before adding them. */
     data class Found(val card: Card) : Page
     data object PayNym : Page
+
+    /** One of my contacts. */
+    data class Person(val card: Card) : Page
 
     /** To choose a Soroban for my card and new wallets, or for a finished [wallet]. */
     data class Relay(val wallet: SessionId? = null) : Page
@@ -168,6 +180,10 @@ class Phone(
     /** People about whom the directory has answered everything since the app was opened. */
     private val asked = mutableSetOf<String>()
     private val saving = Mutex()
+
+    /** Whether the directory has said whom I follow since the app was opened. */
+    private val hasFollows = MutableStateFlow(false)
+    private val following = Mutex()
 
     init {
         scope.launch { network.tor.collect { new -> state.update { it.copy(tor = new) } } }
@@ -262,6 +278,50 @@ class Phone(
         keep(code, network.payNym(code).let { PayNymProfile(it.name ?: name, it.picture ?: state.value.payNyms[code]?.picture, it.isComplete) })
     }
 
+    /** In public. Its owner agreed to that. */
+    fun follow(code: String, isOn: Boolean) = ask {
+        val person = identity ?: return@ask
+        if (code == person.id.value) throw PaymentProblem("This is your own PayNym.")
+        // If this is cut short, it may have worked all the same.
+        var isDone = false
+        try {
+            following.withLock { keepFollows(network.follow(person.id.value, code, isOn, person::signToken)) }
+            isDone = true
+        } finally {
+            hasFollows.value = isDone
+        }
+    }
+
+    private suspend fun keepFollows(found: List<FoundPayNym>) = lock.withLock {
+        val follows = found.filter { PayNymIdentity.isPaymentCode(it.code) }.map { Card(it.name.take(WalletTerms.MAX_NAME_LENGTH), it.code) }
+        val new = profile?.copy(follows = follows) ?: return@withLock
+        storage.saveProfile(new)
+        profile = new
+        state.update { it.with(new) }
+    }
+
+    /** Asks once whom I follow, as soon as I have a PayNym and Tor is connected. */
+    private suspend fun findFollows() {
+        var wait = retryAfter
+        while (true) {
+            val code = combine(state, hasFollows) { screen, isKnown ->
+                screen.me?.code.takeIf { !isKnown && screen.tor is TorState.On && screen.payNyms[it]?.name != null }
+            }.filterNotNull().first()
+            following.withLock {
+                if (!hasFollows.value) problemOf {
+                    keepFollows(network.follows(code))
+                    hasFollows.value = true
+                }
+            }
+            if (hasFollows.value) {
+                wait = retryAfter
+            } else {
+                delay(wait)
+                wait = minOf(wait * 2, 10.minutes)
+            }
+        }
+    }
+
     /** One question to the directory at a time. Going back ends it. */
     private fun ask(question: suspend () -> Unit) {
         if (state.value.isAsking) return
@@ -286,7 +346,7 @@ class Phone(
     }
 
     /** Everyone whose name and picture the screens show. */
-    private fun Screen.known() = (listOfNotNull(me?.code) + people.map { it.code } + sessions.flatMap { session -> session.terms.participants.map { it.value } }).toSet()
+    private fun Screen.known() = (listOfNotNull(me?.code) + people.map { it.code } + sessions.flatMap { session -> session.terms.participants.map { it.value } } + follows.take(MAX_FOLLOWED_PICTURES).map { it.code }).toSet()
 
     private fun Screen.missing() = if (tor !is TorState.On) emptySet() else (known() - asked).filterTo(mutableSetOf()) { code ->
         payNyms[code].let { it?.name == null || it.picture == null }
@@ -564,7 +624,7 @@ class Phone(
         use(new)
     }
 
-    private fun Screen.with(new: Profile) = copy(hasBackupPassword = new.lock != null, savedAt = new.savedAt, saved = new.saved)
+    private fun Screen.with(new: Profile) = copy(follows = new.follows, hasBackupPassword = new.lock != null, savedAt = new.savedAt, saved = new.saved)
 
     /** Remembers how far each wallet's addresses are in use. It only ever grows. */
     private fun remember(wallets: Map<SessionId, SharedWallet>) {
@@ -629,6 +689,7 @@ class Phone(
         state.update { it.copy(payNyms = storage.loadPayNyms() + it.payNyms) }
         scope.launch {
             launch { findPayNyms() }
+            launch { findFollows() }
             launch { creator.run() }
             launch { payments.run() }
             launch {
@@ -705,5 +766,8 @@ class Phone(
     companion object {
         /** Part of every message, so that people on another network never meet these. */
         const val NETWORK = "testnet4"
+
+        /** Each is a picture that is asked for and kept. The rest have an outline until they are in a wallet. */
+        private const val MAX_FOLLOWED_PICTURES = 50
     }
 }

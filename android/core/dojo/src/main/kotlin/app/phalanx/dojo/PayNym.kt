@@ -58,9 +58,30 @@ class PayNym internal constructor(private val url: HttpUrl, tor: () -> InetSocke
         // The directory sends names with the plus, and its documents show them without.
         val nym = ask("+$plain") ?: ask(plain) ?: return null
         if (nym.label?.equals("+$plain", ignoreCase = true) != true) return null
-        // A PayNym can hold a second form of the same code, which says that its owner's wallet takes segwit payments.
-        val code = nym.codes.filter { it.claimed != false }.sortedBy { it.segwit == true }.firstNotNullOfOrNull { it.code } ?: return null
-        return FoundPayNym(nym.label!!, code).takeIf { notificationAddresses(code).isNotEmpty() }
+        val code = nym.codes.filter { it.claimed != false }.firstNotNullOfOrNull { it.code } ?: return null
+        return plainCode(code)?.let { FoundPayNym(nym.label!!, it) }
+    }
+
+    /** Everyone whom the PayNym of [code] follows, as anyone can see. */
+    suspend fun follows(code: String): List<FoundPayNym> {
+        val nym = ask(code, isWhole = true) ?: return emptyList()
+        return nym.following.mapNotNull { one ->
+            val name = one.nymName?.takeIf(NAME::matches) ?: return@mapNotNull null
+            one.code?.let(::plainCode)?.let { FoundPayNym("+" + name.removePrefix("+"), it) }
+        }.distinctBy { it.code }
+    }
+
+    /**
+     * Makes the claimed PayNym of [code] follow the one of [target] in public, or no longer if not [isOn]. Returns everyone whom
+     * it then follows. [sign] is as in [claim]. Harmless to repeat.
+     */
+    suspend fun follow(code: String, target: String, isOn: Boolean, sign: (String) -> String): List<FoundPayNym> {
+        require(code != target && notificationAddresses(code).isNotEmpty() && notificationAddresses(target).isNotEmpty())
+        val answer = signed(if (isOn) "follow" else "unfollow", token(code), sign) { Following(target, it) }
+        // It may refuse something that was already so, for example after an answer that got lost.
+        val now = follows(code)
+        if (now.any { it.code == plainCode(target) } != isOn) fail(if (answer.isOk) Problem.NotFollowed else Problem.ServerError(answer.code))
+        return now
     }
 
     /**
@@ -84,10 +105,15 @@ class PayNym internal constructor(private val url: HttpUrl, tor: () -> InetSocke
     }
 
     private suspend fun claimWith(token: String, sign: (String) -> String) {
+        val answer = signed("claim", token, sign, ::Signature)
+        if (!answer.isOk) fail(Problem.ServerError(answer.code))
+    }
+
+    /** Sends what [body] makes of the signed [token]. */
+    private suspend inline fun <reified T> signed(page: String, token: String, sign: (String) -> String, body: (String) -> T): Answer {
         // The same key signs logins, messages and Dojo Bay listings, and the directory must not get one of those signed.
         if (!TOKEN.matches(token)) fail(Problem.BadAnswer)
-        val answer = post("claim", Signature(sign(token)), mapOf("auth-token" to token))
-        if (!answer.isOk) fail(Problem.ServerError(answer.code))
+        return post(page, body(sign(token)), mapOf("auth-token" to token))
     }
 
     private suspend fun token(code: String) = post("token", CodeOnly(code)).require<Created>().token ?: fail(Problem.BadAnswer)
@@ -98,16 +124,16 @@ class PayNym internal constructor(private val url: HttpUrl, tor: () -> InetSocke
     }
 
     /** Null if the directory doesn't know [nym], which is a code or a name. */
-    private suspend fun ask(nym: String): Nym? {
-        // Without "compact", the answer also lists everyone who follows this PayNym.
-        val answer = post("nym", Question(nym), query = "compact=true")
+    private suspend fun ask(nym: String, isWhole: Boolean = false): Nym? {
+        // Without "compact", the answer also lists everyone who follows this PayNym, and whom it follows.
+        val answer = post("nym", Question(nym), query = if (isWhole) null else "compact=true")
         return if (answer.code == 404) null else answer.require<Nym>()
     }
 
     private suspend inline fun <reified T> post(page: String, body: T, headers: Map<String, String> = emptyMap(), query: String? = null): Answer {
         val address = url.newBuilder().addPathSegments("api/v1").addPathSegment(page).query(query).build()
         val content = json.encodeToString(body).toRequestBody("application/json".toMediaType())
-        return http.send(address, content, headers = headers, maxBytes = 1024 * 1024, timeout = TIMEOUT)
+        return http.send(address, content, headers = headers, maxBytes = 4 * 1024 * 1024, timeout = TIMEOUT)
     }
 
     /** The directory only draws the first kind for codes that it lists. */
@@ -140,16 +166,22 @@ class PayNym internal constructor(private val url: HttpUrl, tor: () -> InetSocke
     private class Signature(val signature: String)
 
     @Serializable
+    private class Following(val target: String, val signature: String)
+
+    @Serializable
     private class Created(val claimed: Boolean? = null, val token: String? = null)
 
     @Serializable
-    private class Nym(val nymName: String, val codes: List<Code>) {
+    private class Nym(val nymName: String, val codes: List<Code>, val following: List<Followed> = emptyList()) {
         /** Null if it doesn't look like a name. */
         val label get() = nymName.takeIf(NAME::matches)?.let { "+" + it.removePrefix("+") }
     }
 
     @Serializable
-    private class Code(val code: String? = null, val claimed: Boolean? = null, val segwit: Boolean? = null)
+    private class Code(val code: String? = null, val claimed: Boolean? = null)
+
+    @Serializable
+    private class Followed(val code: String? = null, val nymName: String? = null)
 
     companion object {
         /** From Sentinel's source. */
