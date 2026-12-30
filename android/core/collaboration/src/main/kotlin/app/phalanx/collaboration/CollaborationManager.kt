@@ -116,6 +116,17 @@ class CollaborationManager(
         return session.id
     }
 
+    /**
+     * Leaves the invitation for [person] at [relays] too, because nobody knows where they look. It is the same message
+     * everywhere, so they see it once, and it is no longer sent anywhere once they have confirmed it.
+     */
+    suspend fun leaveAt(id: SessionId, person: ParticipantId, relays: Collection<String>) = changeSession(id) { session ->
+        val copies = outbox.filter { it.session == id && it.recipient == person && it.type == INVITATION }
+        val first = copies.firstOrNull() ?: return@changeSession this
+        val new = relays.toSet().filter(transport::isRelay) - copies.mapNotNull { it.relay ?: session.terms.relay }.toSet()
+        copy(outbox = outbox + new.map { first.copy(relay = it, timesSent = 0, dueAt = 0) })
+    }
+
     suspend fun accept(id: SessionId) = changeSession(id) { session ->
         if (session.state != AWAITING_REVIEW) return@changeSession this
         val mine = session.copy(state = AWAITING_PARTICIPANTS, accepted = session.accepted + self)
@@ -264,24 +275,26 @@ class CollaborationManager(
         } catch (_: Exception) {
             false
         }
+        // An invitation can have copies for other relays, with the same ID.
+        fun Outgoing.isThis() = id == message.id && this.relay == message.relay
         change { book ->
             when {
                 // Whoever needs it again sends their message again.
                 message.type == ACKNOWLEDGEMENT && isSent -> book.copy(outbox = book.outbox.filter { it.id != message.id })
-                !isSent -> book.copy(outbox = book.outbox.map { if (it.id == message.id) it.copy(dueAt = clock().after(RETRY_AFTER)) else it })
+                !isSent -> book.copy(outbox = book.outbox.map { if (it.isThis()) it.copy(dueAt = clock().after(RETRY_AFTER)) else it })
                 else -> book.copy(
                     outbox = book.outbox.map {
-                        if (it.id != message.id) it else it.copy(timesSent = it.timesSent + 1, dueAt = clock().after(RESEND_AFTER * minOf(it.timesSent + 1, 3)))
+                        if (!it.isThis()) it else it.copy(timesSent = it.timesSent + 1, dueAt = clock().after(RESEND_AFTER * minOf(it.timesSent + 1, 3)))
                     },
                 ).invited(message.session)
             }
         }
     }
 
-    /** The invitations are out once the relay has taken each of them, or its recipient has confirmed it. */
+    /** The invitations are out once a relay has taken one for each person, or they have confirmed it. */
     private fun Snapshot.invited(id: SessionId): Snapshot {
         val session = session(id)?.takeIf { it.state == INVITING } ?: return this
-        val isWaiting = outbox.any { it.session == id && it.type == INVITATION && it.timesSent == 0 }
+        val isWaiting = outbox.filter { it.session == id && it.type == INVITATION }.groupBy { it.recipient }.values.any { copies -> copies.all { it.timesSent == 0 } }
         return if (isWaiting) this else with(session.copy(state = AWAITING_PARTICIPANTS))
     }
 
@@ -301,7 +314,9 @@ class CollaborationManager(
         if (sender !in session.others || !isOpen(session)) return this
         if (envelope.type == ACKNOWLEDGEMENT) {
             val id = envelope.read<Acknowledgement>()?.messageId
-            return copy(outbox = outbox.filter { it.id != id || it.recipient != sender || it.session != session.id }).invited(session.id)
+            val (confirmed, left) = outbox.partition { it.id == id && it.recipient == sender && it.session == session.id }
+            val new = if (confirmed.any { it.type == INVITATION }) with(session.copy(reached = session.reached + sender)) else this
+            return new.copy(outbox = left).invited(session.id)
         }
         if (message.id in seen[session.id].orEmpty()) return confirm(sender, message)
         // Without a confirmation it comes again later. Only a changed app sends so many at once.

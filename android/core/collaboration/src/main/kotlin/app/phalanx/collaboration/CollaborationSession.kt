@@ -70,6 +70,8 @@ data class CollaborationSession(
     val terms: WalletTerms,
     /** Who agreed to exactly these terms. */
     val accepted: Set<ParticipantId> = emptySet(),
+    /** Whose phone has confirmed my invitation, whether or not they have answered it. */
+    val reached: Set<ParticipantId> = emptySet(),
     /** Everyone's public key for this wallet, as they told me directly. */
     val devices: Map<ParticipantId, String> = emptyMap(),
     /** In the order they arrived. */
@@ -95,6 +97,10 @@ data class CollaborationSession(
 ) {
     val initiator get() = terms.participants.first()
     val others get() = terms.participants.filter { it != self }
+
+    /** Whom I invited, and whose phone hasn't said anything yet. */
+    val unreached get() = if (initiator != self || state != CollaborationState.INVITING && state != CollaborationState.AWAITING_PARTICIPANTS) emptyList()
+    else others.filter { it !in reached && it !in accepted }
     val fingerprint get() = terms.fingerprint(id)
 
     /** Whose wallet is finished. */

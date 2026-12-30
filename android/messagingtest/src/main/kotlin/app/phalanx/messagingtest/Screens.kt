@@ -255,8 +255,10 @@ private fun ColumnScope.MyCardPage(screen: Screen, actions: Actions) {
         DetailRow("Name", me.name)
         DetailRow("Payment code", me.code.chunked(4).joinToString(" "), technical = true)
         DetailRow("Soroban", me.relay?.let(::relayLabel) ?: "Not chosen yet", technical = me.relay != null)
+        screen.meeting?.let { DetailRow("Also looks at", relayLabel(it), technical = true) }
     }
     BodyText("The Soroban on it is where you look for invitations. If you change it, share your card again: the old one only works while the old Soroban does.")
+    if (screen.meeting != null) BodyText("Your Soroban isn't on Dojo Bay. So the app also looks at one that is, where people who only know your PayNym can leave an invitation.")
     PrimaryButton("Share my card", { actions.share(me.write()) }, icon = AppIcons.Share)
 }
 
@@ -283,7 +285,7 @@ private fun ColumnScope.FoundPage(card: Card, screen: Screen, actions: Actions) 
     }
     BodyText("Only you can tell whether this is the right person. Compare the payment code with the one on their phone, in a call or in person.")
     if (screen.people.find { it.code == card.code }?.relay == null) {
-        BodyText("The directory doesn't know their Soroban. An invitation reaches them only if they use the same one as you, or once you have added their card. They need this app: Ashigaru can't show these invitations.")
+        BodyText("You can invite them without their card. They need this app: Ashigaru can't show these invitations.")
     }
     PrimaryButton("Add this person", { actions.addFound(card) })
 }
@@ -301,7 +303,7 @@ private fun ColumnScope.PersonPage(card: Card, screen: Screen, actions: Actions)
         DetailRow("Soroban", person.relay?.let(::relayLabel) ?: "Unknown", technical = person.relay != null)
         DetailRow("Payment code", person.code.chunked(4).joinToString(" "), technical = true)
     }
-    if (person.relay == null) BodyText("To be sure that invitations reach them, add their card. They need this app: Ashigaru can't show these invitations.")
+    if (person.relay == null) BodyText("An invitation is left at every Soroban on Dojo Bay, because theirs isn't known. With their card it goes only to theirs, so fewer servers see it. They need this app: Ashigaru can't show these invitations.")
     var isConfirming by rememberSaveable { mutableStateOf(false) }
     when {
         screen.isAsking -> LoadingState(askingText(screen))
@@ -408,9 +410,9 @@ private fun ColumnScope.NewWalletPage(screen: Screen, actions: Actions) {
             )
         }
     }
-    val unreachable = screen.contacts.filter { it.code in chosen && it.relay == null }
-    if (unreachable.isNotEmpty()) {
-        StatusBanner("Do they use your Soroban?", "It isn't known where ${unreachable.joinToString(" and ") { it.name }} looks for invitations. The invitation waits at yours. If they use another one, add their card first. They need this app too.", Tone.Warning)
+    val unknown = screen.contacts.filter { it.code in chosen && it.relay == null }
+    if (unknown.isNotEmpty()) {
+        StatusBanner("Invited by PayNym alone", "It isn't known which Soroban ${unknown.joinToString(" and ") { it.name }} looks at, so the invitation is left at every one on Dojo Bay. Their operators can't read it, but they see your payment code on it, and could work out whom it is for. With a card it goes to one Soroban only.", Tone.Info)
     }
     if (screen.contacts.size < count - 1) BodyText("You need ${count - 1} people for this size. Add more on the first page.")
     PrimaryButton(
@@ -435,6 +437,10 @@ private fun ColumnScope.SessionPage(session: CollaborationSession, screen: Scree
         if (inbox != relay && screen.connections[inbox] == TransportState.ERROR) {
             StatusBanner("${screen.title(person, session)}'s Soroban doesn't answer", "The invitation can't be left there. Ask for a new card, add it, and invite again.", Tone.Warning)
         }
+    }
+    val sought = screen.sought.filter { it.first == session.id }.map { screen.title(it.second, session) }
+    if (sought.isNotEmpty()) {
+        StatusBanner("Looking for ${sought.joinToString(" and ")}", "The invitation is left at every Soroban on Dojo Bay until their phone answers. They need this app, open and connected. If their own Soroban isn't on Dojo Bay, it has to be version 0.8 or newer.", Tone.Info)
     }
     val progress = screen.wallets[session.id]
     if (session.state == IN_PROGRESS && progress is WalletProgress.CompareCode) CompareCode(session, progress, actions)
@@ -519,6 +525,8 @@ private fun status(person: ParticipantId, session: CollaborationSession): Pair<S
     person in session.accepted -> "Accepted" to Tone.Info
     session.state.isOver -> "Didn't answer" to Tone.Neutral
     person == session.self -> "Your answer is needed" to Tone.Pending
+    person in session.unreached -> "Not reached yet" to Tone.Pending
+    session.initiator == session.self -> "Has the invitation" to Tone.Pending
     else -> "Waiting for an answer" to Tone.Pending
 }
 

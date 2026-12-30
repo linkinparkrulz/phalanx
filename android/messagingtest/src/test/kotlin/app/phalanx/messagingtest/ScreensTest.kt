@@ -293,16 +293,29 @@ class ScreensTest {
 
     @Test fun foundPerson() {
         show("paynym-found", home.copy(page = Page.Found(Card("+frostyriver42", bob.code)), people = emptyList(), payNyms = payNyms))
-        compose.onNodeWithText("use the same one as you", substring = true).assertExists()
+        compose.onNodeWithText("without their card", substring = true).assertExists()
         tap("Add this person")
         assertEquals(listOf("add +frostyriver42"), taps)
     }
 
     @Test fun unknownSoroban() {
         show("paynym-new-wallet", home.copy(page = Page.NewWallet, people = listOf(bob.copy(relay = null), charlie), payNyms = payNyms))
-        compose.onNodeWithText("Do they use your Soroban?").assertDoesNotExist()
+        compose.onNodeWithText("Invited by PayNym alone").assertDoesNotExist()
         tap("Bob")
-        compose.onNodeWithText("Do they use your Soroban?").assertExists()
+        compose.onNodeWithText("Invited by PayNym alone").assertExists()
+    }
+
+    @Test fun lookingForSomeone() {
+        val waiting = session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob, charlie).copy(accepted = setOf(ParticipantId(alice.code)), reached = setOf(ParticipantId(charlie.code)))
+        show("looking-for-someone", home.copy(people = listOf(bob.copy(relay = null), charlie), payNyms = payNyms).showing(waiting))
+        compose.onNodeWithText("Looking for", substring = true).assertExists()
+        compose.onNodeWithText("Not reached yet").assertExists()
+        compose.onNodeWithText("Has the invitation").assertExists()
+    }
+
+    @Test fun aMeetingPlaceOnMyCard() {
+        show("card-meeting-place", home.copy(page = Page.MyCard, meeting = relay.replace("/rpc", "/other/rpc")))
+        compose.onNodeWithText("Also looks at").assertExists()
     }
 
     @Test fun aPayNymNamesAStranger() {
@@ -345,7 +358,7 @@ class ScreensTest {
 
     @Test fun waiting() {
         show("8-waiting", home.copy(isListening = false).showing(session(CollaborationState.AWAITING_PARTICIPANTS, alice, alice, bob)))
-        compose.onNodeWithText("Waiting for an answer").assertExists()
+        compose.onNodeWithText("Not reached yet").assertExists()
         tap("Turn on")
         tap("Cancel for everyone")
         assertEquals(listOf("listen true", "cancel"), taps)

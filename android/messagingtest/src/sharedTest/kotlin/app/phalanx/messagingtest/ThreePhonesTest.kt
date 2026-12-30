@@ -46,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
@@ -65,7 +66,7 @@ import org.junit.runner.RunWith
 class ThreePhonesTest {
     private val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
     /** By address. Notes don't cross between them. */
-    private val sorobans = listOf(RELAY, BOBS_RELAY).associateWith { FakeSoroban() }
+    private val sorobans = listOf(RELAY, BOBS_RELAY, OTHER_RELAY).associateWith { FakeSoroban() }
     private val scopes = mutableListOf<CoroutineScope>()
     private val keys = mutableMapOf<String, SealKeys>()
 
@@ -104,6 +105,11 @@ class ThreePhonesTest {
         override fun bitcoin(dojo: String): Bitcoin = chain
         override fun servers(): Flow<Server> = flowOf(Server("Without a Soroban", export(DOJO), null), Server("Bob's", BOBS_DOJO, BOBS_RELAY), Server("Nothing works", "other", null, findsCoins = false))
 
+        override fun relays() = flow {
+            if (isBayDown) throw DojoException(Problem.Unreachable)
+            listed.forEach { emit(it) }
+        }
+
         /** One whose owner pasted its details. */
         override suspend fun look(dojo: String) = when (dojo) {
             export(DOJO) -> Server("Without a Soroban", dojo, null)
@@ -138,6 +144,10 @@ class ThreePhonesTest {
             return follows(code)
         }
     }
+
+    /** The Sorobans on Dojo Bay. */
+    @Volatile private var listed = listOf(BOBS_RELAY)
+    @Volatile private var isBayDown = false
 
     /** The PayNym directory's names, by payment code. */
     private val claimed = ConcurrentHashMap<String, String>()
@@ -513,6 +523,52 @@ class ThreePhonesTest {
         assertTrue(followed.values.all { it.isEmpty() })
     }
 
+    /** Neither has the other's card, and their Sorobans share nothing. */
+    @Test fun aPayNymIsEnoughAcrossSorobans() = runBlocking {
+        val (alice, bob, charlie) = listOf("Alice", "Bob", "Charlie").map { phone(it).first.start(it) }
+        isBayDown = true
+        listed = listOf(BOBS_RELAY, OTHER_RELAY)
+        // Alice's Soroban isn't on Dojo Bay, Bob's is, and Charlie has the same one as Alice.
+        alice.useDojo(OWN_DOJO)
+        bob.useDojo(BOBS_DOJO)
+        charlie.useDojo(OWN_DOJO)
+        for (person in listOf(alice, bob, charlie)) {
+            person.until { it.isSetUp && !it.isConnecting }
+            person.claimPayNym()
+            person.until { screen -> screen.payNyms[screen.me?.code]?.name != null && !screen.isAsking }
+        }
+        suspend fun Phone.add(other: Phone) = other.screen.value.me!!.code.also { code ->
+            addPerson(other.screen.value.payNyms.getValue(code).name!!)
+            addFound((until { it.page is Page.Found }.page as Page.Found).card)
+            until { screen -> screen.people.any { it.code == code } }
+        }
+        val codes = listOf(bob, charlie).map { alice.add(it) }
+        alice.createWallet("Vault", 2, codes)
+        // Dojo Bay is down, so only Charlie can be reached.
+        val id = charlie.until { it.sessions.isNotEmpty() }.sessions.single().id
+        assertEquals(codes.take(1), alice.until { it.sought.size == 1 }.sought.map { it.second.value })
+        assertTrue(bob.screen.value.sessions.isEmpty())
+        isBayDown = false
+        for (person in listOf(bob, charlie)) person.accept(person.until { it.sessions.isNotEmpty() }.sessions.single().id)
+        val everyone = listOf(alice, bob, charlie)
+        assertEquals(1, everyone.map { it.untilWallet<WalletProgress.CompareCode>(id) { code -> code.everyoneMatches }.code }.toSet().size)
+        assertTrue(alice.screen.value.sought.isEmpty())
+        assertEquals(RELAY, bob.screen.value.sessions.single().terms.relay)
+
+        // The other way, the invitation can't come to Alice's own. She looks at one from Dojo Bay for that reason, and Bob doesn't have to.
+        assertTrue(alice.until { it.meeting != null }.meeting in listed)
+        assertEquals(null, bob.screen.value.meeting)
+        bob.createWallet("Holiday", 2, listOf(bob.add(alice)))
+        val second = alice.until { it.sessions.size == 2 }.sessions.first { it.terms.walletName == "Holiday" }
+        assertEquals(BOBS_RELAY, second.terms.relay)
+        alice.accept(second.id)
+        bob.until { screen -> screen.sessions.single { it.id == second.id }.accepted.size == 2 }
+
+        // Once her own Soroban is on Dojo Bay, she needs no other.
+        alice.useDojo(BOBS_DOJO)
+        assertEquals(listOf(BOBS_RELAY, RELAY), alice.until { it.me?.relay == BOBS_RELAY && it.meeting == null }.inboxes)
+    }
+
     @Test fun itListensByItselfUnlessItIsSwitchedOff() = runBlocking {
         val (alice, scope) = phone("alice").let { it.first.start("Alice") to it.second }
         assertFalse(alice.screen.value.isListening)
@@ -602,6 +658,7 @@ class ThreePhonesTest {
         const val RELAY = "http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/rpc"
         const val DOJO = """{"pairing":{"type":"dojo.api","version":"1.30.0","apikey":"key1","url":"http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/test/v2"}}"""
         private const val BOBS_RELAY = "http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/bob/rpc"
+        private const val OTHER_RELAY = "http://dojobayeryasshgghz537de5ckgd5hhi4z5sdeil3roeh65fwhdnu2yd.onion/other/rpc"
         private val BOBS_DOJO = export(DOJO.replace("key1", "key2"))
         private val OWN_DOJO = DOJO.replace("key1", "key3")
         private fun export(dojo: String) = (Pairing.read(dojo) as Pairing.Valid).pairing.export()

@@ -127,6 +127,50 @@ class PhoneTest {
         }
     }
 
+    /** Bob's Soroban is another one than Alice's, and she only knows his payment code. The PayNym directory is only read. */
+    @Test fun aPaymentCodeIsEnoughAcrossRealSorobans() = runBlocking<Unit> {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("live") == "true")
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "${UUID.randomUUID()}")
+        val tor = Tor(File(folder, "tor"))
+        val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
+        val begin = TimeSource.Monotonic.markNow()
+        fun log(text: String) = Log.i("MessagesLive", "${begin.elapsedNow().inWholeSeconds} s: $text")
+        try {
+            val (alice, bob) = listOf("Alice", "Bob").map { name ->
+                val own = File(folder, name).apply { mkdirs() }
+                Phone(Storage(own, ::keystoreKey), VaultStore(File(own, "vaults"), testVaultKeys(own.path)), TorNetwork(tor), scope).also { phone ->
+                    phone.until { it.page == Page.Name }
+                    phone.chooseName(name)
+                    phone.until { it.me != null }
+                }
+            }
+            alice.findServers()
+            val servers = alice.until { !it.isSearching }.servers.filter { it.relay != null }.distinctBy { it.relay }
+            log("${servers.size} testnet Dojos share a Soroban that answers")
+            // Those Dojos can be down. With fewer than two this can't show anything.
+            assumeTrue(servers.size >= 2)
+            for ((phone, server) in listOf(alice, bob) zip servers) {
+                phone.useDojo(server.dojo)
+                val screen = phone.until { it.isSetUp || it.problem != null && !it.isConnecting }
+                assertEquals("${screen.problem}", server.relay, screen.me?.relay)
+            }
+            val code = bob.screen.value.me!!.code
+            alice.addPerson(code)
+            alice.addFound((alice.until { it.page is Page.Found }.page as Page.Found).card)
+            alice.until { it.people.isNotEmpty() }
+            alice.createWallet("Live test", 2, listOf(code))
+            val session = bob.until { it.sessions.isNotEmpty() }.sessions.single()
+            log("Bob got the invitation")
+            bob.accept(session.id)
+            alice.until { it.sessions.single().accepted.size == 2 }
+            log("Alice got his answer")
+        } finally {
+            scope.cancel()
+            tor.stop()
+            folder.deleteRecursively()
+        }
+    }
+
     /** Newer versions of Android refuse such a service unless the manifest says what it is for. */
     @Test fun aServiceKeepsTheAppListening() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

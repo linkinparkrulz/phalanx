@@ -113,7 +113,25 @@ Ashigaru's online Cahoots always uses one fixed address for this. Here, people o
 3. **The invitation names the inviter's Soroban**, and all other messages of that wallet go through it. A phone listens at every
    Soroban that it needs, at the same time, so people with different Dojos can share a wallet.
 
-So a wallet doesn't depend on anyone's choice of Dojo. Changing the Dojo changes your card and your new wallets, and the app keeps looking for
+### Inviting someone whose Soroban isn't known
+
+A [PayNym](paynym.md) doesn't say which Soroban its owner uses. Only their card does. So, without a card:
+
+1. **The inviter leaves the invitation at every Soroban that a testnet Dojo on Dojo Bay shares**, besides their own. It is the same message
+   everywhere, so the other phone shows it once. As soon as that phone confirms it, it isn't sent anywhere any more. Until then, the app
+   asks Dojo Bay again every 5 minutes.
+2. **Every phone looks at one of them.** Usually its own Dojo's Soroban is on Dojo Bay. If none of those where it looks is, the app also looks at one from
+   there, chosen at random. "My card" names it. The app checks this each time it is opened, and when that Soroban stops answering.
+
+Everything after the invitation goes through the inviter's Soroban, as always. Apps from 0.4 to 0.7 can be invited like this too, but only if their own
+Soroban is on Dojo Bay. If Dojo Bay can't be reached, the invitation only waits at the inviter's Soroban, and the app keeps trying.
+
+**The price is privacy.** An invitation has the sender's payment code on it, readable, and the board's name tells anyone who knows the other
+person's code whom it is for. With a card, one Soroban sees that. Without one, all of them do. The app says so before the wallet is created.
+
+### If something changes
+
+A wallet doesn't depend on anyone's choice of Dojo. Changing the Dojo changes your card and your new wallets, and the app keeps looking for
 invitations at the last three Sorobans, for people who still have an old card. If a wallet's Soroban is gone for good, its
 members can choose another one on the wallet's page, but **everyone has to choose the same one**.
 
@@ -165,7 +183,9 @@ that somebody recorded), and what happens when a phone's clock is wrong by more 
 | Real wallets of every size, a restart before and after the shares are saved, a wrong code, different keys for different people | `WalletCreatorTest` |
 | Three programs make a wallet through a real Soroban server, one killed and restarted | `infrastructure/soroban-test/test.sh` |
 | Three identities make a wallet in the app's own code, on a desktop and on Android 8 and 15 | `ThreePhonesTest` |
-| The same over Tor, after connecting to a real testnet Dojo, from an emulator | `PhoneTest`, in the workflow "Real testnet Dojo". Dojos can be down |
+| Inviting without a card, across Sorobans that share nothing, also while Dojo Bay is down | `ThreePhonesTest`, `CollaborationManagerTest` |
+| The same between two real testnet Dojos' Sorobans, if two are up | `PhoneTest`, in the workflow "Real testnet Dojo" |
+| Three identities make a wallet over Tor, after connecting to a real testnet Dojo, from an emulator | `PhoneTest`, in the workflow "Real testnet Dojo". Dojos can be down |
 
 Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one under the same name. `PayNymIdentity` replaces it for this app.
 
@@ -173,5 +193,4 @@ Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one un
 
 - Wallet creation on three separate phones. It has worked with all three apps on one.
 - Telling the others in a wallet by itself that its Soroban has to change.
-- Inviting someone by their [PayNym](paynym.md) alone. Without their card, the app doesn't know which Soroban they use.
 - Cards as QR codes.
