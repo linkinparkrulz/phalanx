@@ -14,6 +14,14 @@ import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.SignedTransaction
 import app.phalanx.dojo.TorState
+import app.phalanx.phone.Card
+import app.phalanx.phone.Network
+import app.phalanx.phone.Page
+import app.phalanx.phone.Phone
+import app.phalanx.phone.Screen
+import app.phalanx.phone.SecretFile
+import app.phalanx.phone.Server
+import app.phalanx.phone.Storage
 import app.phalanx.proposals.Bitcoin
 import app.phalanx.proposals.Draft
 import app.phalanx.proposals.PaymentStage
@@ -23,6 +31,13 @@ import app.phalanx.soroban.FakeSoroban
 import app.phalanx.soroban.PayNymIdentity
 import app.phalanx.walletcreation.WalletProgress
 import com.samourai.wallet.bip47.rpc.PaymentCode
+import java.io.File
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -44,13 +59,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.net.InetSocketAddress
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 
 /** Three people with their own identity, storage and vaults, doing what their screens do. Runs on a desktop and on Android. */
 @RunWith(AndroidJUnit4::class)
@@ -158,6 +166,7 @@ class ThreePhonesTest {
     private suspend fun Phone.start(name: String) = apply {
         until { it.page == Page.Name }
         // Back leads out of the licenses again, also before there is a name.
+        open(Page.Licenses)
         open(Page.License(0))
         back()
         until { it.page == Page.Licenses }
@@ -583,6 +592,7 @@ class ThreePhonesTest {
         val wallet = alice.screen.value.sessions.single()
         assertEquals(RELAY, wallet.terms.relay)
         // If that Soroban is gone, its owners can move the wallet.
+        alice.open(Page.Session(wallet.id))
         alice.open(Page.Relay(wallet.id))
         alice.useRelay(BOBS_RELAY)
         assertEquals(Page.Session(wallet.id), alice.until { it.sessions.single().terms.relay == BOBS_RELAY && it.page is Page.Session }.page)

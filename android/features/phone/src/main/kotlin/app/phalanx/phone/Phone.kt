@@ -1,4 +1,4 @@
-package app.phalanx.messagingtest
+package app.phalanx.phone
 
 import app.phalanx.backup.BackupFile
 import app.phalanx.backup.BackupProblem
@@ -100,6 +100,8 @@ data class Screen(
     val payNyms: Map<String, PayNymProfile> = emptyMap(),
     /** Waiting for the PayNym directory, to claim mine or to find somebody. */
     val isAsking: Boolean = false,
+    /** Where back leads, the nearest last. */
+    val behind: List<Page> = emptyList(),
 ) {
     /** Everyone I can invite. What I added says more than the directory. */
     val contacts get() = (people + follows).distinctBy { it.code }
@@ -110,32 +112,74 @@ data class Screen(
 
     /** Until then there is only one thing to do: connect to a Dojo. */
     val isSetUp get() = me?.relay != null
+
+    /** What takes time now: connecting to Tor if that isn't done, and otherwise [then]. */
+    fun waiting(then: String) = (tor as? TorState.Starting)?.let { "Connecting to Tor, ${it.percent}%" } ?: then
+
+    /** Opens [new] on top of this page. */
+    internal fun to(new: Page) = when {
+        new == page -> this
+        new == Page.Home -> copy(page = new, behind = emptyList())
+        new.isTop -> copy(page = new, behind = listOf(Page.Home))
+        else -> copy(page = new, behind = behind + page)
+    }
+
+    /** Takes [pages] off the top, and shows what was under them, or else [first]. */
+    internal fun without(first: Page, pages: (Page) -> Boolean) = (behind + page).dropLastWhile(pages).let { copy(page = it.lastOrNull() ?: first, behind = it.dropLast(1)) }
 }
 
-sealed interface Page {
+/** What is on screen. An app can add pages of its own to these. */
+interface Page {
+    /** In an app's menu, so nothing but the first page is ever behind it. */
+    val isTop: Boolean get() = false
+
+    /** Where something is chosen or added. Once that worked, back doesn't lead here. */
+    val isStep: Boolean get() = false
+
+    /** Goes away together with a wallet. */
+    interface OfWallet : Page {
+        val id: SessionId
+    }
+
     data object Opening : Page
     data object Name : Page
     data object Home : Page
     data object MyCard : Page
-    data object AddPerson : Page
+    data object AddPerson : Page {
+        override val isStep get() = true
+    }
 
     /** Someone from the PayNym directory, to look at before adding them. */
-    data class Found(val card: Card) : Page
+    data class Found(val card: Card) : Page {
+        override val isStep get() = true
+    }
     data object PayNym : Page
 
     /** One of my contacts. */
     data class Person(val card: Card) : Page
 
     /** To choose a Soroban for my card and new wallets, or for a finished [wallet]. */
-    data class Relay(val wallet: SessionId? = null) : Page
-    data object NewWallet : Page
-    data object Dojo : Page
-    data class Session(val id: SessionId) : Page
+    data class Relay(val wallet: SessionId? = null) : Page {
+        override val isStep get() = true
+    }
+    data object NewWallet : Page {
+        override val isStep get() = true
+    }
+    data object Dojo : Page {
+        override val isStep get() = true
+    }
+    data class Session(override val id: SessionId) : OfWallet
 
     /** [draft] is what was typed before. */
-    data class NewPayment(val id: SessionId, val draft: Draft? = null) : Page
-    data class Review(val id: SessionId, val draft: Draft, val offer: Offer) : Page
-    data class Payment(val id: SessionId, val proposal: String) : Page
+    data class NewPayment(override val id: SessionId, val draft: Draft? = null) : OfWallet {
+        override val isStep get() = true
+    }
+
+    data class Review(override val id: SessionId, val offer: Offer) : OfWallet {
+        override val isStep get() = true
+    }
+
+    data class Payment(override val id: SessionId, val proposal: String) : OfWallet
     data object Backup : Page
     data object Restore : Page
     data object Licenses : Page
@@ -151,6 +195,8 @@ class Phone(
     private val pollEvery: Duration = 5.seconds,
     /** After the first failure to connect. It then waits longer each time. */
     private val retryAfter: Duration = 5.seconds,
+    /** Which app a backup says that it is from. */
+    private val app: String = "messagingtest",
 ) {
     private val state = MutableStateFlow(Screen())
     val screen = state.asStateFlow()
@@ -194,7 +240,7 @@ class Phone(
     }
 
     fun open(page: Page) {
-        state.update { it.copy(page = page, problem = null) }
+        state.update { it.to(page).copy(problem = null) }
         if (page is Page.Session) lookAgain(page.id)
     }
 
@@ -203,18 +249,12 @@ class Phone(
         connecting?.cancel()
         asking?.cancel()
         state.update {
-            val page = when (val page = it.page) {
-                is Page.License -> Page.Licenses
-                is Page.Found -> Page.AddPerson
-                is Page.NewPayment -> Page.Session(page.id)
-                is Page.Review -> Page.NewPayment(page.id, page.draft)
-                is Page.Payment -> Page.Session(page.id)
-                is Page.Relay -> page.wallet?.let(Page::Session) ?: firstPage()
-                else -> firstPage()
-            }
-            it.copy(page = page, isSearching = false, isConnecting = false, isAsking = false, problem = null, newBackup = null, chosenBackup = null)
+            it.copy(page = it.behind.lastOrNull() ?: firstPage(), behind = it.behind.dropLast(1), isSearching = false, isConnecting = false, isAsking = false, problem = null, newBackup = null, chosenBackup = null)
         }
     }
+
+    /** Leaves the pages where something was chosen or added. */
+    private fun Screen.done() = without(firstPage()) { it.isStep }
 
     private fun firstPage() = profile.let { if (it == null) Page.Name else if (it.relay == null) Page.Dojo else Page.Home }
 
@@ -263,7 +303,7 @@ class Phone(
         val profile = network.payNym(code)
         keep(code, profile)
         val name = found?.name ?: profile.name ?: "${code.take(8)}…${code.takeLast(4)}"
-        state.update { it.copy(page = Page.Found(Card(name.take(WalletTerms.MAX_NAME_LENGTH), code))) }
+        state.update { it.to(Page.Found(Card(name.take(WalletTerms.MAX_NAME_LENGTH), code))) }
     }
 
     /** Lists my payment code in the public directory. Its owner agreed to that. */
@@ -375,7 +415,7 @@ class Phone(
         searching?.cancel()
         if (wallet == null) return@act change(old.lookingAt(address, isBorrowed = state.value.servers.find { it.dojo == old.dojo }?.relay != address))
         manager?.move(wallet, address)
-        state.update { it.copy(page = Page.Session(wallet), isSearching = false) }
+        state.update { it.done().copy(isSearching = false) }
     }
 
     fun findServers() {
@@ -412,7 +452,7 @@ class Phone(
                     val new = old.copy(dojo = pairing)
                     change(if (relay == null) new else new.lookingAt(relay, isBorrowed = server.relay == null))
                     if (relay == null) {
-                        state.update { it.copy(page = Page.Relay()) }
+                        state.update { it.to(Page.Relay()) }
                         throw PaymentProblem("This Dojo works, but it shares no Soroban, and no other testnet Dojo's Soroban answers. Try again later, or paste the address of one.")
                     }
                     sendSigned()
@@ -445,7 +485,7 @@ class Phone(
         } catch (_: IllegalArgumentException) {
             return@act say("Check the wallet's name and people.")
         }
-        state.update { it.copy(page = Page.Session(id)) }
+        state.update { it.done().to(Page.Session(id)) }
         startListening()
     }
 
@@ -491,13 +531,14 @@ class Phone(
     /** Works out the fee, for the owner to look at. */
     fun prepare(id: SessionId, draft: Draft) = act {
         val offer = payments?.offer(id, draft) ?: return@act
-        state.update { it.copy(page = Page.Review(id, draft, offer)) }
+        // Back leads to what was typed.
+        state.update { it.done().to(Page.NewPayment(id, draft)).to(Page.Review(id, offer)) }
     }
 
     /** The owner looked at [offer]. This signs it on this phone, and asks the others. */
     fun propose(id: SessionId, offer: Offer) = act {
         val proposal = payments?.propose(id, offer) ?: return@act
-        state.update { it.copy(page = Page.Payment(id, proposal)) }
+        state.update { it.done().to(Page.Payment(id, proposal)) }
         startListening()
     }
 
@@ -550,7 +591,7 @@ class Phone(
     /** With this phone's share of the wallet, if there is one. */
     fun delete(id: SessionId) = act {
         creator?.delete(id)
-        back()
+        state.update { it.without(firstPage()) { page -> page is Page.OfWallet && page.id == id } }
     }
 
     /** The owner compared [code] with that person by voice. */
@@ -563,7 +604,7 @@ class Phone(
         val sessions = state.value.sessions.filter { it.canPay }
         val now = System.currentTimeMillis()
         val contents = BackupContents(
-            now, "messagingtest", NETWORK, BackupContents.Identity(old.name, old.entropy), old.people, old.dojo, old.relay, old.earlierRelays, old.isRelayBorrowed,
+            now, app, NETWORK, BackupContents.Identity(old.name, old.entropy), old.people, old.dojo, old.relay, old.earlierRelays, old.isRelayBorrowed,
             sessions.map { backups.make(it, old.reach(it.id)) },
         )
         val lock = if (password == null) old.lock!!.run { BackupLock(publicKey, lockedKey) } else withContext(Dispatchers.Default) { BackupFile.lock(password) }
@@ -663,17 +704,17 @@ class Phone(
         // If that failed when the app opened, the wallets' relay has to be written down before it changes here.
         manager?.open(profile?.relay)
         storage.saveProfile(new)
-        show(new, Page.Home)
+        show(new) { it.done() }
         if (new.relay != null && !new.isListeningOff) startListening()
     }
 
-    private fun show(new: Profile, page: Page) {
+    private fun show(new: Profile, turn: (Screen) -> Screen) {
         if (new.dojo != profile?.dojo) bitcoin = new.dojo?.let(network::bitcoin)
         profile = new
         transport?.lookAt(listOfNotNull(new.relay) + new.earlierRelays)
         val dojo = new.dojo?.let { (Pairing.read(it) as? Pairing.Valid)?.pairing?.label }
         val card = Card(new.name, identity!!.id.value, new.relay)
-        state.update { it.copy(page = page, dojo = dojo, me = card, isRelayBorrowed = new.isRelayBorrowed, people = new.people, problem = null).with(new) }
+        state.update { turn(it).copy(dojo = dojo, me = card, isRelayBorrowed = new.isRelayBorrowed, people = new.people, problem = null).with(new) }
     }
 
     /** Opens everything that belongs to the person. The wallets don't depend on which Dojo or Soroban is chosen. */
@@ -681,7 +722,7 @@ class Phone(
         val person = withContext(Dispatchers.Default) { PayNymIdentity(new.entropy.hexToByteArray()) }.also { identity = it }
         val transport = AshigaruSorobanTransport(person, network::http, SorobanConfiguration(NETWORK, pollEvery)).also { this.transport = it }
         val manager = CollaborationManager(person.id, NETWORK, transport, storage.repository).also { this.manager = it }
-        show(new, if (new.relay == null) Page.Dojo else Page.Home)
+        show(new) { it.copy(page = firstPage(), behind = emptyList()) }
         val open = OpenVaults(vaults)
         backups = WalletBackups(open)
         val creator = WalletCreator(manager, open).also { this.creator = it }

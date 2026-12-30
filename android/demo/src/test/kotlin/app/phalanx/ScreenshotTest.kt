@@ -83,7 +83,7 @@ private fun rolled(words: Int, unfinished: String = "") = PassphraseModel().appl
     unfinished.forEach { enter(it.digitToInt()) }
 }
 
-/** Writes the review pictures in android/screenshots when run with recordRoborazziDebug. */
+/** Writes the review pictures in android/demo/screenshots when run with recordRoborazziDebug. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class ScreenshotTest(private val shot: Shot) {
     @get:Rule
@@ -100,7 +100,7 @@ class ScreenshotTest(private val shot: Shot) {
                 if (shot.route != null) Screen(testUi(shot.state), shot.route) else shot.content?.invoke()
             }
         }
-        compose.onRoot().captureRoboImage("../screenshots/${shot.name}.png")
+        compose.onRoot().captureRoboImage("screenshots/${shot.name}.png")
     }
 
     companion object {

@@ -1,5 +1,10 @@
 package app.phalanx.messagingtest
 
+import app.phalanx.phone.SecretFile
+import app.phalanx.phone.Storage
+import java.io.File
+import java.io.IOException
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,9 +13,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
-import javax.crypto.spec.SecretKeySpec
 
 class SecretFileTest {
     @get:Rule val folder = TemporaryFolder()

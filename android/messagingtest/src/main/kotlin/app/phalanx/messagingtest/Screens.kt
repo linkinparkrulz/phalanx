@@ -54,6 +54,12 @@ import app.phalanx.designsystem.Tone
 import app.phalanx.designsystem.decodePicture
 import app.phalanx.dojo.SorobanRelay
 import app.phalanx.dojo.TorState
+import app.phalanx.phone.Card
+import app.phalanx.phone.LicensePage
+import app.phalanx.phone.LicensesPage
+import app.phalanx.phone.Page
+import app.phalanx.phone.Phone
+import app.phalanx.phone.Screen
 import app.phalanx.proposals.Draft
 import app.phalanx.proposals.Offer
 import app.phalanx.proposals.PaymentStage
@@ -140,8 +146,15 @@ private fun Pages(screen: Screen, actions: Actions) = when (val page = screen.pa
     }
     Page.Backup -> Inner("Backup", screen, actions) { BackupPage(screen, actions) }
     Page.Restore -> Inner("Restore from a backup", screen, actions) { RestorePage(screen, actions) }
-    Page.Licenses -> Inner("Licenses", screen, actions) { LicensesPage(actions) }
+    Page.Licenses -> Inner("Licenses", screen, actions) { LicensesPage(actions.open) }
     is Page.License -> Inner("License", screen, actions) { LicensePage(page.index) }
+    // Only the main app has more pages.
+    else -> Unit
+}
+
+@Composable
+private fun LicensesRow(actions: Actions) = Section("About") {
+    NavigationRow("Licenses", "Free software, without any warranty", icon = AppIcons.Document) { actions.open(Page.Licenses) }
 }
 
 @Composable
@@ -225,8 +238,7 @@ internal fun ListeningBanner(screen: Screen, actions: Actions) {
 private fun listeningText(screen: Screen) = when {
     !screen.isListening -> "Off. Invitations and payments don't arrive until you turn it on"
     screen.listeningProblem != null -> "${screen.listeningProblem} Trying again"
-    screen.tor is TorState.Starting -> "Connecting to Tor, ${screen.tor.percent}%"
-    screen.tor !is TorState.On -> "Waiting for Tor"
+    screen.tor !is TorState.On -> screen.waiting("Waiting for Tor")
     else -> when (screen.connections[screen.me?.relay] ?: TransportState.DISCONNECTED) {
         TransportState.CONNECTED -> "On. You can switch to another app, but don't close this one"
         TransportState.DEGRADED -> "The Soroban missed an answer. Trying again"
@@ -257,7 +269,7 @@ private fun ColumnScope.AddPersonPage(screen: Screen, actions: Actions) {
     if (screen.isAsking) LoadingState(askingText(screen)) else PrimaryButton("Add", { actions.addPerson(text) }, enabled = text.isNotBlank())
 }
 
-private fun askingText(screen: Screen) = if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking the PayNym directory through Tor"
+private fun askingText(screen: Screen) = screen.waiting("Asking the PayNym directory through Tor")
 
 @Composable
 private fun ColumnScope.Portrait(code: String) = Pepehash(code, 112.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 16.dp))
@@ -358,14 +370,14 @@ private fun ColumnScope.RelayPage(wallet: SessionId?, screen: Screen, actions: A
         BodyText("Your Dojo's own is used if it shares one. Another one here is for your card and new wallets. Wallets you already have stay on theirs.")
     }
     if (screen.isSearching) {
-        LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking testnet Dojos. This can take two minutes")
+        LoadingState(screen.waiting("Asking testnet Dojos. This can take two minutes"))
     } else {
         PrimaryButton("Find testnet Sorobans", actions.findServers)
     }
     val relays = screen.servers.filter { it.relay != null }
     if (relays.isNotEmpty()) {
         Section("From Dojo Bay") {
-            for (server in relays) NavigationRow(server.name, relayLabel(server.relay!!), icon = AppIcons.Network) { actions.useRelay(server.relay) }
+            for (server in relays) NavigationRow(server.name, relayLabel(server.relay!!), icon = AppIcons.Network) { server.relay?.let(actions.useRelay) }
         }
     }
     val mine = screen.me?.relay

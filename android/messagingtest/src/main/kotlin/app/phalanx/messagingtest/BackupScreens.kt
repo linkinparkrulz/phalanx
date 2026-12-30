@@ -20,6 +20,8 @@ import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.Tone
+import app.phalanx.phone.Page
+import app.phalanx.phone.Screen
 import java.text.DateFormat
 import java.util.Date
 
@@ -34,7 +36,7 @@ private fun and(all: List<String>) = if (all.size < 2) all.joinToString() else a
 
 internal fun backupText(screen: Screen) = when {
     screen.unsaved.isNotEmpty() -> if (screen.savedAt == null) "None yet" else "A new one is needed"
-    screen.savedAt != null -> "Made ${date(screen.savedAt)}"
+    screen.savedAt != null -> "Made ${screen.savedAt?.let(::date)}"
     else -> "Needed once you have a wallet"
 }
 
@@ -55,7 +57,7 @@ internal fun ColumnScope.BackupPage(screen: Screen, actions: Actions) {
     if (screen.savedAt != null) {
         Section("Last backup") {
             val held = screen.sessions.filter { it.canPay && it.id.value in screen.saved }
-            DetailRow("Made", date(screen.savedAt))
+            DetailRow("Made", screen.savedAt?.let(::date).orEmpty())
             DetailRow("Wallets", if (held.isEmpty()) "None" else names(held))
             if (screen.unsaved.isNotEmpty()) DetailRow("Missing or out of date", names(screen.unsaved))
         }

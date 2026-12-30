@@ -1,4 +1,4 @@
-package app.phalanx.messagingtest
+package app.phalanx.phone
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import app.phalanx.designsystem.R as DesignR
 
 /**
  * Keeps the app running while it listens. People compare the code in a call or another app, and Android would soon stop
@@ -21,9 +22,9 @@ class ListeningService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(DesignR.drawable.ic_launcher_foreground)
             .setContentTitle("Listening for messages")
             .setContentText("Tap to open. Switch it off in the app.")
             .setContentIntent(open)

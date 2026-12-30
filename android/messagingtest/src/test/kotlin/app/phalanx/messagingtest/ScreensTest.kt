@@ -25,6 +25,12 @@ import app.phalanx.collaboration.WalletTerms
 import app.phalanx.designsystem.PhalanxTheme
 import app.phalanx.dojo.PayNymProfile
 import app.phalanx.dojo.TorState
+import app.phalanx.phone.Card
+import app.phalanx.phone.License
+import app.phalanx.phone.Page
+import app.phalanx.phone.SOURCE
+import app.phalanx.phone.Screen
+import app.phalanx.phone.Server
 import app.phalanx.proposals.Coins
 import app.phalanx.proposals.Draft
 import app.phalanx.proposals.Offer
@@ -43,6 +49,9 @@ import app.phalanx.signer.Quote
 import app.phalanx.signer.SealKeys
 import app.phalanx.walletcreation.WalletProgress
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -50,9 +59,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.io.ByteArrayOutputStream
-import java.net.InetSocketAddress
-import javax.crypto.spec.SecretKeySpec
 
 /** Robolectric has no Keystore. */
 fun testKey() = SecretKeySpec(ByteArray(32) { 7 }, "AES")
@@ -493,7 +499,7 @@ class ScreensTest {
 
     @Test fun review() {
         val offer = Offer(Payment(listOf(coin), shop, 60_000u, 2u, 0u, listOf(alice.code, bob.code)), Quote(306u, 39_694u))
-        show("15-check", paying { Page.Review(it, Draft(shop, 60_000, 2, listOf(alice.code, bob.code)), offer) })
+        show("15-check", paying { Page.Review(it, offer) })
         compose.onNodeWithText("The fee is high").assertDoesNotExist()
         tap("Approve and ask Bob")
         assertEquals(listOf("propose"), taps)

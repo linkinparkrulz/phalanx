@@ -1,4 +1,4 @@
-package app.phalanx.messagingtest
+package app.phalanx.phone
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties

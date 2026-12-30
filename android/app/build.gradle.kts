@@ -1,31 +1,40 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.roborazzi)
 }
 
+// For example -Pperson=Alice. Makes an app of its own with that name, so that one phone can hold several people.
+val person = providers.gradleProperty("person").orNull
+
 android {
-    namespace = "app.phalanx"
+    namespace = "app.phalanx.wallet"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
         }
     }
     defaultConfig {
-        // Separate from any future release, so the demo can never update into a real wallet.
-        applicationId = "app.phalanx.demo"
+        // For testnet only. A release for real Bitcoin needs another one, so that this can never update into it.
+        applicationId = "app.phalanx.testnet" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.10.0-demo"
+        versionCode = 1
+        versionName = "0.1.0-testnet"
+        manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Testnet"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Strips the native library.
+    ndkVersion = "28.2.13676358"
     buildFeatures {
         compose = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    packaging {
+        resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
     }
     lint {
         warningsAsErrors = true
@@ -44,22 +53,26 @@ android {
 }
 
 roborazzi {
-    outputDir.set(rootProject.layout.projectDirectory.dir("screenshots"))
+    outputDir.set(layout.projectDirectory.dir("screenshots"))
+}
+
+configurations.configureEach {
+    // Android has its own.
+    exclude(group = "org.json", module = "json")
 }
 
 dependencies {
-    implementation(project(":core:designsystem"))
-    implementation(libs.activity.compose)
-    implementation(libs.navigation.compose)
-    implementation(libs.lifecycle.runtime.compose)
-    implementation(libs.lifecycle.viewmodel.compose)
-    implementation(libs.serialization.core)
+    implementation(project(":features:phone"))
     debugImplementation(libs.compose.test.manifest)
 
     testImplementation(libs.junit)
+    testImplementation(libs.secp256k1.jvm)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.test.junit4)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

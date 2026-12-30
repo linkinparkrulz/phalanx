@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
 }
 
 // For example -Pperson=Alice. Makes an app of its own with that name, so that one phone can hold several people.
@@ -72,16 +71,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    implementation(project(":core:designsystem"))
-    implementation(project(":core:dojo"))
-    implementation(project(":features:backup"))
-    implementation(project(":features:proposals"))
-    implementation(project(":features:walletcreation"))
-    implementation(project(":infrastructure:soroban"))
-    implementation(libs.activity.compose)
-    implementation(libs.lifecycle.runtime.compose)
-    implementation(libs.lifecycle.viewmodel.compose)
-    implementation(libs.secp256k1.android)
+    implementation(project(":features:phone"))
     debugImplementation(libs.compose.test.manifest)
 
     hostLibrary(project(path = ":core:signer", configuration = "hostLibrary"))

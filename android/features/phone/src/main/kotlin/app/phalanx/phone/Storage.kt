@@ -1,4 +1,4 @@
-package app.phalanx.messagingtest
+package app.phalanx.phone
 
 import app.phalanx.backup.BackupProblem
 import app.phalanx.backup.WalletBackup

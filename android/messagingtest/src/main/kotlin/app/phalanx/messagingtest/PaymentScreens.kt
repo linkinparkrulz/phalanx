@@ -26,10 +26,11 @@ import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.Tone
-import app.phalanx.dojo.TorState
 import app.phalanx.model.AmountFormat
 import app.phalanx.model.Denomination
 import app.phalanx.model.Sats
+import app.phalanx.phone.Page
+import app.phalanx.phone.Screen
 import app.phalanx.proposals.Draft
 import app.phalanx.proposals.Offer
 import app.phalanx.proposals.PaymentStage
@@ -52,11 +53,11 @@ internal fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
             "over Tor. Its owner sees which addresses belong together. Each person can use another one, and you can change it later.",
     )
     if (screen.isConnecting) {
-        LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Connecting. This can take two minutes")
+        LoadingState(screen.waiting("Connecting. This can take two minutes"))
         return
     }
     if (screen.isSearching) {
-        LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking testnet Dojos. This can take two minutes")
+        LoadingState(screen.waiting("Asking testnet Dojos. This can take two minutes"))
     } else {
         PrimaryButton("Find testnet Dojos", actions.findServers)
     }
@@ -111,7 +112,7 @@ internal fun ColumnScope.WalletSection(session: CollaborationSession, made: Wall
         BodyText("This Dojo knows of no payment to this wallet. If you expected coins, another Dojo may find them.")
     }
     if (screen.looking == session.id) {
-        LoadingState(if (screen.tor is TorState.Starting) "Connecting to Tor, ${screen.tor.percent}%" else "Asking the Dojo")
+        LoadingState(screen.waiting("Asking the Dojo"))
     } else if (screen.dojo != null) {
         SecondaryButton("Look up the coins", { actions.lookUp(session.id) }, enabled = screen.looking == null)
     }

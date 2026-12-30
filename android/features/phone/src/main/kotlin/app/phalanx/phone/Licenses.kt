@@ -1,11 +1,10 @@
-package app.phalanx.messagingtest
+package app.phalanx.phone
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import app.phalanx.designsystem.AppColors
-import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.BodyText
 import app.phalanx.designsystem.NavigationRow
 import app.phalanx.designsystem.Section
@@ -29,24 +28,19 @@ class License(val names: List<String>, val license: String, val text: String) {
 private fun licenses() = LocalResources.current.let { remember(it) { License.all(it) } }
 
 @Composable
-fun LicensesRow(actions: Actions) = Section("About") {
-    NavigationRow("Licenses", "Free software, without any warranty", icon = AppIcons.Document) { actions.open(Page.Licenses) }
-}
-
-@Composable
-fun LicensesPage(actions: Actions) {
+fun LicensesPage(open: (Page) -> Unit) {
     BodyText(
         "Phalanx is free software: you may share and change it under the GNU General Public License, version 3. It comes without " +
             "any warranty. Its source code is at $SOURCE",
     )
     val licenses = licenses()
-    Section("This app") { Row(licenses, 0, actions) }
-    Section("Made by others") { for (index in 1..licenses.lastIndex) Row(licenses, index, actions) }
+    Section("This app") { Row(licenses, 0, open) }
+    Section("Made by others") { for (index in 1..licenses.lastIndex) Row(licenses, index, open) }
 }
 
 @Composable
-private fun Row(licenses: List<License>, index: Int, actions: Actions) =
-    NavigationRow(licenses[index].title, licenses[index].license) { actions.open(Page.License(index)) }
+private fun Row(licenses: List<License>, index: Int, open: (Page) -> Unit) =
+    NavigationRow(licenses[index].title, licenses[index].license) { open(Page.License(index)) }
 
 @Composable
 fun LicensePage(index: Int) {

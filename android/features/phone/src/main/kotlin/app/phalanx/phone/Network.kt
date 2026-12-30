@@ -1,4 +1,4 @@
-package app.phalanx.messagingtest
+package app.phalanx.phone
 
 import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
