@@ -64,6 +64,11 @@ data class Profile(
     val relay: String? = null,
     /** Where I looked before. Others may still have a card that says so. */
     val earlierRelays: List<String> = emptyList(),
+    /**
+     * A Soroban on Dojo Bay where I look too, because none of mine is there. Someone who only knows my PayNym leaves an
+     * invitation at each of those. Not in a backup, because another one is as good.
+     */
+    val meeting: String? = null,
     /** My Dojo shares no Soroban, so [relay] is somebody else's. */
     val isRelayBorrowed: Boolean = false,
     /** I switched it off. Otherwise the app listens whenever it runs. */
@@ -92,6 +97,8 @@ data class Profile(
 
     fun reach(id: SessionId) = reached[id.value]?.reach ?: Reach()
 
+    /** Everywhere that I look for invitations. */
+    val inboxes get() = (listOfNotNull(relay) + earlierRelays + listOfNotNull(meeting)).distinct()
 
     /** Looks for invitations at [new] from now on, and for a while at the last few places too. */
     fun lookingAt(new: String, isBorrowed: Boolean) =

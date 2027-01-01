@@ -531,6 +531,34 @@ class CollaborationManagerTest {
         assertTrue(d.posts.value.isNotEmpty())
     }
 
+    @Test fun `someone whose relay isn't known finds the invitation at one of many, once`() = runTest {
+        val relays = listOf("a", "b", "c").map(::InMemoryRelay)
+        val (a, b, c) = relays
+        fun transport(name: String, first: InMemoryRelay) = InMemoryTransport(ParticipantId(name), first, *(relays - first).toTypedArray())
+        val people = People(Phone(this, "alice", { transport("alice", a) }), Phone(this, "bob", { transport("bob", b) }), Phone(this, "charlie", { transport("charlie", a) }))
+        val (alice, bob) = people.all
+        val id = alice.manager.invite("Family Vault", 2, listOf(bob.id, people.charlie.id), relay = "a")
+        pass()
+        assertEquals(listOf(bob.id), alice.session(id)!!.unreached)
+        assertNull(bob.session(id))
+        // One that doesn't answer keeps nobody waiting.
+        c.isDown = true
+        repeat(2) { alice.manager.leaveAt(id, bob.id, listOf("a", "b", "c", "nowhere")) }
+        assertEquals(3, alice.storage.saved.outbox.count { it.type == CollaborationMessageType.INVITATION })
+        pass()
+        assertEquals(emptyList<ParticipantId>(), alice.session(id)!!.unreached)
+        assertEquals(AWAITING_REVIEW, bob.state(id))
+        assertEquals(1, b.posts.value.size)
+        assertTrue("it is no longer sent anywhere", alice.storage.saved.outbox.isEmpty())
+        // Too late to matter.
+        alice.manager.leaveAt(id, bob.id, listOf("c"))
+        assertTrue(alice.storage.saved.outbox.isEmpty())
+        people.all.drop(1).forEach { it.manager.accept(id) }
+        pass()
+        assertEquals(listOf(COMPLETED, COMPLETED, COMPLETED), people.states(id))
+        assertEquals("the wallet stays at its own", 1, b.posts.value.size)
+    }
+
     @Test fun `sessions saved without a relay stay at the one that was used then`() = test { people ->
         val id = finished(people)
         assertFalse("not saved while it is empty, so older snapshots are the same", "relay" in Json.encodeToString(Snapshot.serializer(), people.bob.storage.saved))

@@ -41,7 +41,7 @@ A PayNym can hold its code in a second form that says that its wallet takes segw
   The code that everyone compares by voice before a wallet is finished also catches it: the right person's phone wouldn't show that wallet.
 - **It learns which codes are looked up.** Each question goes through Tor on its own, but they come one after the other, so the directory
   could guess that these people belong together. So answers are kept, encrypted, and someone with a name and a picture isn't looked up again.
-- **It doesn't know anyone's Soroban.** A person added by name gets an invitation only if they use the same Soroban as the inviter, or once their card was added. The app says so.
+- **It doesn't know anyone's Soroban.** So an invitation for a person added by name is left at every Soroban on Dojo Bay ([how, and what that gives away](messaging.md#inviting-someone-whose-soroban-isnt-known)).
 - **It doesn't say which network a code is for**, and mixes testnet and mainnet.
 
 People without a claimed name are looked up once each time the app is opened. If the directory doesn't answer, the app tries again after 5 seconds, and
@@ -62,4 +62,3 @@ code, so it comes back with the identity.
 
 - Showing who follows you.
 - Payments to a PayNym. The segwit form of the code, which tells others that a wallet can take them, isn't listed for that reason.
-- A meeting place that needs no card, so that a name is enough for an invitation.

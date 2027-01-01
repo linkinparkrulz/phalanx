@@ -4,6 +4,7 @@ import app.phalanx.dojo.Dojo
 import app.phalanx.dojo.DojoBay
 import app.phalanx.dojo.DojoException
 import app.phalanx.dojo.FoundPayNym
+import app.phalanx.dojo.Listing
 import app.phalanx.dojo.Pairing
 import app.phalanx.dojo.PayNym
 import app.phalanx.dojo.PayNymProfile
@@ -51,6 +52,9 @@ interface Network {
     /** Tries the testnet Dojos on Dojo Bay and their Sorobans, and passes on each Dojo that answers. */
     fun servers(): Flow<Server>
 
+    /** The addresses of the Sorobans that the testnet Dojos on Dojo Bay share, as far as they answer. */
+    fun relays(): Flow<String>
+
     /** What the PayNym directory says about this payment code. */
     suspend fun payNym(code: String): PayNymProfile
 
@@ -81,7 +85,19 @@ class TorNetwork(private val client: Tor) : Network {
 
     override fun bitcoin(dojo: String) = DojoBitcoin(Dojo((Pairing.read(dojo) as Pairing.Valid).pairing, client))
 
-    override fun servers() = channelFlow {
+    override fun servers() = listed { look(it.pairing, it.name ?: "Unnamed") }
+
+    override fun relays() = listed { listing ->
+        val dojo = Dojo(listing.pairing, client)
+        try {
+            dojo.connect().soroban?.takeIf { answers(it) }?.let(SorobanRelay::text)
+        } finally {
+            dojo.close()
+        }
+    }
+
+    /** Asks every testnet Dojo on Dojo Bay at the same time. One that doesn't work isn't passed on. */
+    private fun <T : Any> listed(look: suspend (Listing) -> T?) = channelFlow {
         connect()
         val directory = DojoBay(client)
         val list = try {
@@ -92,9 +108,9 @@ class TorNetwork(private val client: Tor) : Network {
         coroutineScope {
             for (listing in list.testnet.filter { it.isUp }) launch {
                 try {
-                    send(look(listing.pairing, listing.name ?: "Unnamed"))
+                    look(listing)?.let { send(it) }
                 } catch (_: DojoException) {
-                    // One that doesn't work isn't offered.
+                    // The others may work.
                 }
             }
         }

@@ -74,6 +74,10 @@ data class Screen(
     /** Of each Soroban in use, by address. */
     val connections: Map<String, TransportState> = emptyMap(),
     val isRelayBorrowed: Boolean = false,
+    /** See [Profile.inboxes]. */
+    val inboxes: List<String> = emptyList(),
+    /** See [Profile.meeting]. */
+    val meeting: String? = null,
     val servers: List<Server> = emptyList(),
     /** The Dojo's address, short enough to recognise. */
     val dojo: String? = null,
@@ -107,6 +111,10 @@ data class Screen(
     /** Finished wallets that the last backup doesn't hold, or knows with somebody's old phone. */
     val unsaved get() = sessions.filter { it.canPay && saved[it.id.value] != it.phones() }
 
+    /** Whom my invitations haven't reached, and whose Soroban I don't know. */
+    val sought get() = sessions.flatMap { session ->
+        session.unreached.filter { person -> people.find { it.code == person.value }?.relay == null }.map { session.id to it }
+    }.toSet()
 
     /** Until then there is only one thing to do: connect to a Dojo. */
     val isSetUp get() = me?.relay != null
@@ -320,6 +328,55 @@ class Phone(
                 wait = minOf(wait * 2, 10.minutes)
             }
         }
+    }
+
+    /**
+     * A PayNym doesn't say which Soroban its owner uses. So an invitation for someone without a card is left at every one
+     * on Dojo Bay, and every phone makes sure that it looks at one of those.
+     */
+    private suspend fun meetPeople() {
+        var listed = emptySet<String>()
+        /** My own Soroban, as it was when Dojo Bay last answered. */
+        var checked: String? = null
+        var wait = retryAfter
+        while (true) {
+            state.first { it.isListening && it.tor is TorState.On && (it.sought.isNotEmpty() || it.me?.relay != checked || !it.isFindable(listed)) }
+            val before = state.value
+            leaveInvitations(listed)
+            val found = mutableSetOf<String>()
+            val problem = problemOf {
+                network.relays().collect {
+                    found += it
+                    leaveInvitations(found)
+                }
+            }
+            listed = if (problem == null && found.isNotEmpty()) found else listed + found
+            problemOf { chooseMeeting(listed) }
+            if (found.isNotEmpty()) checked = before.me?.relay
+            // Others' Sorobans come and go, so it asks again as long as someone hasn't been reached.
+            val pause = if (found.isEmpty()) wait else LOOK_AGAIN_AFTER
+            wait = if (found.isEmpty()) minOf(wait * 2, 10.minutes) else retryAfter
+            withTimeoutOrNull(pause) { state.first { (it.sought - before.sought).isNotEmpty() || it.me?.relay != before.me?.relay } }
+        }
+    }
+
+    private suspend fun leaveInvitations(relays: Set<String>) {
+        if (relays.isNotEmpty()) for ((session, person) in state.value.sought) problemOf { manager?.leaveAt(session, person, relays) }
+    }
+
+    /** Whether someone who leaves an invitation at all of [listed] reaches me. */
+    private fun Screen.isFindable(listed: Set<String>) = inboxes.any { it in listed && connections[it] != TransportState.ERROR }
+
+    private suspend fun chooseMeeting(listed: Set<String>) = lock.withLock {
+        val old = profile ?: return@withLock
+        val good = listed.filter { state.value.connections[it] != TransportState.ERROR }
+        if (good.isEmpty()) return@withLock
+        val new = old.copy(meeting = if ((old.earlierRelays + old.relay).any { it in good }) null else old.meeting?.takeIf { it in good } ?: good.random())
+        if (new == old) return@withLock
+        storage.saveProfile(new)
+        profile = new
+        transport?.lookAt(new.inboxes)
+        state.update { it.with(new) }
     }
 
     /** One question to the directory at a time. Going back ends it. */
@@ -614,7 +671,7 @@ class Phone(
         // The profile comes last. Without it, the app starts from the beginning.
         storage.repository.save(restored)
         val new = Profile(
-            contents.identity.entropy, contents.identity.name, contents.relay, contents.earlierRelays, contents.isRelayBorrowed, people = contents.people, dojo = contents.dojo,
+            contents.identity.entropy, contents.identity.name, contents.relay, contents.earlierRelays, isRelayBorrowed = contents.isRelayBorrowed, people = contents.people, dojo = contents.dojo,
             lock = Profile.Lock(opened.lock.publicKey, opened.lock.lockedKey), savedAt = contents.created,
             saved = restored.sessions.associate { it.id.value to it.phones() },
             reached = contents.wallets.associate { it.session.value to Profile.Reached(it.nextReceive, it.nextChange) },
@@ -624,7 +681,7 @@ class Phone(
         use(new)
     }
 
-    private fun Screen.with(new: Profile) = copy(follows = new.follows, hasBackupPassword = new.lock != null, savedAt = new.savedAt, saved = new.saved)
+    private fun Screen.with(new: Profile) = copy(inboxes = new.inboxes, meeting = new.meeting, follows = new.follows, hasBackupPassword = new.lock != null, savedAt = new.savedAt, saved = new.saved)
 
     /** Remembers how far each wallet's addresses are in use. It only ever grows. */
     private fun remember(wallets: Map<SessionId, SharedWallet>) {
@@ -670,7 +727,7 @@ class Phone(
     private fun show(new: Profile, page: Page) {
         if (new.dojo != profile?.dojo) bitcoin = new.dojo?.let(network::bitcoin)
         profile = new
-        transport?.lookAt(listOfNotNull(new.relay) + new.earlierRelays)
+        transport?.lookAt(new.inboxes)
         val dojo = new.dojo?.let { (Pairing.read(it) as? Pairing.Valid)?.pairing?.label }
         val card = Card(new.name, identity!!.id.value, new.relay)
         state.update { it.copy(page = page, dojo = dojo, me = card, isRelayBorrowed = new.isRelayBorrowed, people = new.people, problem = null).with(new) }
@@ -690,6 +747,7 @@ class Phone(
         scope.launch {
             launch { findPayNyms() }
             launch { findFollows() }
+            launch { meetPeople() }
             launch { creator.run() }
             launch { payments.run() }
             launch {
@@ -769,5 +827,7 @@ class Phone(
 
         /** Each is a picture that is asked for and kept. The rest have an outline until they are in a wallet. */
         private const val MAX_FOLLOWED_PICTURES = 50
+
+        private val LOOK_AGAIN_AFTER = 5.minutes
     }
 }
