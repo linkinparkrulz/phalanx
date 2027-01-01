@@ -4,7 +4,7 @@ Use Sentinel as the primary layout reference for accounts, balances and history.
 
 ## Logo and top bar
 
-- The logo is three Ashigaru with matchlock guns: solid `#101419` silhouettes on `#0070BB`, with no outlines. That blue is for the logo only, not an interface colour.
+- The logo is a samurai archer drawing a bow, cropped at the knees by the circle: a solid `#101419` silhouette on `#006FFD`, with no outlines. That blue is for the logo only, not an interface colour.
 - The logo is the menu button, at the top left.
 - A connection icon in Sentinel's style sits at the top right and opens Network. Do not use a globe.
 - Do not put an eye icon in the top bar. Hiding balances is in Settings.
