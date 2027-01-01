@@ -19,6 +19,8 @@ import app.phalanx.designsystem.AppCard
 import app.phalanx.designsystem.AppIcons
 import app.phalanx.designsystem.AppTextField
 import app.phalanx.designsystem.AppType
+import app.phalanx.designsystem.ApprovalArrows
+import app.phalanx.designsystem.ArrowApproval
 import app.phalanx.designsystem.BalanceHeader
 import app.phalanx.designsystem.BitcoinAddress
 import app.phalanx.designsystem.BitcoinAmount
@@ -33,6 +35,7 @@ import app.phalanx.designsystem.RateSlider
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
+import app.phalanx.designsystem.ShotPicture
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.TitleRow
 import app.phalanx.designsystem.Tone
@@ -45,7 +48,10 @@ import app.phalanx.phone.FeeWarning
 import app.phalanx.phone.Page
 import app.phalanx.phone.PaymentActions
 import app.phalanx.phone.PaymentWarnings
+import app.phalanx.phone.Screen
 import app.phalanx.phone.and
+import app.phalanx.phone.approval
+import app.phalanx.phone.approvalCount
 import app.phalanx.phone.rememberApprovers
 import app.phalanx.phone.status
 import app.phalanx.phone.title
@@ -155,11 +161,35 @@ fun ReviewScreen(ui: Ui, session: CollaborationSession, offer: Offer) {
 }
 
 @Composable
+private fun ApprovalArrows(session: CollaborationSession, payment: SharedPayment, screen: Screen) {
+    val signers = payment.proposal.signers.sortedByDescending { it == payment.proposal.proposer }
+    val given = approvalCount(session, payment)
+    val arrows = signers.map { person ->
+        val (_, tone) = approval(person, session, payment)
+        val status = when (tone) {
+            Tone.Success -> "Approved"
+            Tone.Pending -> "Not yet"
+            else -> "Unknown"
+        }
+        ArrowApproval(screen.title(ParticipantId(person), session), tone == Tone.Success, status, tone)
+    }
+    ApprovalArrows(arrows, if (given == null) "${signers.size} approvals needed" else "$given of ${signers.size} approvals")
+}
+
+@Composable
 fun PaymentScreen(ui: Ui, session: CollaborationSession, payment: SharedPayment) {
     val proposal = payment.proposal
     val fee = proposal.feeSats.toLong()
     val proposer = ui.screen.title(ParticipantId(proposal.proposer), session)
-    DetailScreen(ui, "Payment", header = { BalanceHeader("Leaves ${session.terms.walletName}, fee included", Sats(-payment.leaving), Sats.Zero) }) {
+    DetailScreen(ui, "Payment", header = { BalanceHeader("Leaves ${session.terms.walletName}, fee included", Sats(-payment.leaving), Sats.Zero)
+        when {
+            payment.isOpen -> ApprovalArrows(session, payment, ui.screen)
+            payment.stage == PaymentStage.SENT -> {
+                val event = ui.screen.payments[session.id]?.coins?.history.orEmpty().find { it.txid == proposal.txid }
+                ShotPicture(proposal.signers.size, isInBlock = event?.block != null)
+            }
+        }
+    }) {
         StatusBanner(status(payment, session, ui.screen), if (payment.isOpen) "Nothing is sent until enough people approve." else null, payment.stage.tone())
         if (payment.stage == PaymentStage.ASKS_ME) {
             BodyText(if (payment.isMine) "You proposed it, but haven't approved it yet." else "Ask $proposer outside this app what it is for, and compare the address.")

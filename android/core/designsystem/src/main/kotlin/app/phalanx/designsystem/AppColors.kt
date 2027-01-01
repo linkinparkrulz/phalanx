@@ -10,6 +10,12 @@ object AppColors {
     val Grey = Color(0xFF2D2D2D)
     val LightGrey = Color(0xFF3A3A3A)
 
+    /** The pattern in the header. Nothing has to be read from it. */
+    val Feather = Color(0xFF282828)
+
+    /** Behind the archer, in the logo and on the few screens that show him. Never for controls or text. */
+    val LogoBlue = Color(0xFF006FFD)
+
     val Divider = Color(0xFF464646)
     val Outline = Color(0xFF7A7A7A)
 

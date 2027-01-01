@@ -99,6 +99,17 @@ object Samples {
         saved = mapOf(family.id.value to ", ", club.id.value to ", , , "), savedAt = NOW * 1000, hasBackupPassword = true,
     )
 
+    /** A payment that waits for a block. */
+    val sending = WalletEvent("8".repeat(64), -1_250_380, NOW - 600, null)
+
+    /** [sending] is on its way, and Bob asks three of the club for another payment. */
+    val sent = screen.copy(
+        payments = mapOf(
+            family.id to SharedWallet(listOf(payment("88", bob, Answer.APPROVED).copy(sentBy = ParticipantId(bob.code))), coins.copy(history = listOf(sending) + coins.history)),
+            club.id to SharedWallet(listOf(payment("77", bob, Answer.NOT_YET) { copy(signers = listOf(me.code, bob.code, charlie.code)) }), clubCoins),
+        ),
+    )
+
     val offer = Offer(Payment(signers = listOf(me.code, bob.code), coins = listOf(coin('e', 7_000_000)), to = SHOP, sats = 1_250_000u, feeRate = 4u, changeIndex = 1u), Quote(620u, 5_749_380u))
 
     val servers = listOf(Server("+silentbridge", "one", RELAY), Server("+oldlantern", "two", null), Server("+greyorchard", "three", RELAY, findsCoins = false))

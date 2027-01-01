@@ -4,7 +4,7 @@ Use a compact app bar: the logo opens the menu, the title gives the wallet conte
 
 ## 1. Welcome and onboarding
 
-Show the logo, **YUMITORI** and the line *Collective defence. Individual sovereignty.* No carousel. Offer three choices, with network configuration as a secondary action:
+Show the archer and **YUMITORI**, without a line under it. No carousel. Offer three choices, with network configuration as a secondary action:
 
 - **Create a wallet:** a new Bitcoin wallet with recovery words and a BIP39 passphrase rolled with dice.
 - **Restore a wallet:** from recovery words, an Ashigaru backup, a Samourai backup or a Yumitori backup.

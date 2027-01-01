@@ -47,8 +47,8 @@ fun WelcomeScreen(ui: Ui) = AppScaffold(
     navigation = null,
     isTitleShown = false,
     actions = { IconAction(AppIcons.Network, "Network settings", { ui.go(Route.OnboardingNetwork) }) },
+    header = { BrandHeader() },
 ) {
-    BrandHeader()
     AppCard {
         NavigationRow("Create a wallet", "New recovery words, and a passphrase rolled with dice", AppIcons.Add) {
             ui.go(startOf(ui, SetupPath.Create))
