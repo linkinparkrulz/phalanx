@@ -8,10 +8,21 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.phalanx.collaboration.CollaborationState
 import app.phalanx.dojo.Tor
+import app.phalanx.phone.ListeningService
+import app.phalanx.phone.Page
+import app.phalanx.phone.Phone
+import app.phalanx.phone.Screen
+import app.phalanx.phone.Storage
+import app.phalanx.phone.TorNetwork
+import app.phalanx.phone.keystoreKey
 import app.phalanx.signer.KeystoreKeys
 import app.phalanx.signer.SealKeys
 import app.phalanx.signer.VaultStore
 import app.phalanx.walletcreation.WalletProgress
+import java.io.File
+import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -23,10 +34,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.UUID
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.TimeSource
 
 /** On Android the files are protected by its Keystore. */
 fun testKey() = keystoreKey()

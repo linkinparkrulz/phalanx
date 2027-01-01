@@ -3,18 +3,20 @@
 A planned Android Bitcoin wallet: a personal wallet and PayNym, with shared 2-of-2, 2-of-3 or 3-of-5
 accounts beside it, using FROST and Taproot. The plan is in [docs/collaborative-wallet](docs/collaborative-wallet/README.md).
 
-**Nothing here is for real Bitcoin yet.** There are four separate apps:
+**Nothing here is for real Bitcoin yet.** There is one app, and four smaller ones that show or test a part of it:
 
+- **Phalanx Testnet** is the app itself, on Testnet4 only. You connect to a Dojo, claim a PayNym, make a shared wallet with
+  people you follow, receive, approve and send testnet coins, and back up and restore your part. Personal accounts from
+  recovery words, an app lock and scanning QR codes aren't in it yet. Only use testnet coins that you can lose.
 - **Phalanx Demo** shows every planned screen with sample data. It has no keys and no signing.
 - **Phalanx Signing Test** has the real signing library and secure storage, with a practice wallet whose
   members all live on one phone. It can't see or send coins, so never pay to its addresses.
 - **Phalanx Dojo Test** connects to a real testnet Dojo through Tor. It looks up addresses and sends transactions
   that another wallet signed. It has no wallet keys.
-- **Phalanx Messages Test** lets three phones make a real shared wallet on Testnet4, with encrypted messages through a
-  Soroban over Tor, and pay from it: one person proposes, others approve, and the payment goes out through a testnet Dojo. It makes
-  a throwaway payment code. Each person can save an encrypted backup and come back on another phone. Only use testnet coins that you can lose.
+- **Phalanx Messages Test** does the same as Phalanx Testnet on plain pages. The two can share a wallet, and each opens the
+  other's backups.
 
-The first two have no network permission, and the Dojo test has no wallet keys. Never type real recovery words or mainnet credentials into them.
+The demo and the signing test have no network permission, and the Dojo test has no wallet keys. Never type real recovery words or mainnet credentials into them.
 
 ## How it fits together
 
@@ -24,9 +26,9 @@ how robust an ecosystem already exists. This is how the finished wallet should w
 | Step | Today |
 |---|---|
 | **Start.** Import your wallet from Ashigaru or Samourai, or create a new one. Either way you have a PayNym, your BIP47 payment code. | Sample screens in the demo |
-| **Connect.** No node? Pick a Dojo from Dojo Bay. It gives you wallet data, and usually a Soroban to send messages through. | Works on testnet, in the Dojo test |
-| **Invite.** Share your PayNym with the people you want in a collaborative wallet. | Works on testnet with throwaway payment codes, in the messages test |
-| **Create.** Your phones pass encrypted messages through one Soroban, over Tor, and build the wallet together. Everyone keeps their own key share, and the full key never exists in one place. | Works on testnet, in the messages test |
+| **Connect.** No node? Pick a Dojo from Dojo Bay. It gives you wallet data, and usually a Soroban to send messages through. | Works on testnet |
+| **Invite.** Share your PayNym with the people you want in a collaborative wallet. | Works on testnet, with a payment code that the app makes |
+| **Create.** Your phones pass encrypted messages through one Soroban, over Tor, and build the wallet together. Everyone keeps their own key share, and the full key never exists in one place. | Works on testnet |
 
 So you get to use cool tech (FROST) by harnessing all of the other things we contribute to. If you have heard of FROST
 but never used Ashigaru, Sentinel or Dojo, this is a touch point with everything we are building.
@@ -51,10 +53,11 @@ You need JDK 21, the Android SDK (platform 37.1), its NDK 28.2.13676358, and
 
 ```sh
 cd android
-./gradlew :app:installDebug           # the demo
+./gradlew :app:installDebug           # Phalanx Testnet. Add -Pperson=Alice for a copy of its own with that name
+./gradlew :demo:installDebug          # the demo
 ./gradlew :signingtest:installDebug   # the signing test
 ./gradlew :dojotest:installDebug      # the Dojo test
-./gradlew :messagingtest:installDebug # the messages test. Add -Pperson=Alice for a copy of its own with that name
+./gradlew :messagingtest:installDebug # the messages test. It takes -Pperson too
 ```
 
 The demo's first screen has the real choices: create a wallet, restore one, or restore your part in a shared
@@ -72,7 +75,7 @@ has the same step. The demo forgets the rolls when you leave the screen.
 
 ```sh
 ./gradlew test lintDebug              # logic, flows, contrast, accessibility labels, lint
-./gradlew :app:recordRoborazziDebug   # redraws android/screenshots
+./gradlew :app:recordRoborazziDebug :demo:recordRoborazziDebug # redraws the screenshots of both
 ./gradlew connectedDebugAndroidTest   # signing with Android's Keystore, on a phone or emulator
 (cd ../rust && cargo test)            # the signing library, without Android
 ```
@@ -96,19 +99,21 @@ To test against a real Dojo and two Sorobans on your own computer, see
 | `android/features/walletcreation` | Makes a shared wallet, by carrying the signing library's letters through a session |
 | `android/features/proposals` | Pays from a shared wallet: finds its coins through a Dojo, and carries proposals and approvals. See [how it works](docs/payments.md) |
 | `android/features/backup` | Writes a member's encrypted `phalanx.txt`, and restores shared wallets from it. See [how it works](docs/backup.md) |
-| `android/messagingtest` | The messages test app |
+| `android/features/phone` | One person's app without its look: profile, people, wallets, payments, backup, and the pages that two apps share |
+| `android/app` | Phalanx Testnet: navigation and the designed screens |
+| `android/messagingtest` | The messages test app, and the test with three people |
 | `infrastructure/soroban-test` | Lets three programs make a wallet through a real Soroban server on this computer |
 | `infrastructure/dojo-test` | Starts a real Dojo, two Sorobans and Bitcoin on a private Tor network |
 | `android/core/model` | Plain Kotlin: amounts, coin selection, dice passphrases, sample data and what each action does |
 | `android/core/designsystem` | Theme, icons, components and their previews |
-| `android/app` | The demo's screens and navigation |
-| `android/screenshots` | Every main screen, plus hidden, offline, small and large-type versions |
+| `android/demo` | The demo's screens and navigation |
+| `android/app/screenshots`, `android/demo/screenshots` | Every main screen, plus hidden and large-type versions |
 
 ## What the demo leaves open
 
 - `SpendPlan`, `Proposal` and the other model classes describe the demo, not a wallet or message format.
-- The demo doesn't use the signing library or the Dojo connection yet. Its PayNyms
-  are samples. Real ones are in the messages test, and in the Dojo test to show who runs a Dojo.
+- The demo doesn't use the signing library or the Dojo connection, and its PayNyms are samples. What works is in
+  Phalanx Testnet. The demo stays to show what is still planned, such as personal accounts.
 - `app.phalanx.demo` is a placeholder app ID. A real release needs its own.
 - Text is English only and not yet in string resources.
 
@@ -119,8 +124,8 @@ Wordlist" is by the [Electronic Frontier Foundation](https://www.eff.org/dice), 
 ## License
 
 Phalanx is free software under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only). It comes without any warranty.
-The messages test app lists the licenses of everything inside it. After changing its libraries, run
-`android/messagingtest/licenses/collect.py`.
+Phalanx Testnet and the messages test app list the licenses of everything inside them. After changing their libraries, run
+`android/features/phone/licenses/collect.py`.
 These parts keep their own terms:
 
 | Part | License |

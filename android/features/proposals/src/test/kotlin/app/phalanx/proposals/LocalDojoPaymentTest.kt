@@ -26,8 +26,6 @@ class LocalDojoPaymentTest {
             val (id, people, address) = phones.make()
             val (alice, bob, charlie) = people
 
-            // The coins arrive before any Dojo has heard of the wallet.
-            local.ctl("pay", address, "0.001")
             suspend fun Phones.Phone.coins(what: (Coins) -> Boolean) = withTimeout(90.seconds) {
                 while (true) {
                     payments.refresh(id, dojo)
@@ -36,6 +34,10 @@ class LocalDojoPaymentTest {
                 }
                 @Suppress("UNREACHABLE_CODE") error("never")
             }
+            // As in the app, the Dojo hears of the wallet before anybody pays it. See "Payments before the first lookup" in
+            // docs/dojo-connection.md for what happens otherwise.
+            alice.coins { it.isUnused }
+            local.ctl("pay", address, "0.001")
             assertEquals(0L, alice.coins { it.total == 100_000L }.spendable)
             local.ctl("mine", "1")
             val before = alice.coins { it.spendable == 100_000L }
@@ -63,6 +65,11 @@ class LocalDojoPaymentTest {
             local.ctl("mine", "1")
             val last = bob.coins { all -> all.list.singleOrNull()?.let { it.coin.txid == second && it.confirmations > 0 } == true }
             assertTrue("${last.total}", last.total in 40_000L..49_900L)
+            // The Dojo's history explains the whole balance.
+            assertEquals(listOf(second, first), last.history.dropLast(1).map { it.txid })
+            assertEquals(100_000L, last.history.last().sats)
+            assertEquals(last.total, last.history.sumOf { it.sats })
+            assertTrue(!last.missesHistory && last.history.all { it.block != null && it.time > 0 })
         } finally {
             phones.close()
             local.stop()

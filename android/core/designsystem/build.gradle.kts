@@ -28,6 +28,7 @@ dependencies {
     api(libs.compose.ui)
     api(libs.compose.foundation)
     api(libs.compose.material3)
+    implementation(libs.zxing)
     implementation(libs.compose.tooling.preview)
     debugImplementation(libs.compose.tooling)
     testImplementation(libs.junit)

@@ -133,7 +133,7 @@ class SharedPayments(private val manager: CollaborationManager, private val vaul
         }
         val feeRate = bitcoin.feeRate().coerceAtMost(MAX_FEE_RATE)
         using(id) { vault, session ->
-            val coins = Coins(receive.coins + change.coins, receive.next, change.next, vault.address(Chain.RECEIVE, receive.next), feeRate, receive.missesPast || change.missesPast)
+            val coins = Coins(receive.coins + change.coins, receive.next, change.next, vault.address(Chain.RECEIVE, receive.next), feeRate, receive.missesPast || change.missesPast, history(receive.movements + change.movements), receive.missesHistory || change.missesHistory)
             show(id) { it.copy(coins = coins, problem = null) }
             show(session, vault)
         }

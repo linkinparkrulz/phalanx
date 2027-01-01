@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import app.phalanx.model.AmountFormat
 import app.phalanx.model.MockQr
 import app.phalanx.model.Sats
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.Encoder
 
 const val HIDDEN_AMOUNT = "••••••••"
 
@@ -83,13 +85,14 @@ fun BitcoinAmount(
     )
 }
 
+/** [balance] is null while it isn't known. */
 @Composable
-fun BalanceHeader(label: String, balance: Sats, pending: Sats, modifier: Modifier = Modifier) = Column(
+fun BalanceHeader(label: String, balance: Sats?, pending: Sats, modifier: Modifier = Modifier) = Column(
     modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(4.dp),
 ) {
-    BitcoinAmount(balance, style = AppType.mainBalance)
+    if (balance != null) BitcoinAmount(balance, style = AppType.mainBalance) else UnknownAmount(AppType.mainBalance)
     Text(label, style = AppType.secondary, color = AppColors.TextSecondary, textAlign = TextAlign.Center)
     if (pending > Sats.Zero) PendingAmount(pending)
 }
@@ -102,6 +105,10 @@ fun PendingAmount(pending: Sats) = FlowRow(
     StatusLabel("Pending", Tone.Pending)
     BitcoinAmount(pending, style = AppType.technical, color = AppColors.TextSecondary, showPlus = true)
 }
+
+@Composable
+private fun UnknownAmount(style: TextStyle) =
+    Text("—", Modifier.clearAndSetSemantics { contentDescription = "Balance not known yet" }, style = style, color = AppColors.TextSecondary)
 
 /** A full address in groups of four, which is how people compare them. Never shortened. */
 @Composable
@@ -116,7 +123,8 @@ fun BitcoinAddress(address: String, modifier: Modifier = Modifier, textAlign: Te
 @Composable
 fun WalletCard(
     name: String,
-    balance: Sats,
+    /** Null while it isn't known. */
+    balance: Sats?,
     pending: Sats,
     /** Who can spend: the approval rule of a shared account, or the type of a personal one. */
     policy: String,
@@ -129,7 +137,7 @@ fun WalletCard(
 ) = AmountRow(
     leading = { RowIcon(if (paymentCodes.isEmpty()) AppIcons.Wallet else AppIcons.People) },
     title = name,
-    amount = { BitcoinAmount(balance, style = AppType.rowBalance) },
+    amount = { if (balance != null) BitcoinAmount(balance, style = AppType.rowBalance) else UnknownAmount(AppType.rowBalance) },
     details = {
         if (pending > Sats.Zero) PendingAmount(pending)
         StatusLabel("$policy · $status", tone)
@@ -196,7 +204,7 @@ fun TransactionRow(label: String, net: Sats, time: String, status: String, tone:
 fun UtxoRow(
     label: String,
     amount: Sats,
-    address: String,
+    address: String?,
     status: String,
     tone: Tone,
     isSelected: Boolean = false,
@@ -219,7 +227,7 @@ fun UtxoRow(
         title = label.ifEmpty { "No label" },
         amount = { BitcoinAmount(amount) },
         details = {
-            Text(
+            if (address != null) Text(
                 "${address.take(12)}…${address.takeLast(8)}",
                 Modifier.clearAndSetSemantics { contentDescription = "Address ending ${address.takeLast(8)}" },
                 style = AppType.technical,
@@ -290,21 +298,7 @@ fun PayNymRow(name: String, paymentCode: String, isVerified: Boolean, relation: 
 @Composable
 fun QrCodeView(seed: String, modifier: Modifier = Modifier) {
     val qr = remember(seed) { MockQr(seed) }
-    Box(
-        modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f)
-            .background(AppColors.White).padding(16.dp)
-            .clearAndSetSemantics { contentDescription = "Sample QR code. It can't be scanned." },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cell = size.minDimension / MockQr.SIZE
-            for (row in 0 until MockQr.SIZE) for (column in 0 until MockQr.SIZE) {
-                if (qr.isDark(row, column)) {
-                    // A hair of overlap keeps gaps from showing between cells.
-                    drawRect(AppColors.Ink, Offset(column * cell, row * cell), Size(cell + 0.5f, cell + 0.5f))
-                }
-            }
-        }
+    Squares(MockQr.SIZE, "Sample QR code. It can't be scanned.", modifier, qr::isDark) {
         Text(
             "DEMO",
             Modifier.background(AppColors.White).padding(horizontal = 10.dp, vertical = 4.dp),
@@ -312,4 +306,37 @@ fun QrCodeView(seed: String, modifier: Modifier = Modifier) {
             color = AppColors.DeepBlue,
         )
     }
+}
+
+/** A real QR code of [text], for another phone to scan. */
+@Composable
+fun QrCode(text: String, description: String, modifier: Modifier = Modifier) {
+    val matrix = remember(text) { Encoder.encode(text, ErrorCorrectionLevel.M).matrix }
+    // Scanners need four light squares around it. The margin below adds about two.
+    val cells = -2 until matrix.width + 2
+    Squares(cells.count(), description, modifier, isDark = { row, column ->
+        val x = column + cells.first
+        val y = row + cells.first
+        x in 0 until matrix.width && y in 0 until matrix.height && matrix[x, y] == 1.toByte()
+    })
+}
+
+/** Dark squares on white. */
+@Composable
+private fun Squares(count: Int, description: String, modifier: Modifier, isDark: (row: Int, column: Int) -> Boolean, content: @Composable () -> Unit = {}) = Box(
+    modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f)
+        .background(AppColors.White).padding(16.dp)
+        .clearAndSetSemantics { contentDescription = description },
+    contentAlignment = Alignment.Center,
+) {
+    Canvas(Modifier.fillMaxSize()) {
+        val cell = size.minDimension / count
+        for (row in 0 until count) for (column in 0 until count) {
+            if (isDark(row, column)) {
+                // A hair of overlap keeps gaps from showing between cells.
+                drawRect(AppColors.Ink, Offset(column * cell, row * cell), Size(cell + 0.5f, cell + 0.5f))
+            }
+        }
+    }
+    content()
 }

@@ -27,6 +27,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "phalanx"
-include(":app", ":core:collaboration", ":core:designsystem", ":core:dojo", ":core:model", ":core:signer", ":dojotest", ":messagingtest", ":signingtest")
+include(":app", ":demo", ":core:collaboration", ":core:designsystem", ":core:dojo", ":core:model", ":core:signer", ":dojotest", ":messagingtest", ":signingtest")
 include(":infrastructure:ashigaru-client", ":infrastructure:soroban")
-include(":features:backup", ":features:proposals", ":features:walletcreation")
+include(":features:backup", ":features:phone", ":features:proposals", ":features:walletcreation")

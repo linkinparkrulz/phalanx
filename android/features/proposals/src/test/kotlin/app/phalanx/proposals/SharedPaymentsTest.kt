@@ -4,6 +4,7 @@ import app.phalanx.collaboration.InMemoryRelay
 import app.phalanx.collaboration.SessionId
 import app.phalanx.collaboration.TransportMessage
 import app.phalanx.dojo.AddressReport
+import app.phalanx.dojo.Movement
 import app.phalanx.dojo.DojoException
 import app.phalanx.dojo.Problem
 import app.phalanx.dojo.SignedTransaction
@@ -215,6 +216,31 @@ class SharedPaymentsTest {
         assertTrue("the change is missing", coins().missesPast)
         alice.payments.refresh(id, bitcoin)
         assertEquals("not found without the backup's help", 1_000L, coins().total)
+    }
+
+    @Test fun `the history shows each transaction once, with what it did to the whole wallet`() = runBlocking {
+        val (first, change) = alice.vaults.exclusive { alice.vaults.open(id.value).run { address(Chain.RECEIVE, 0u) to address(Chain.CHANGE, 0u) } }
+        val received = Movement("aa", 1_000, 10, 7)
+        var movements = mapOf(first to listOf(received, Movement("bb", -1_000, 20, null)), change to listOf(Movement("bb", 300, 20, null)))
+        val dojo = object : Bitcoin by bitcoin {
+            override suspend fun lookUp(addresses: List<String>) = addresses.map { address ->
+                movements[address]?.let { AddressReport.Used(address, 0, if (address == first) 2 else 1, emptyList(), it) } ?: AddressReport.NeverUsed(address)
+            }
+        }
+        suspend fun coins() = alice.payments.run { refresh(id, dojo); wallets.value.getValue(id).coins!! }
+        assertEquals(listOf(WalletEvent("bb", -700, 20, null), WalletEvent("aa", 1_000, 10, 7)), coins().history)
+        assertFalse(coins().missesHistory)
+        movements = mapOf(first to listOf(received))
+        assertTrue("the Dojo listed only one of two", coins().missesHistory)
+    }
+
+    @Test fun `in one block, a payment comes after the one whose coins it spends`() {
+        fun order(vararg all: Movement) = history(all.toList()).map { it.txid }
+        val paid = Movement("aa", 1_000, 10, 7)
+        val spent = Movement("bb", -400, 10, 7, setOf("aa"))
+        val last = Movement("cc", -100, 10, 7, setOf("bb"))
+        assertEquals(listOf("new", "cc", "bb", "aa", "old"), order(Movement("old", 5, 9, 6), paid, last, spent, Movement("new", 5, 3, null)))
+        assertEquals("a made-up circle", 2, order(spent, Movement("aa", 1, 10, 7, setOf("bb"))).size)
     }
 
     @Test fun `bad input and a Dojo without its index are explained`() = runBlocking {

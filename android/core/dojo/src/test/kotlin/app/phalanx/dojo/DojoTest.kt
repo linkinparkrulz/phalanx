@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,7 +26,7 @@ private const val OTHER = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"
 /** Dojo 1.30.0's answers, copied from a real one. */
 class DojoTest {
     @get:Rule val onion = FakeOnion()
-    private val dojo = Dojo(pairing(), Chain.Testnet4, onion.tor)
+    private val dojo = Dojo(pairing(), Chain.Testnet4, onion.tor, loading = 1.milliseconds)
 
     private var genesis = Chain.Testnet4.genesis
     private var rightKey = "key1"
@@ -156,6 +157,33 @@ class DojoTest {
         // It left the address out.
         answers["wallet"] = wallet(ADDRESS to 1)
         assertTrue(dojo.lookUp(listOf(OTHER)).single() is AddressReport.Unknown)
+    }
+
+    @Test
+    fun `a payment that the dojo is still loading is waited for`() = runBlocking {
+        answers["wallet"] = wallet(ADDRESS to 0)
+        answers["seen"] = """{"$ADDRESS":true}"""
+        var looks = 0
+        onion.respond = {
+            if (it.path!!.contains("wallet") && ++looks == 3) answers["wallet"] = wallet(ADDRESS to 1)
+            this@DojoTest.respond(it)
+        }
+        assertEquals(700L, (dojo.lookUp(listOf(ADDRESS)).single() as AddressReport.Used).sats)
+        assertEquals(3, looks)
+    }
+
+    @Test
+    fun `each address gets what every transaction did to it`() = runBlocking {
+        val change = """{"n":1,"value":300,"addr":"$ADDRESS"}"""
+        val spent = """{"vin":0,"prev_out":{"txid":"aa","vout":1,"value":1000,"addr":"$ADDRESS"},"sequence":1}"""
+        answers["wallet"] = """{"addresses":[{"address":"$ADDRESS","final_balance":300,"n_tx":2},{"address":"$OTHER","final_balance":500,"n_tx":1}],"unspent_outputs":[],"txs":[""" +
+            """{"hash":"bb","time":20,"result":-200,"inputs":[$spent],"out":[$change,{"n":0,"value":500,"addr":"$OTHER"}]},""" +
+            """{"block_height":7,"hash":"aa","time":10,"result":1000,"inputs":[],"out":[{"n":1,"value":1000,"addr":"$ADDRESS"}]}]}"""
+        val (first, second) = dojo.lookUp(listOf(ADDRESS, OTHER)).map { report ->
+            (report as AddressReport.Used).movements.map { listOf(it.txid, it.sats, it.time, it.block, it.spends) }
+        }
+        assertEquals(listOf(listOf("bb", -700L, 20L, null, setOf("aa")), listOf("aa", 1000L, 10L, 7, emptySet<String>())), first)
+        assertEquals(listOf(listOf<Any?>("bb", 500L, 20L, null, emptySet<String>())), second)
     }
 
     @Test

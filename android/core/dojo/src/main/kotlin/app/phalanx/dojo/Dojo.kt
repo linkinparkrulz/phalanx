@@ -3,6 +3,7 @@ package app.phalanx.dojo
 import fr.acinq.bitcoin.Bitcoin
 import fr.acinq.bitcoin.Block
 import fr.acinq.bitcoin.Transaction
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -42,10 +43,23 @@ class DojoStatus(
 
 class Coin(val txid: String, val output: Int, val sats: Long, val confirmations: Int)
 
+/** What one transaction did to one address. [sats] is negative if it spent more there than it paid. */
+class Movement(
+    val txid: String,
+    val sats: Long,
+    /** In seconds since 1970: when its block was made, or when the Dojo first saw it. */
+    val time: Long,
+    /** Null until it is in a block. */
+    val block: Int?,
+    /** The transactions whose coins it spent there. */
+    val spends: Set<String> = emptySet(),
+)
+
 sealed interface AddressReport {
     val address: String
 
-    class Used(override val address: String, val sats: Long, val transactions: Int, val coins: List<Coin>) : AddressReport
+    /** A Dojo only lists its newest transactions, so there can be fewer [movements] than [transactions]. */
+    class Used(override val address: String, val sats: Long, val transactions: Int, val coins: List<Coin>, val movements: List<Movement> = emptyList()) : AddressReport
 
     /** The Dojo's index has looked and found nothing. */
     class NeverUsed(override val address: String) : AddressReport
@@ -61,7 +75,12 @@ sealed interface AddressReport {
  * One Dojo, reached through Tor. It only ever talks to the address it was paired with. Nothing about a wallet is sent
  * before the Dojo has shown that it is on testnet4.
  */
-class Dojo internal constructor(private val pairing: Pairing, private val chain: Chain, tor: () -> InetSocketAddress?) {
+class Dojo internal constructor(
+    private val pairing: Pairing,
+    private val chain: Chain,
+    tor: () -> InetSocketAddress?,
+    private val loading: Duration = 2.seconds,
+) {
     constructor(pairing: Pairing, tor: Tor) : this(pairing, Chain.Testnet4, tor::socks)
 
     private val http = OnionHttp(tor)
@@ -105,7 +124,17 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
     suspend fun lookUp(addresses: List<String>): List<AddressReport> {
         checkNetwork()
         return addresses.map { address(it) ?: throw IllegalArgumentException("Not a testnet address") }.distinct()
-            .chunked(ADDRESSES_AT_ONCE).flatMap { lookUpSome(it) }
+            .chunked(ADDRESSES_AT_ONCE).flatMap { some ->
+                // A new payment is in the index at once, but a Dojo loads it up to 2 seconds later.
+                var reports = lookUpSome(some)
+                repeat(LOADING_LOOKS) {
+                    if (reports.any { it is AddressReport.Unknown && it.isPaid }) {
+                        delay(loading)
+                        reports = lookUpSome(some)
+                    }
+                }
+                reports
+            }
     }
 
     private suspend fun lookUpSome(addresses: List<String>): List<AddressReport> {
@@ -120,7 +149,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
                 entry != null && entry.transactions > 0 -> {
                     val coins = wallet.coins.filter { it.address == address }
                         .map { Coin(it.txid, it.output, it.sats, it.confirmations) }
-                    AddressReport.Used(address, entry.sats, entry.transactions, coins)
+                    AddressReport.Used(address, entry.sats, entry.transactions, coins, wallet.transactions.mapNotNull { it.at(address) })
                 }
                 seen[address] == false -> AddressReport.NeverUsed(address)
                 else -> AddressReport.Unknown(address, isPaid = seen[address] == true)
@@ -236,7 +265,33 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
     }
 
     @Serializable
-    private class Wallet(val addresses: List<Entry>, @SerialName("unspent_outputs") val coins: List<Unspent>)
+    private class Wallet(
+        val addresses: List<Entry>,
+        @SerialName("unspent_outputs") val coins: List<Unspent>,
+        @SerialName("txs") val transactions: List<Listed> = emptyList(),
+    )
+
+    /** The Dojo only lists the inputs and outputs that belong to the addresses in the question. */
+    @Serializable
+    private class Listed(
+        val hash: String,
+        val time: Long,
+        @SerialName("block_height") val block: Int? = null,
+        val inputs: List<Spent> = emptyList(),
+        val out: List<Part> = emptyList(),
+    ) {
+        fun at(address: String): Movement? {
+            val spent = inputs.mapNotNull { it.output }.filter { it.address == address }
+            val paid = out.filter { it.address == address }
+            return if (spent.isEmpty() && paid.isEmpty()) null else Movement(hash, paid.sumOf { it.sats } - spent.sumOf { it.sats }, time, block, spent.mapNotNull { it.txid }.toSet())
+        }
+    }
+
+    @Serializable
+    private class Spent(@SerialName("prev_out") val output: Part? = null)
+
+    @Serializable
+    private class Part(val txid: String? = null, @SerialName("addr") val address: String? = null, @SerialName("value") val sats: Long = 0)
 
     @Serializable
     private class Entry(
@@ -256,6 +311,7 @@ class Dojo internal constructor(private val pairing: Pairing, private val chain:
 
     companion object {
         private const val ADDRESSES_AT_ONCE = 25
+        private const val LOADING_LOOKS = 3
 
         /** A stranger's taproot address, paid in testnet4's block 60000. */
         internal const val KNOWN_PAYMENT = "tb1pndxkmm3ukuljjr6yc6e3h9vs37yl76qh2qwmdpz9a0efzdh9usmqy77qet"
