@@ -43,7 +43,7 @@ import app.phalanx.model.SetupPath
 
 @Composable
 fun WelcomeScreen(ui: Ui) = AppScaffold(
-    "Phalanx",
+    "Yumitori",
     navigation = null,
     isTitleShown = false,
     actions = { IconAction(AppIcons.Network, "Network settings", { ui.go(Route.OnboardingNetwork) }) },
@@ -78,7 +78,7 @@ private fun afterSecuring(path: SetupPath) =
 
 @Composable
 fun SecureAppScreen(ui: Ui, path: SetupPath) = DetailScreen(ui, "Secure the app") {
-    BodyText("Anyone holding your unlocked phone could open Phalanx. App lock asks for your fingerprint or PIN first.")
+    BodyText("Anyone holding your unlocked phone could open Yumitori. App lock asks for your fingerprint or PIN first.")
     AppCard {
         ToggleRow("App lock", "Use your fingerprint or PIN. The demo doesn't lock yet.", ui.state.settings.appLock) {
             ui.act(DemoAction.SetAppLock(it))
@@ -114,7 +114,7 @@ private fun ShowWords(ui: Ui, onContinue: () -> Unit) = DetailScreen(ui, "Recove
     }
     StatusBanner(
         "They don't restore collaborative signing",
-        "With your passphrase, these words bring back your personal accounts and PayNym. Your part in shared accounts needs a Phalanx backup.",
+        "With your passphrase, these words bring back your personal accounts and PayNym. Your part in shared accounts needs a Yumitori backup.",
         Tone.Warning,
     )
     AppCard { CheckRow("I wrote the words down", "On paper, kept somewhere safe", hasWritten, { hasWritten = it }) }

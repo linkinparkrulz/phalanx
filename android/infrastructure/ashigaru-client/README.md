@@ -4,7 +4,7 @@
 They hold what Ashigaru's collaborative transactions use to exchange messages: BIP47 payment codes, the encryption between
 two of them, and the calls to a Soroban server. Everything that knows about Cahoots was left out.
 
-Don't edit these files. Phalanx's own code around them is in `../soroban`.
+Don't edit these files. Yumitori's own code around them is in `../soroban`.
 
 | Part | Files | Used for |
 |---|---|---|
@@ -34,5 +34,5 @@ included, and its logging setup. Ashigaru's PGP signature hasn't been checked.
   Mobile as a whole says GPLv3. To be safe they are treated as AGPLv3: `LICENSE-soroban-client`.
 - bitcoinj is Apache 2.0: `LICENSE-bitcoinj`.
 
-Phalanx itself is GPLv3. Section 13 of that license allows combining it with AGPLv3 code. Whoever gives an app with this code to others has to
+Yumitori itself is GPLv3. Section 13 of that license allows combining it with AGPLv3 code. Whoever gives an app with this code to others has to
 give them its whole source too. The AGPLv3 asks the same of someone who runs it as a service over a network, which a phone app doesn't do.

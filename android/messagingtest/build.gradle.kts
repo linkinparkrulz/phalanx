@@ -20,7 +20,7 @@ android {
         targetSdk = 37
         versionCode = 9
         versionName = "0.8.0"
-        manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Messages Test"
+        manifestPlaceholders["label"] = person?.let { "$it · Yumitori" } ?: "Yumitori Messages Test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Strips the native library.

@@ -19,9 +19,9 @@ android {
         applicationId = "app.phalanx.testnet" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.9.1"
-        manifestPlaceholders["label"] = person?.let { "$it · Phalanx" } ?: "Phalanx Testnet"
+        versionCode = 11
+        versionName = "0.10.0"
+        manifestPlaceholders["label"] = person?.let { "$it · Yumitori" } ?: "Yumitori Testnet"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Strips the native library.

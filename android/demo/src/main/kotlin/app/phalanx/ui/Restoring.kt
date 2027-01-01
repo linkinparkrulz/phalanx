@@ -49,7 +49,7 @@ fun RestoreWalletScreen(ui: Ui) = DetailScreen(ui, "Restore a wallet") {
         ) { ui.go(startOf(ui, SetupPath.Samourai)) }
         RowDivider()
         NavigationRow(
-            SetupPath.Phalanx.title, "phalanx.txt. Everything, including your part in the shared accounts it covers.", AppIcons.Shield,
+            SetupPath.Phalanx.title, "yumitori.txt. Everything, including your part in the shared accounts it covers.", AppIcons.Shield,
         ) { ui.go(startOf(ui, SetupPath.Phalanx)) }
     }
     NothingReal()
@@ -74,7 +74,7 @@ fun EnterRecoveryScreen(ui: Ui, path: SetupPath) = DetailScreen(ui, path.title) 
             BodyText("It restores your share of that one account. It doesn't restore a personal wallet or PayNym, and one share can't spend alone.")
         }
         else -> {
-            BodyText("Phalanx reads a copy and never changes your original file.")
+            BodyText("Yumitori reads a copy and never changes your original file.")
             AppCard { DetailRow("File", "${path.fileName} (sample)", technical = true) }
             Disabled("BIP39 passphrase")
             BodyText("The file opens with the wallet's BIP39 passphrase, the one used with its recovery words. There is no separate password.")
@@ -124,7 +124,7 @@ private fun contents(path: SetupPath): List<Found> = when (path) {
     else -> listOf(
         Found("Personal wallet", "Deposit and Legacy"),
         Found("PayNym and contacts", "With labels"),
-        Found("Postmix and Bad bank", "From Whirlpool. Phalanx keeps them but can't spend from them."),
+        Found("Postmix and Bad bank", "From Whirlpool. Yumitori keeps them but can't spend from them."),
     )
 }
 
@@ -149,7 +149,7 @@ fun RestoreSummaryScreen(ui: Ui, path: SetupPath) = DetailScreen(ui, "Check what
     when (path) {
         SetupPath.Ashigaru, SetupPath.Samourai -> StatusBanner(
             "Using both apps?",
-            "Labels and frozen coins don't travel between them, so Phalanx could spend a coin you froze in ${path.title.substringBefore(' ')}.",
+            "Labels and frozen coins don't travel between them, so Yumitori could spend a coin you froze in ${path.title.substringBefore(' ')}.",
             Tone.Info,
         )
         else -> LostPhoneWarning()
@@ -176,7 +176,7 @@ fun AccountsFoundScreen(ui: Ui, path: SetupPath) = DetailScreen(
         Section("Personal") { DividedRows(spendable) { FoundRow(it) } }
         if (kept.isNotEmpty()) {
             Section("Kept, but not spendable") { DividedRows(kept) { FoundRow(it) } }
-            BodyText("Phalanx keeps these apart from Deposit and can't spend from them. Use the app they came from.")
+            BodyText("Yumitori keeps these apart from Deposit and can't spend from them. Use the app they came from.")
         }
         if (identity != null) {
             Section("PayNym") {
@@ -191,13 +191,13 @@ fun AccountsFoundScreen(ui: Ui, path: SetupPath) = DetailScreen(
     } else {
         StatusBanner(
             "Collaborative signing isn't included",
-            "If you shared accounts in Phalanx, restore them from a Phalanx backup or their own recovery material.",
+            "If you shared accounts in Yumitori, restore them from a Yumitori backup or their own recovery material.",
             Tone.Info,
         )
     }
     if (ui.state.backup == null) {
-        BodyText("Make a Phalanx backup next. It holds ${if (path == SetupPath.Share) "your shares" else "your personal wallet, and later your part in shared accounts,"} in one encrypted file.")
-        PrimaryButton("Make a Phalanx backup", { ui.replace(Route.Backup) })
+        BodyText("Make a Yumitori backup next. It holds ${if (path == SetupPath.Share) "your shares" else "your personal wallet, and later your part in shared accounts,"} in one encrypted file.")
+        PrimaryButton("Make a Yumitori backup", { ui.replace(Route.Backup) })
         SecondaryButton("Later", ui.back)
     } else {
         PrimaryButton("Open my accounts", ui.back)

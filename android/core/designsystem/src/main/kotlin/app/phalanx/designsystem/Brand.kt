@@ -22,7 +22,7 @@ fun BrandHeader() {
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(painterResource(R.drawable.logo), contentDescription = null, Modifier.size(112.dp))
         Text(
-            "PHALANX",
+            "YUMITORI",
             Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() },
             style = AppType.mainBalance.copy(letterSpacing = 0.12.em),
             color = AppColors.TextPrimary,

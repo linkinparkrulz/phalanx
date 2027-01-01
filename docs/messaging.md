@@ -9,7 +9,7 @@ app, messagingtest       screens
 features/phone           one person's phone: Tor, storage, shared pages
 features/walletcreation  makes the wallet: carries letters between a session and the signing library
 features/proposals       pays from the wallet: the same letters, and coins from a Dojo
-core/collaboration       Phalanx's own protocol and sessions. Plain Kotlin, knows nothing of Soroban, Tor or Android
+core/collaboration       Yumitori's own protocol and sessions. Plain Kotlin, knows nothing of Soroban, Tor or Android
 infrastructure/soroban   carries its messages through a Soroban
 infrastructure/ashigaru-client   Ashigaru's encryption, message format and server calls, unchanged
 ```

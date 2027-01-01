@@ -1,4 +1,4 @@
-**Phalanx — development handoff v0.2.0**
+**Yumitori — development handoff v0.2.0**
 
 Build a standalone Android Bitcoin wallet with native support for collaborative threshold accounts. A personal HD wallet and PayNym identity sit alongside shared FROST wallets, and existing Ashigaru and Samourai users should be able to bring their wallets with them. Shared custody is the distinguishing feature and is built first. Use Frostsnap's software libraries. Hardware integration is out of scope. Keep the design familiar to Sentinel and Ashigaru users, with original branding, compact layouts and a blue/grey palette.
 

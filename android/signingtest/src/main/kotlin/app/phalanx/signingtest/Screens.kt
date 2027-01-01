@@ -49,7 +49,7 @@ private fun String.name() = replaceFirstChar(Char::uppercase)
 private fun List<String>.names() = if (size < 2) joinToString() else dropLast(1).joinToString { it.name() } + " and " + last().name()
 
 @Composable
-fun PracticeScreen(screen: Screen, actions: Actions) = AppScaffold(title = "Phalanx signing test", navigation = null) {
+fun PracticeScreen(screen: Screen, actions: Actions) = AppScaffold(title = "Yumitori signing test", navigation = null) {
     screen.problem?.let { StatusBanner("That didn't work", it, Tone.Error) }
     val wallet = screen.wallet
     when {

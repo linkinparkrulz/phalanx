@@ -36,7 +36,7 @@ fun UnsavedBanner(screen: Screen, actions: Actions) {
 @Composable
 fun ColumnScope.BackupPage(screen: Screen, actions: Actions, rollDice: (() -> Unit)? = null) {
     BodyText(
-        "The backup is one encrypted file, phalanx.txt. It holds your share of each shared wallet, your identity and your people. " +
+        "The backup is one encrypted file, yumitori.txt. It holds your share of each shared wallet, your identity and your people. " +
             "Your share alone can't spend anything. After each new wallet you need a new backup.",
     )
     if (screen.savedAt != null) {

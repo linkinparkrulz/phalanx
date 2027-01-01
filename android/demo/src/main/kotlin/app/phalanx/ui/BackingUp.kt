@@ -63,7 +63,7 @@ fun BackupScreen(ui: Ui) = DetailScreen(ui, "Backup") {
     val missing = state.missingFromBackup
     val secret = if (state.hasPersonalWallet) "passphrase" else "backup password"
 
-    Section("Back up Phalanx", color = AppColors.TextPrimary) {
+    Section("Back up Yumitori", color = AppColors.TextPrimary) {
         DetailRow("Your encrypted backup contains your personal wallet and your participation in collaborative wallets.", "Your recovery words alone do not restore collaborative signing authority.")
     }
     if (missing.isNotEmpty()) {
@@ -76,7 +76,7 @@ fun BackupScreen(ui: Ui) = DetailScreen(ui, "Backup") {
     }
     Section("Last backup") {
         if (backup == null) {
-            DetailRow("phalanx.txt", "Not made yet")
+            DetailRow("yumitori.txt", "Not made yet")
         } else {
             DetailRow("Made", "${dateTime(backup.madeAt)}, ${ago(backup.madeAt, ui.now)}")
             RowDivider()

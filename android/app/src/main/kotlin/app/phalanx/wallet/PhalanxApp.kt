@@ -155,7 +155,7 @@ private fun Pages(ui: Ui) {
     val screen = ui.screen
     val actions = ui.actions
     when (val page = screen.page) {
-        Page.Opening -> AppScaffold("Phalanx", navigation = null) {
+        Page.Opening -> AppScaffold("Yumitori", navigation = null) {
             Problem(ui)
             if (screen.problem == null) LoadingState("Opening")
         }

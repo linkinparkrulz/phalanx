@@ -108,7 +108,7 @@ class DemoFlowTest {
         // Nothing can be typed, so nobody can enter a real passphrase.
         compose.onAllNodes(hasSetTextAction() and isEnabled()).assertCountEquals(0)
         tap("Open the sample file")
-        see("Phalanx keeps them but can't spend from them.")
+        see("Yumitori keeps them but can't spend from them.")
         tick("This is what I want to restore")
         tap("Continue")
         tap("Find my accounts")

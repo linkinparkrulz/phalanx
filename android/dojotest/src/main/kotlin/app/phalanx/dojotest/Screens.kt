@@ -71,7 +71,7 @@ fun TestApp(screen: Screen, actions: Actions) {
 }
 
 @Composable
-private fun HomeScreen(screen: Screen, actions: Actions) = AppScaffold(title = "Phalanx Dojo test", navigation = null) {
+private fun HomeScreen(screen: Screen, actions: Actions) = AppScaffold(title = "Yumitori Dojo test", navigation = null) {
     Progress(screen, actions)
     if (screen.dojo == null) {
         if (screen.busy == null) Choose(actions)

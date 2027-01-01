@@ -21,7 +21,7 @@ class Pairing private constructor(internal val url: HttpUrl, internal val apiKey
 
     enum class Fault(val text: String) {
         NotPairing("These aren't Dojo pairing details. In Dojo's maintenance tool, open Pairing and copy the text or scan its code."),
-        NotOnion("This Dojo's address isn't a valid .onion address. Phalanx only reaches a Dojo through Tor."),
+        NotOnion("This Dojo's address isn't a valid .onion address. Yumitori only reaches a Dojo through Tor."),
     }
 
     sealed interface Result

@@ -20,11 +20,11 @@ First results are from 2026-12-27, on a desktop with private test chains. Nothin
 | Verify availability of reconstructible HD seed material | Critical | Done. Tested with 12 and 24 words |
 | Verify BIP47 metadata recovery | Critical | Tested offline. **Left:** the live PayNym service |
 | Verify Frostsnap recovery serialization support | Critical | Tested on a desktop. **Left:** add it to the signing library |
-| Design versioned Phalanx backup format | Critical | Proposed. **Left:** Jordan's approval and independent review |
+| Design versioned Yumitori backup format | Critical | Proposed. **Left:** Jordan's approval and independent review |
 | Test backup round-trip restoration | Critical | Prototype tested on a computer. **Left:** on a phone |
 | Identify specialized account derivation paths | High | Done |
 | Test BIP86 derivation after backup restoration | High | Done |
-| Test concurrent Ashigaru and Phalanx wallet discovery | High | Read in source. **Left:** run both apps against one Dojo |
+| Test concurrent Ashigaru and Yumitori wallet discovery | High | Read in source. **Left:** run both apps against one Dojo |
 
 Also left: open a file made by the real Ashigaru app on a phone, and time unlocking on a slow phone.
 
@@ -48,7 +48,7 @@ Phases 2 to 8 deliver shared custody. Personal accounts, backup files and import
 | 8 | Run 2-of-2, 2-of-3 and 3-of-5 end-to-end on regtest, then testnet4. Test insufficient approval and distinct backends. |
 | 9 | Personal accounts from the same words: BIP84 receive and spend, BIP86 support, and discovery of funded BIP44, BIP49 and BIP86 accounts. Verify that addresses match other wallets and that balances stay separate from collaborative ones. |
 | 10 | PayNym payments: following, notification transactions, sending, and discovering received payments. Test against an existing wallet. |
-| 11 | `phalanx.txt` export and restore, after 0F. Verify a round trip on a clean device, the new-backup warning, and that no signing state is ever saved or restored. |
+| 11 | `yumitori.txt` export and restore, after 0F. Verify a round trip on a clean device, the new-backup warning, and that no signing state is ever saved or restored. |
 | 12 | Import verified Ashigaru and Samourai backup versions, and words from Stack Wallet and Sparrow. Test against the actual originating apps with disposable wallets, including specialized accounts and both apps in use at once. Confirm the original file is unchanged. |
 | 13 | Independent review of the cryptographic integration, Android app, personal keys, imports and backup format. Resolve findings, document limitations and publish recovery instructions. No real wallets, backups or mainnet before this passes. |
 | 14 | Public test beta, reproducible release process and self-hosting docs. Separate mainnet decision after review. |
@@ -57,6 +57,6 @@ Phases 2 to 8 deliver shared custody. Personal accounts, backup files and import
 
 - [ ] Feasibility report, dependency inventory and decision log.
 - [ ] Threat model and recovery acceptance criteria.
-- [ ] Backup compatibility findings and the `phalanx.txt` format proposal.
+- [ ] Backup compatibility findings and the `yumitori.txt` format proposal.
 - [ ] Mock APK, preview screenshots and accessibility checks.
 - [ ] Reproducible local test instructions and list of remaining blockers.

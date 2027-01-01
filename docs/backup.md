@@ -1,6 +1,7 @@
 # Backup and recovery of shared wallets
 
-`features/backup` writes `phalanx.txt` and restores from it. So far it covers shared wallets, in the messages test app on Testnet4.
+`features/backup` writes `yumitori.txt` and restores from it. So far it covers shared wallets, in the messages test app on Testnet4.
+Apps before 0.10.0 called the file `phalanx.txt`. Those files still open, because only the name changed.
 [The signing library](signing-library.md#backup-and-recovery) restores the share, and [the spec](collaborative-wallet/ACCOUNTS.md) has the plan
 for the finished wallet. **None of this has been independently reviewed.**
 

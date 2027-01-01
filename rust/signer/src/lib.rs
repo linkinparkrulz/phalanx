@@ -1,4 +1,4 @@
-//! One member's part of a Phalanx wallet: joining, signing, backup and encrypted storage.
+//! One member's part of a Yumitori wallet: joining, signing, backup and encrypted storage.
 //!
 //! A [`Vault`] holds one share of one wallet. It speaks to the other members only through sealed-up
 //! letters ([`Vault::letter_for`] and [`Vault::receive`]), so any messaging service can carry them.

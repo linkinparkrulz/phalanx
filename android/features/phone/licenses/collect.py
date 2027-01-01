@@ -153,7 +153,7 @@ def main():
             entry = groups.setdefault(re.sub(r"\W+", "", body).lower(), {"names": [], "license": license, "text": body})
             if name not in entry["names"]:
                 entry["names"].append(name)
-    phalanx = {"names": ["Phalanx"], "license": "GPL-3.0-only", "text": tidy((ANDROID.parent / "LICENSE").read_text())}
+    phalanx = {"names": ["Yumitori"], "license": "GPL-3.0-only", "text": tidy((ANDROID.parent / "LICENSE").read_text())}
     out = HERE.parent / "src/main/res/raw/licenses.json"
     entries = [phalanx, *groups.values()]
     out.write_text(json.dumps(entries, ensure_ascii=False, indent=1) + "\n")

@@ -4,17 +4,17 @@ Use a compact app bar: the logo opens the menu, the title gives the wallet conte
 
 ## 1. Welcome and onboarding
 
-Show the logo, **PHALANX** and the line *Collective defence. Individual sovereignty.* No carousel. Offer three choices, with network configuration as a secondary action:
+Show the logo, **YUMITORI** and the line *Collective defence. Individual sovereignty.* No carousel. Offer three choices, with network configuration as a secondary action:
 
 - **Create a wallet:** a new Bitcoin wallet with recovery words and a BIP39 passphrase rolled with dice.
-- **Restore a wallet:** from recovery words, an Ashigaru backup, a Samourai backup or a Phalanx backup.
+- **Restore a wallet:** from recovery words, an Ashigaru backup, a Samourai backup or a Yumitori backup.
 - **Restore collaborative participation:** from collaborative recovery material, where available, without a personal wallet backup.
 
 | Path | Steps |
 |---|---|
 | Create | Secure the app, show and verify recovery words, roll a passphrase, choose Dojo Bay or a personal Dojo, claim a PayNym, open the overview |
 | Recovery words | Secure the app, enter words and the passphrase if there is one, adjust account discovery if needed, choose a Dojo, find accounts and the existing PayNym |
-| Encrypted backup | Secure the app, pick the file, enter its credentials, show the detected format, version, network and accounts, confirm, choose a Dojo, find accounts and the existing PayNym, offer a Phalanx backup |
+| Encrypted backup | Secure the app, pick the file, enter its credentials, show the detected format, version, network and accounts, confirm, choose a Dojo, find accounts and the existing PayNym, offer a Yumitori backup |
 
 **Rolling a passphrase**
 
@@ -24,7 +24,7 @@ Show the logo, **PHALANX** and the line *Collective defence. Individual sovereig
 4. Ask the user to write down the passphrase and fingerprint, including the dashes. Creating the wallet stays off until they confirm they have.
 5. Without dice, offer to stop and come back, or to type a passphrase twice. Show the fingerprint and a warning if it looks weak.
 
-Claiming a PayNym can wait. Say what each choice will not restore, especially that recovery words do not restore collaborative signing. Show unsupported accounts by name and explain that Phalanx keeps their data but cannot spend from them. Offer Ashigaru and Samourai backups only for the [versions listed](ACCOUNTS.md), and explain that the file opens with the wallet's BIP39 passphrase. Until the independent review, warn against entering real wallets.
+Claiming a PayNym can wait. Say what each choice will not restore, especially that recovery words do not restore collaborative signing. Show unsupported accounts by name and explain that Yumitori keeps their data but cannot spend from them. Offer Ashigaru and Samourai backups only for the [versions listed](ACCOUNTS.md), and explain that the file opens with the wallet's BIP39 passphrase. Until the independent review, warn against entering real wallets.
 
 ## 2. Account overview
 
@@ -88,7 +88,7 @@ Show each person's pepehash beside their name wherever people appear in a shared
 
 ## 12. Backup and recovery
 
-Show what the last backup covers, when it was made and which wallets it misses. Create or update the `phalanx.txt` backup, check a backup, view recovery words, and offer separate recovery exports as an advanced option. Use the backup text in [Accounts, backup and recovery](ACCOUNTS.md). The wallet's BIP39 passphrase opens the file; ask for a backup password only when the wallet has none. When a **new backup is required**, say why. After restoring a share, explain that the lost phone's share still works.
+Show what the last backup covers, when it was made and which wallets it misses. Create or update the `yumitori.txt` backup, check a backup, view recovery words, and offer separate recovery exports as an advanced option. Use the backup text in [Accounts, backup and recovery](ACCOUNTS.md). The wallet's BIP39 passphrase opens the file; ask for a backup password only when the wallet has none. When a **new backup is required**, say why. After restoring a share, explain that the lost phone's share still works.
 
 ## 13. Network and settings
 

@@ -9,7 +9,7 @@ sealed class Problem(val text: String) {
     data object Unreachable : Problem("Tor works, but nothing answers at this address. The service may be off.")
     data object TimedOut : Problem("There was no answer in time. The service may be off, or Tor is slow right now.")
     data object BadKey : Problem("The Dojo refused the API key. Ask its owner for new pairing details.")
-    data class WrongNetwork(val found: String) : Problem("This Dojo is on $found. Phalanx only uses testnet4 for now.")
+    data class WrongNetwork(val found: String) : Problem("This Dojo is on $found. Yumitori only uses testnet4 for now.")
     data object UnknownNetwork :
         Problem("The Dojo couldn't show which Bitcoin network it is on, so it isn't used. Its Bitcoin node may still be starting.")
     data class ServerError(val code: Int) : Problem("The service answered with an error ($code).")

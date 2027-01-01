@@ -2,18 +2,18 @@
 
 ## Product goal
 
-Phalanx is a Bitcoin HD wallet with native support for collaborative threshold accounts. People can bring an existing wallet, PayNym and contacts, or start fresh.
+Yumitori is a Bitcoin HD wallet with native support for collaborative threshold accounts. People can bring an existing wallet, PayNym and contacts, or start fresh.
 
 Alice, Bob and Charlie install the app, establish PayNym identities and verify each other. Alice invites Bob and Charlie into a 2-of-3 wallet. All agree on the configuration, complete distributed setup and verify backups. Each can independently receive and monitor Bitcoin. Alice proposes a spend. Bob reviews and approves. They complete signing and broadcast through Dojo while Charlie is offline. Any other authorized pair must be able to do the same without the original organizer. No service has custody.
 
 ## Personal wallet and account architecture
 
-- Phalanx shall support a personal Bitcoin hierarchical deterministic wallet using BIP39 recovery words, optional BIP39 passphrase protection and BIP32 derivation.
+- Yumitori shall support a personal Bitcoin hierarchical deterministic wallet using BIP39 recovery words, optional BIP39 passphrase protection and BIP32 derivation.
 - The default personal spending account shall use BIP84 Native SegWit. A BIP86 Taproot account shall be supported alongside it.
 - A BIP47 identity shall be derived from the same personal wallet seed, providing compatibility with the existing PayNym ecosystem, including registration, authentication, following, notification transactions and payment discovery.
-- Phalanx shall support recovery from compatible BIP39 wallets and verified versions of encrypted Ashigaru and Samourai backup files.
+- Yumitori shall support recovery from compatible BIP39 wallets and verified versions of encrypted Ashigaru and Samourai backup files.
 - Collaborative FROST wallets shall remain independent threshold-controlled Taproot accounts, displayed alongside personal accounts but maintaining separate signing and recovery requirements.
-- Phalanx shall introduce a versioned encrypted backup format capable of preserving personal wallet recovery information and supported collaborative wallet recovery material.
+- Yumitori shall introduce a versioned encrypted backup format capable of preserving personal wallet recovery information and supported collaborative wallet recovery material.
 - No collaborative wallet operation shall require a funded personal account.
 - The original imported backup shall never be overwritten or destructively modified.
 - Import compatibility must be validated through integration tests against actual originating wallet implementations using disposable test wallets.
@@ -49,7 +49,7 @@ New wallets are created with a passphrase, normally rolled with dice. The passph
 | Bitcoin | P2TR key-path spends for collaborative wallets, P2WPKH and P2TR for personal accounts, PSBT with Taproot support, Dojo |
 | Network | Tor by default; explicit Dojo Bay or personal Dojo selection |
 | Distribution | Direct APK, F-Droid compatibility target, no Google Play Services or analytics |
-| License | GPL-3.0-only, because it fits everything Phalanx includes. See the README |
+| License | GPL-3.0-only, because it fits everything Yumitori includes. See the README |
 
 Keep Rust independent of Android, Compose, Dojo and Soroban. Keep secret operations behind a narrow native interface. Separate personal wallet, identity, participant, signer, transport and coordinator. The personal seed and collaborative shares never mix: each has its own storage and keys, and signing with one never unlocks the other. Do not assume signing material is always exportable to Android. Preserve that boundary for future hardware options without building hardware modules now.
 
@@ -79,12 +79,12 @@ Check Taproot discovery, historical rescan, address registration, raw transactio
 
 ## Security and recovery requirements
 
-- A BIP39 identity backup is not automatically a FROST share backup. Document the distinction in onboarding and recovery. Design the versioned, encrypted `phalanx.txt` format before accepting funds, and warn when a new backup is required.
+- A BIP39 identity backup is not automatically a FROST share backup. Document the distinction in onboarding and recovery. Design the versioned, encrypted `yumitori.txt` format before accepting funds, and warn when a new backup is required.
 - Protect recovery words, passphrases, shares, backend credentials and local records. Never log secrets or expose them through notifications, system backups, diagnostics or previews. Keep local Keystore protection separate from portable recovery.
 - Follow the selected library's signing lifecycle. Never transmit private nonces or reuse them after abort, crash, rollback or restore. Fail closed when state is ambiguous. A restored backup must not reactivate transient signing state.
 - Review and explicitly authorize the exact transaction. Invalidate approvals on proposal changes. Never sign just because a request was viewed.
 - Test address allocation across offline participants, rescan gaps, threshold availability, lost organizers, lost phones and backend outages. State what cannot be recovered if too few shares survive.
-- No real funds, recovery words or wallet backups until backup restoration and independent review pass. Importing a backup hands Phalanx every key in that wallet, so test with disposable wallets only. The review covers personal keys, imports and `phalanx.txt` as well as FROST. See [roadmap](ROADMAP.md).
+- No real funds, recovery words or wallet backups until backup restoration and independent review pass. Importing a backup hands Yumitori every key in that wallet, so test with disposable wallets only. The review covers personal keys, imports and `yumitori.txt` as well as FROST. See [roadmap](ROADMAP.md).
 
 ## Suggested layout
 

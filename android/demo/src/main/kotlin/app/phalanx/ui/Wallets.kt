@@ -189,7 +189,7 @@ fun WalletDetailScreen(ui: Ui, wallet: Wallet, initialTab: WalletTab) {
         header = {
             val rule = when (wallet.personal) {
                 null -> "${wallet.threshold.required} of ${wallet.threshold.total} people must approve"
-                else -> if (wallet.isSpendable) "${wallet.script.title.substringBefore(" (")}, only you can spend" else "Kept, but Phalanx can't spend it"
+                else -> if (wallet.isSpendable) "${wallet.script.title.substringBefore(" (")}, only you can spend" else "Kept, but Yumitori can't spend it"
             }
             BalanceHeader(rule, wallet.confirmed, wallet.pending)
             if (!wallet.isPersonal) {
@@ -203,7 +203,7 @@ fun WalletDetailScreen(ui: Ui, wallet: Wallet, initialTab: WalletTab) {
         if (!wallet.isSpendable) {
             StatusBanner(
                 "Made by another app",
-                "${wallet.name} coins come from Whirlpool. Phalanx keeps them apart from Deposit. To spend them, use the app they came from.",
+                "${wallet.name} coins come from Whirlpool. Yumitori keeps them apart from Deposit. To spend them, use the app they came from.",
                 Tone.Info,
             )
         }
@@ -341,7 +341,7 @@ fun ReceiveScreen(ui: Ui, wallet: Wallet) = DetailScreen(
     ui, wallet.name, bottomBar = { WalletBar(ui, wallet, WalletPage.Receive) },
 ) {
     if (!wallet.canReceive) {
-        EmptyState(AppIcons.Shield, "Can't receive here", if (wallet.isSpendable) "Finish setup and make a backup first." else "Phalanx only keeps these coins. Receive in Deposit instead.")
+        EmptyState(AppIcons.Shield, "Can't receive here", if (wallet.isSpendable) "Finish setup and make a backup first." else "Yumitori only keeps these coins. Receive in Deposit instead.")
         if (wallet.isSpendable) PrimaryButton("Open setup", { ui.go(Route.WalletSetup(wallet.id)) })
         return@DetailScreen
     }

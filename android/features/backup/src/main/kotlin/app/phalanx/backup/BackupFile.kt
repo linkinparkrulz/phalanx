@@ -18,13 +18,14 @@ import java.text.Normalizer
 class BackupProblem(override val message: String) : Exception(message)
 
 /**
- * `phalanx.txt`: a little JSON around two parts in the age format. The password opens [key], and [key] opens [backup].
+ * `yumitori.txt`: a little JSON around two parts in the age format. The password opens [key], and [key] opens [backup].
  * So other software can open it too, and a phone can write a new one without asking for the password.
+ * Before the app was renamed from Phalanx the file was called `phalanx.txt`. Only its name changed.
  */
 @Serializable
 class BackupFile private constructor(private val format: String, private val version: Int, private val key: String, private val backup: String) {
     companion object {
-        const val NAME = "phalanx.txt"
+        const val NAME = "yumitori.txt"
         private const val FORMAT = "phalanx-backup"
         private const val VERSION = 1
 
@@ -72,12 +73,12 @@ class BackupFile private constructor(private val format: String, private val ver
             val start = text.trimStart('\uFEFF')
             try {
                 val parts = json.parseToJsonElement(start) as? JsonObject
-                if ((parts?.get("format") as? JsonPrimitive)?.content != FORMAT) throw BackupProblem("This isn't a Phalanx backup.")
+                if ((parts?.get("format") as? JsonPrimitive)?.content != FORMAT) throw BackupProblem("This isn't a Yumitori backup.")
                 val version = (parts["version"] as? JsonPrimitive)?.intOrNull
-                if (version != VERSION) throw BackupProblem("This backup is from a newer version of Phalanx. Update the app first.")
+                if (version != VERSION) throw BackupProblem("This backup is from a newer version of Yumitori. Update the app first.")
                 return json.decodeFromJsonElement(serializer(), parts)
             } catch (_: SerializationException) {
-                throw BackupProblem("This isn't a complete Phalanx backup.")
+                throw BackupProblem("This isn't a complete Yumitori backup.")
             }
         }
     }

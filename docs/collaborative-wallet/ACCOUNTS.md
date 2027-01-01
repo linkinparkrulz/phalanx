@@ -1,6 +1,6 @@
 **Accounts, backup and recovery**
 
-Phalanx holds two categories of account. Personal accounts come from the user's own seed. Collaborative accounts need several people. They appear side by side, but never share keys, signing or recovery.
+Yumitori holds two categories of account. Personal accounts come from the user's own seed. Collaborative accounts need several people. They appear side by side, but never share keys, signing or recovery.
 
 The backup findings come from desktop tests and source reading on 2026-12-27, with disposable wallets and no phone. Anything marked **proposed** is not approved yet. [Phase 0F](ROADMAP.md) lists what is left.
 
@@ -61,7 +61,7 @@ Each is an independent FROST Taproot wallet: 2-of-2, 2-of-3 or 3-of-5. Users may
 | BIP39 words and passphrase | Yes | Yes | No |
 | `ashigaru.txt` | Supported accounts | Yes | No |
 | `samourai.txt` | Supported accounts | Yes | No |
-| Complete `phalanx.txt` (proposed) | Yes | Yes | Yes, for wallets it covers |
+| Complete `yumitori.txt` (proposed) | Yes | Yes | Yes, for wallets it covers |
 | Collaborative recovery material alone | No | No | Yes, for the same wallet |
 
 BIP39 words do not guarantee that every wallet finds the same accounts. Stack Wallet and Sparrow use the same standard paths, according to their source, but Sparrow also lets people open numbered accounts. Look beyond account 0 and offer account discovery settings.
@@ -74,7 +74,7 @@ One person's backup restores one share. It never spends alone.
 - **In the messages test app since 0.5:** a member restores alone and the others accept the new phone. See [how it works](../backup.md). It has not been tried on real phones.
 - **The lost phone's share keeps working.** Restoring does not cancel it. After a theft, members should move the funds to a new wallet.
 
-## Phalanx backup: `phalanx.txt` (proposed)
+## Yumitori backup: `yumitori.txt` (proposed)
 
 One versioned, encrypted file for the user to keep. Apart from the password, version 1 below is a **proposal**. The messages test app writes and restores [the shared wallet part](../backup.md). The format is not approved and not independently reviewed.
 
@@ -82,10 +82,10 @@ One versioned, encrypted file for the user to keep. Apart from the password, ver
 |---|---|
 | General | Format version, creation date, app version, network, recovery compatibility information |
 | Personal | Seed data, passphrase and whether it was used exactly as typed, wallet creation date, accounts with next receive and change numbers, PayNym identity, contacts with payment counters and notification transactions, labels and supported UTXO metadata, preferences, Dojo pairing |
-| Imported | Source format, special accounts found, and data Phalanx does not understand, kept as it was |
+| Imported | Source format, special accounts found, and data Yumitori does not understand, kept as it was |
 | Each collaborative wallet | Wallet identifier and name, threshold, members and their payment codes, exact receive and change descriptors, the wallet's public polynomial, this member's share number and 25 words, next address numbers, wallet format and Frostsnap versions |
 
-**Encryption.** Use [age](https://age-encryption.org/v1), a published file encryption format with existing libraries. The file holds two locked parts: a random unlocking key, locked with the user's password, and the content, which only that key opens. The standard `age` program opened the test file, so recovery does not depend on Phalanx. Store labels as [BIP329](https://bips.dev/329/).
+**Encryption.** Use [age](https://age-encryption.org/v1), a published file encryption format with existing libraries. The file holds two locked parts: a random unlocking key, locked with the user's password, and the content, which only that key opens. The standard `age` program opened the test file, so recovery does not depend on Yumitori. Store labels as [BIP329](https://bips.dev/329/).
 
 **Password.** The wallet's BIP39 passphrase opens the file, as in Ashigaru. This is decided. Whoever guesses the passphrase and has the file gets everything in it, and an old `ashigaru.txt` with the same passphrase is easier to crack.
 
@@ -104,7 +104,7 @@ Rules:
 
 Text for the backup screen:
 
-> **Back up Phalanx**
+> **Back up Yumitori**
 >
 > Your encrypted backup contains your personal wallet and your participation in collaborative wallets.
 >
@@ -142,7 +142,7 @@ An import must:
 7. Discover supported existing accounts, then derive the BIP86 account.
 8. Preserve supported metadata, such as labels, frozen coins and payment relationships. Skip the app PIN, half-finished transactions, and Ricochet and Cahoots queues.
 9. Synchronize through the Dojo the user selects. Ask before using a Dojo pairing found in the file.
-10. Offer a new Phalanx backup, then creating or joining collaborative wallets.
+10. Offer a new Yumitori backup, then creating or joining collaborative wallets.
 
 ### Special accounts
 
@@ -162,10 +162,10 @@ Someone may keep using Ashigaru with the same seed. From reading the source, not
 
 - Two apps on one Dojo catch up once a payment appears, but can offer the same unused address before that. The result is address reuse, not lost money.
 - Check a contact's payment counter on the Dojo before each PayNym payment, as Ashigaru does.
-- Labels and frozen coins never travel between the apps, so Phalanx could spend a coin frozen in Ashigaru. Warn about this.
+- Labels and frozen coins never travel between the apps, so Yumitori could spend a coin frozen in Ashigaru. Warn about this.
 
 Test both apps against one Dojo before release, including change addresses and pending transactions.
 
 ### Disposable wallets only
 
-Until the independent review passes, never import a wallet or backup that has ever held real funds. An import gives Phalanx the keys to everything in it.
+Until the independent review passes, never import a wallet or backup that has ever held real funds. An import gives Yumitori the keys to everything in it.

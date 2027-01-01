@@ -35,12 +35,12 @@ import app.phalanx.phone.tone
 import app.phalanx.proposals.PaymentStage
 
 @Composable
-fun WelcomeScreen(ui: Ui) = AppScaffold("Phalanx", navigation = null, isTitleShown = false) {
+fun WelcomeScreen(ui: Ui) = AppScaffold("Yumitori", navigation = null, isTitleShown = false) {
     BrandHeader()
     AppCard {
         NavigationRow("Start new", "Then connect to a Dojo and invite people", AppIcons.Add) { ui.open(MainPage.Start) }
         RowDivider()
-        NavigationRow("Restore from a backup", "Your share of each wallet, from your phalanx.txt file", AppIcons.Receive) { ui.open(Page.Restore) }
+        NavigationRow("Restore from a backup", "Your share of each wallet, from your yumitori.txt or older phalanx.txt", AppIcons.Receive) { ui.open(Page.Restore) }
     }
     StatusBanner(
         "For test coins only",
