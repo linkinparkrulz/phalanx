@@ -11,7 +11,7 @@ import app.phalanx.designsystem.Section
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-const val SOURCE = "https://github.com/linkinparkrulz/phalanx"
+const val SOURCE = "https://github.com/linkinparkrulz/yumitori"
 
 /** One license text and everything in the app that comes with it. Written by licenses/collect.py. */
 @Serializable
