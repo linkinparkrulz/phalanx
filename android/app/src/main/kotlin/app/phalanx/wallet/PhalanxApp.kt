@@ -155,7 +155,7 @@ private fun Pages(ui: Ui) {
     val screen = ui.screen
     val actions = ui.actions
     when (val page = screen.page) {
-        Page.Opening -> AppScaffold("Phalanx", navigation = null) {
+        Page.Opening -> AppScaffold("Yumitori", navigation = null) {
             Problem(ui)
             if (screen.problem == null) LoadingState("Opening")
         }
@@ -222,6 +222,7 @@ fun TopScreen(
     ui: Ui,
     title: String,
     isTitleShown: Boolean = true,
+    isFeathered: Boolean = false,
     header: (@Composable ColumnScope.() -> Unit)? = null,
     mainAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -229,6 +230,7 @@ fun TopScreen(
     title,
     navigation = { MenuButton(ui.openMenu) },
     isTitleShown = isTitleShown,
+    isFeathered = isFeathered,
     header = header,
     mainAction = mainAction,
     actions = { NetworkIndicator(ui.screen.isConnected) { ui.open(MainPage.Network) } },

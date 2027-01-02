@@ -43,7 +43,7 @@ enum class PersonalAccount(
     }
 }
 
-/** The encrypted `phalanx.txt` file. The demo only remembers when it would have been written. */
+/** The encrypted `yumitori.txt` file. The demo only remembers when it would have been written. */
 data class Backup(
     val madeAt: Long,
     val checkedAt: Long,
@@ -57,7 +57,7 @@ enum class SetupPath(val title: String, val fileName: String? = null) {
     Words("Recovery words"),
     Ashigaru("Ashigaru backup", "ashigaru.txt"),
     Samourai("Samourai backup", "samourai.txt"),
-    Phalanx("Phalanx backup", "phalanx.txt"),
+    Phalanx("Yumitori backup", "yumitori.txt"),
     Share("Restore collaborative participation"),
     ;
 

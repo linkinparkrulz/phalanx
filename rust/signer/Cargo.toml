@@ -1,6 +1,6 @@
 [package]
 name = "phalanx-signer"
-description = "One member's share of a Phalanx wallet: setup, signing, backup and storage"
+description = "One member's share of a Yumitori wallet: setup, signing, backup and storage"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

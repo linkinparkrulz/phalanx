@@ -15,6 +15,7 @@ import app.phalanx.signer.Stage
 import app.phalanx.signer.VaultStore
 import app.phalanx.signer.newPlan
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -39,12 +40,21 @@ class BackupTest {
         assertEquals("""{"hello":"from other software"}""", BackupFile.open(file, "crumb-\u00e9-otter").contents)
     }
 
+    /** Alice's share of a throwaway wallet, written by version 0.9.0, when the app was called Phalanx. */
+    @Test fun `it restores a wallet from before the new name`() = runBlocking {
+        val file = javaClass.getResource("/phalanx-0.9.0.txt")!!.readText()
+        val wallet = Json.decodeFromString(WalletBackup.serializer(), BackupFile.open(file, "crumb-otter").contents)
+        val open = OpenVaults(VaultStore(folder.newFolder("new"), FakeKeys()))
+        assertTrue(WalletBackups(open).restore(listOf(wallet), ALICE, "testnet4", 5).sessions.single().canPay)
+        open.closeAll()
+    }
+
     @Test fun `other files are explained`() {
         val file = BackupFile.write(BackupFile.lock("password"), "contents")
         BackupFile.check("\uFEFF$file")
-        assertEquals("This backup is from a newer version of Phalanx. Update the app first.", problemOf { BackupFile.check(file.replace("\"version\": 1", "\"version\": 2")) })
-        for (other in listOf("hello", "[]", "{}", """{"format":[]}""", """{"payload":"x","version":2}""")) assertEquals(other, "This isn't a Phalanx backup.", problemOf { BackupFile.check(other) })
-        for (other in listOf("", file.take(file.length / 2))) assertEquals(other, "This isn't a complete Phalanx backup.", problemOf { BackupFile.check(other) })
+        assertEquals("This backup is from a newer version of Yumitori. Update the app first.", problemOf { BackupFile.check(file.replace("\"version\": 1", "\"version\": 2")) })
+        for (other in listOf("hello", "[]", "{}", """{"format":[]}""", """{"payload":"x","version":2}""")) assertEquals(other, "This isn't a Yumitori backup.", problemOf { BackupFile.check(other) })
+        for (other in listOf("", file.take(file.length / 2))) assertEquals(other, "This isn't a complete Yumitori backup.", problemOf { BackupFile.check(other) })
         assertEquals("Choose a password.", problemOf { BackupFile.lock("") })
     }
 

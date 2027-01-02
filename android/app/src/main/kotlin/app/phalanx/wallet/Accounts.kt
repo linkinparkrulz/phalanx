@@ -30,17 +30,17 @@ import app.phalanx.phone.ListeningBanner
 import app.phalanx.phone.Page
 import app.phalanx.phone.Screen
 import app.phalanx.phone.UnsavedBanner
+import app.phalanx.phone.approvalCount
 import app.phalanx.phone.summary
 import app.phalanx.phone.tone
 import app.phalanx.proposals.PaymentStage
 
 @Composable
-fun WelcomeScreen(ui: Ui) = AppScaffold("Phalanx", navigation = null, isTitleShown = false) {
-    BrandHeader()
+fun WelcomeScreen(ui: Ui) = AppScaffold("Yumitori", navigation = null, isTitleShown = false, hasTopBar = false, header = { BrandHeader() }) {
     AppCard {
         NavigationRow("Start new", "Then connect to a Dojo and invite people", AppIcons.Add) { ui.open(MainPage.Start) }
         RowDivider()
-        NavigationRow("Restore from a backup", "Your share of each wallet, from your phalanx.txt file", AppIcons.Receive) { ui.open(Page.Restore) }
+        NavigationRow("Restore from a backup", "Your share of each wallet, from your yumitori.txt or older phalanx.txt", AppIcons.Receive) { ui.open(Page.Restore) }
     }
     StatusBanner(
         "For test coins only",
@@ -74,6 +74,12 @@ fun walletStatus(wallet: CollaborationSession, screen: Screen): Pair<String, Ton
     }
 }
 
+/** Of the payment that waits for me, when there is only one. */
+private fun openApprovals(wallet: CollaborationSession, screen: Screen): Pair<Int, Int>? {
+    val payment = screen.payments[wallet.id]?.payments.orEmpty().singleOrNull { it.stage == PaymentStage.ASKS_ME } ?: return null
+    return approvalCount(wallet, payment)?.let { it to payment.proposal.signers.size }
+}
+
 @Composable
 fun AccountsScreen(ui: Ui) {
     val screen = ui.screen
@@ -81,7 +87,7 @@ fun AccountsScreen(ui: Ui) {
     val others = screen.sessions.filterNot { it.canPay }.sortedByDescending { it.terms.createdAt }
     val coins = finished.map { screen.payments[it.id]?.coins }
     TopScreen(
-        ui, "Accounts", isTitleShown = false,
+        ui, "Accounts", isTitleShown = false, isFeathered = true,
         header = if (finished.isEmpty()) null else ({
             // One unknown balance makes the sum wrong.
             val all = coins.filterNotNull().takeIf { it.size == coins.size }
@@ -108,6 +114,7 @@ fun AccountsScreen(ui: Ui) {
                     WalletCard(
                         session.terms.walletName, balance?.let { Sats(it.spendable) }, Sats(balance?.pending ?: 0),
                         rule(session), session.terms.participants.map { it.value }, status, tone, { ui.open(Page.Session(session.id)) }, modifier,
+                        approvals = openApprovals(session, screen),
                     )
                 }
             }

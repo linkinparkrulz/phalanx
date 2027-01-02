@@ -140,6 +140,12 @@ fun approval(person: String, session: CollaborationSession, payment: SharedPayme
     }
 }
 
+/** How many people have approved. Null when this phone can't know, because only the proposer's phone hears of everyone. */
+fun approvalCount(session: CollaborationSession, payment: SharedPayment): Int? {
+    val tones = payment.proposal.signers.map { approval(it, session, payment).second }
+    return if (Tone.Neutral in tones) null else tones.count { it == Tone.Success }
+}
+
 fun status(payment: SharedPayment, session: CollaborationSession, screen: Screen): String {
     val proposal = payment.proposal
     val proposer = screen.title(ParticipantId(proposal.proposer), session)

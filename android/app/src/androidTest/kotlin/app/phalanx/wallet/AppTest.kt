@@ -19,7 +19,7 @@ class AppTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun aNewOwnerGetsAsFarAsTheDojo() {
-        compose.waitUntilAtLeastOneExists(hasText("PHALANX"), 30_000)
+        compose.waitUntilAtLeastOneExists(hasText("YUMITORI"), 30_000)
         compose.onNodeWithText("Start new").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Jo")
         compose.onNodeWithText("Continue").performClick()

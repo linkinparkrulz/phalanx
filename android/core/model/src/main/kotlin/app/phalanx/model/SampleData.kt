@@ -108,7 +108,7 @@ object SampleData {
 
     private fun newAccounts(now: Long) = BitcoinNetwork.entries.map { emptyAccount(PersonalAccount.Deposit, it, now) }
 
-    /** What an older wallet holds, with the special accounts that Phalanx keeps but can't spend. */
+    /** What an older wallet holds, with the special accounts that Yumitori keeps but can't spend. */
     private fun foundAccounts(now: Long) = listOf(
         deposit(now),
         personal(PersonalAccount.Legacy, now - 900 * DAY, History("legacy", now, script = ScriptType.Legacy).apply {

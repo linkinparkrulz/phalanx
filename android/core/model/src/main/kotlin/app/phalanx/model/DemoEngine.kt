@@ -8,7 +8,7 @@ sealed interface DemoAction {
     /** Taproot stays out of the way until it's turned on or holds coins. */
     data class ShowTaproot(val isShown: Boolean) : DemoAction
 
-    /** Writes a new `phalanx.txt` with everything that has finished setup. */
+    /** Writes a new `yumitori.txt` with everything that has finished setup. */
     data object MakeBackup : DemoAction
     data object CheckBackup : DemoAction
     data class LoadScenario(val scenario: Scenario) : DemoAction

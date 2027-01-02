@@ -4,7 +4,7 @@ Use Sentinel as the primary layout reference for accounts, balances and history.
 
 ## Logo and top bar
 
-- The logo is a samurai archer drawing a bow, cropped at the knees by the circle: a solid `#101419` silhouette on `#006FFD`, with no outlines. That blue is for the logo only, not an interface colour.
+- The logo is a samurai archer drawing a bow, cropped at the knees by the circle: a solid `#101419` silhouette on `#006FFD`, with no outlines. That blue is only for the logo and the archer pictures below, not an interface colour.
 - The logo is the menu button, at the top left.
 - A connection icon in Sentinel's style sits at the top right and opens Network. Do not use a globe.
 - Do not put an eye icon in the top bar. Hiding balances is in Settings.
@@ -12,6 +12,14 @@ Use Sentinel as the primary layout reference for accounts, balances and history.
 ## Character
 
 Dark, compact, functional and readable. Use flat surfaces, subtle separators and minimal elevation. Let blue guide attention. Rough visual distribution: 65% grey background, 25% darker grey header and bars, 7% blue, 3% status colours. No decorative gradients, oversized cards, pill-heavy controls, promotional screens or unnecessary animation. Use a custom Material 3 theme; disable wallpaper colours and excessive tinting.
+
+## Archery
+
+- The welcome screen shows the whole archer on the logo's blue, above the name.
+- A faint pattern of arrow feathers lies behind the name and the accounts header. Nothing has to be read from it.
+- Each approval that a payment needs is an arrow: grey until it is given, then blue. A name and a status in words stand beside it. When only the proposer's phone knows, the arrow stays grey and says "Unknown".
+- A sent payment shows its arrows in flight while it waits for a block, and in the target once it is in one. The same is said in words below. This is the only motion, it lasts under a second, and it follows Android's setting for animations.
+- Amounts, addresses, fees, warnings and the Refuse and Approve buttons stay plain.
 
 ## Palette
 
@@ -24,6 +32,8 @@ The [Compose palette](samples/AppColors.kt) contains the same tokens. Values are
 | Graphite | `#272727` | Drawer and dialogs |
 | Grey | `#2D2D2D` | App background and rows |
 | LightGrey | `#3A3A3A` | Notices, menus and disabled buttons |
+| Feather | `#282828` | Pattern in the header |
+| LogoBlue | `#006FFD` | Behind the archer only |
 | Divider | `#464646` | Dividers |
 | Outline | `#7A7A7A` | Button and field outlines |
 | ArcticBlue | `#5A9FD4` | Primary accent |

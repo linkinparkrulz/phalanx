@@ -134,6 +134,8 @@ fun WalletCard(
     tone: Tone,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Given and needed approvals of the payment that [status] is about. */
+    approvals: Pair<Int, Int>? = null,
 ) = AmountRow(
     leading = { RowIcon(if (paymentCodes.isEmpty()) AppIcons.Wallet else AppIcons.People) },
     title = name,
@@ -141,7 +143,15 @@ fun WalletCard(
     details = {
         if (pending > Sats.Zero) PendingAmount(pending)
         StatusLabel("$policy · $status", tone)
-        if (paymentCodes.isNotEmpty()) PepehashGroup(paymentCodes, 28.dp, Modifier.padding(top = 4.dp))
+        if (paymentCodes.isNotEmpty()) FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            PepehashGroup(paymentCodes, 28.dp, Modifier.padding(top = 4.dp))
+            approvals?.let { (given, needed) -> SmallArrows(given, needed) }
+        }
     },
     modifier = modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
 )

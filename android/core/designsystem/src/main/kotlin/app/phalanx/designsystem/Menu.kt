@@ -23,7 +23,7 @@ class MenuItem(val title: String, val icon: ImageVector, val badge: String? = nu
 fun AppMenu(items: List<MenuItem>, selectedIndex: Int) =
     ModalDrawerSheet(drawerShape = AppShapes.dialog, drawerContainerColor = AppColors.Graphite) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-            Text("Phalanx", Modifier.padding(16.dp), style = AppType.screenTitle, color = AppColors.TextPrimary)
+            Text("Yumitori", Modifier.padding(16.dp), style = AppType.screenTitle, color = AppColors.TextPrimary)
             items.forEachIndexed { index, item ->
                 NavigationDrawerItem(
                     label = { Text(item.title, style = AppType.bodyMedium) },

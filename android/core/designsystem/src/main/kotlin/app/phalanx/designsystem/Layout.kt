@@ -87,6 +87,10 @@ fun AppScaffold(
     navigation: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
     isTitleShown: Boolean = true,
+    /** Off for a screen that has nothing to put in it, and names itself. */
+    hasTopBar: Boolean = true,
+    /** Puts the feather pattern behind the top bar and the header. */
+    isFeathered: Boolean = false,
     header: (@Composable ColumnScope.() -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     mainAction: (@Composable () -> Unit)? = null,
@@ -95,12 +99,12 @@ fun AppScaffold(
     val isMainActionPinned = LocalDensity.current.fontScale <= 1.3f
     Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
         DemoNotice()
-        AppTopBar(title, navigation, actions, isTitleShown)
+        if (hasTopBar) AppTopBar(title, navigation, actions, isTitleShown, if (isFeathered) Modifier.feathers() else Modifier)
         Column(Modifier.weight(1f).fillMaxWidth().background(AppColors.Grey), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (header != null) {
                     Column(
-                        Modifier.fillMaxWidth().background(AppColors.Charcoal),
+                        Modifier.fillMaxWidth().background(AppColors.Charcoal).then(if (isFeathered) Modifier.feathers() else Modifier),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         content = header,
                     )
@@ -128,8 +132,9 @@ fun AppTopBar(
     navigation: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit = {},
     isTitleShown: Boolean = true,
+    background: Modifier = Modifier,
 ) = Row(
-    Modifier.fillMaxWidth().background(AppColors.Charcoal).heightIn(min = 56.dp).padding(horizontal = 4.dp),
+    Modifier.fillMaxWidth().background(AppColors.Charcoal).then(background).heightIn(min = 56.dp).padding(horizontal = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     navigation?.invoke()

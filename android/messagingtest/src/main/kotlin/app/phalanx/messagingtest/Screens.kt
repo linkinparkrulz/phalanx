@@ -98,7 +98,7 @@ private fun LicensesRow(actions: Actions) = Section("About") {
 }
 
 @Composable
-private fun Start(screen: Screen, title: String = "Phalanx messages test", content: @Composable ColumnScope.() -> Unit) = AppScaffold(title, navigation = null) {
+private fun Start(screen: Screen, title: String = "Yumitori messages test", content: @Composable ColumnScope.() -> Unit) = AppScaffold(title, navigation = null) {
     Problem(screen)
     content()
 }
@@ -129,7 +129,7 @@ private fun ColumnScope.NamePage(actions: Actions) {
 }
 
 @Composable
-private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Phalanx messages test", navigation = null) {
+private fun HomePage(screen: Screen, actions: Actions) = AppScaffold("Yumitori messages test", navigation = null) {
     Problem(screen)
     val me = screen.me ?: return@AppScaffold
     UnsavedBanner(screen, actions)

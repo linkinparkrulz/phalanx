@@ -30,7 +30,7 @@ private fun licenses() = LocalResources.current.let { remember(it) { License.all
 @Composable
 fun LicensesPage(open: (Page) -> Unit) {
     BodyText(
-        "Phalanx is free software: you may share and change it under the GNU General Public License, version 3. It comes without " +
+        "Yumitori is free software: you may share and change it under the GNU General Public License, version 3. It comes without " +
             "any warranty. Its source code is at $SOURCE",
     )
     val licenses = licenses()

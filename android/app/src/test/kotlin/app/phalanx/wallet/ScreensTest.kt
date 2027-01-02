@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -184,6 +185,16 @@ class ScreensTest {
         tap("Show amounts to continue")
         tap("Approve")
         assertEquals(listOf("approve 9f"), taps)
+    }
+
+    @Test fun `arrows never claim an approval that this phone can't know of`() {
+        show(Page.Home)
+        compose.onNode(hasContentDescription("1 of 2 approvals")).assertExists()
+        screen = Samples.sent.on(Page.Home)
+        compose.onNode(hasContentDescription("approvals", substring = true)).assertDoesNotExist()
+        screen = Samples.sent.on(Page.Payment(Samples.club.id, "77"))
+        compose.onNodeWithText("3 approvals needed").assertExists()
+        compose.onNodeWithText("Unknown").assertExists()
     }
 
     @Test fun `creating a wallet, with a look at something else on the way`() {

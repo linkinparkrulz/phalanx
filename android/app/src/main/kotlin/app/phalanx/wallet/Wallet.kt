@@ -41,6 +41,7 @@ import app.phalanx.designsystem.QrCode
 import app.phalanx.designsystem.RowDivider
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
+import app.phalanx.designsystem.ShotPicture
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.StatusLabel
 import app.phalanx.designsystem.TabItem
@@ -263,13 +264,21 @@ fun ReceiveScreen(ui: Ui, session: CollaborationSession) = DetailScreen(
 @Composable
 fun TransactionScreen(ui: Ui, session: CollaborationSession, event: WalletEvent) = DetailScreen(
     ui, if (event.sats > 0) "Received" else "Sent",
-    header = { BalanceHeader(if (event.sats > 0) "Added to ${session.terms.walletName}" else "Left ${session.terms.walletName}, fee included", Sats(event.sats), Sats.Zero) },
+    header = {
+        BalanceHeader(if (event.sats > 0) "Added to ${session.terms.walletName}" else "Left ${session.terms.walletName}, fee included", Sats(event.sats), Sats.Zero)
+        if (event.sats < 0) ShotPicture(session.terms.threshold, isInBlock = event.block != null)
+    },
 ) {
     val context = LocalContext.current
     val (text, tone) = status(event)
+    if (event.sats < 0) {
+        if (event.block == null) StatusBanner("Sent, waiting for a block", "It can take an hour or more.", Tone.Pending) else StatusBanner(text, null, tone)
+    }
     AppCard {
-        DetailRow("Status") { StatusLabel(text, tone) }
-        RowDivider()
+        if (event.sats > 0) {
+            DetailRow("Status") { StatusLabel(text, tone) }
+            RowDivider()
+        }
         DetailRow("Time", format(event.time, "d MMM yyyy, HH:mm"))
         RowDivider()
         DetailRow("Transaction ID", event.txid, technical = true)

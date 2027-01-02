@@ -93,7 +93,7 @@ fun NetworkScreen(ui: Ui) = TopScreen(ui, "Network") {
 }
 
 private fun diagnostics(network: NetworkState) = """
-    Phalanx demo
+    Yumitori demo
     Bitcoin network: ${network.bitcoin.title}
     Backend type: ${network.backend.title}
     Connected: ${network.isOnline}
@@ -175,5 +175,5 @@ fun LicensesScreen(ui: Ui) = DetailScreen(ui, "Licenses") {
                 "creativecommons.org/licenses/by/3.0/us",
         )
     }
-    Text("Phalanx itself is free software under the GNU General Public License, version 3, without any warranty.", style = AppType.secondary, color = AppColors.TextSecondary)
+    Text("Yumitori itself is free software under the GNU General Public License, version 3, without any warranty.", style = AppType.secondary, color = AppColors.TextSecondary)
 }
