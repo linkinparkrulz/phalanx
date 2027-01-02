@@ -28,7 +28,10 @@ import app.phalanx.signer.Payment
 import app.phalanx.signer.Proposal
 import app.phalanx.signer.Quote
 import app.phalanx.walletcreation.WalletProgress
+import org.robolectric.RuntimeEnvironment
+import java.io.File
 import java.net.InetSocketAddress
+import javax.crypto.spec.SecretKeySpec
 
 /** Made-up people and wallets. The addresses are the examples of the Bitcoin documents, so nobody can spend from them. */
 object Samples {
@@ -119,9 +122,16 @@ object Samples {
         Page.Name, MainPage.Start, Page.Restore, Page.Dojo, Page.Relay(), Page.Relay(family.id), Page.Home, MainPage.Activity, MainPage.PayNyms, MainPage.Network, MainPage.Settings,
         Page.MyCard, Page.AddPerson, Page.Found(bob), Page.PayNym, Page.Person(bob), Page.NewWallet, Page.Session(family.id), Page.Session(club.id), Page.Session(invitation.id),
         Page.Session(setup.id), MainPage.Receive(family.id), Page.NewPayment(family.id), Page.Review(family.id, offer), Page.Payment(family.id, asked.proposal.id), Page.Payment(family.id, "d0"),
-        MainPage.Transaction(family.id, "d".repeat(64)), MainPage.Participants(family.id), MainPage.Details(family.id), Page.Backup, MainPage.Dice, Page.Licenses, Page.License(0),
+        MainPage.Transaction(family.id, "d".repeat(64)), MainPage.Participants(family.id), MainPage.Details(family.id), Page.Backup, MainPage.Dice, MainPage.Lock, Page.Licenses, Page.License(0),
         Page.Payment(family.id, "gone"),
     )
+
+    /** One without a PIN, or as the app finds it when it starts again. */
+    fun lock(isNew: Boolean = true): AppLock {
+        val file = File(RuntimeEnvironment.getApplication().noBackupFilesDir, "pin")
+        if (isNew) file.delete()
+        return AppLock(file, { SecretKeySpec(ByteArray(32) { 1 }, "AES") })
+    }
 
     fun Screen.on(page: Page) = copy(page = page, behind = if (page == Page.Home || page == Page.Name) emptyList() else listOf(Page.Home))
 }

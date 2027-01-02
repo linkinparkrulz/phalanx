@@ -18,6 +18,7 @@ import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 import app.phalanx.designsystem.StatusBanner
 import app.phalanx.designsystem.Tone
+import app.phalanx.dojo.Pairing
 
 @Composable
 fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
@@ -50,10 +51,11 @@ fun ColumnScope.DojoPage(screen: Screen, actions: Actions) {
             BodyText("None of these can find coins right now. That can change within minutes. You can still make a wallet, and change the Dojo later.")
         }
     }
+    ScanButton("Scan my own Dojo's pairing code", "This code isn't a Dojo's pairing details", { it.takeIf { Pairing.read(it) is Pairing.Valid } }, actions.useDojo)
     var text by rememberSaveable { mutableStateOf("") }
     AppTextField(
         text, { text = it }, "Or paste your own Dojo's pairing details", technical = true, singleLine = false,
-        support = "In its maintenance tool, open Pairing and copy the text. If it shares no Soroban, one from Dojo Bay is used.",
+        support = "In its maintenance tool, open Pairing. It shows a code to scan and a text to copy. If it shares no Soroban, one from Dojo Bay is used.",
     )
     SecondaryButton("Use this Dojo", { actions.useDojo(text) }, enabled = text.isNotBlank())
 }
@@ -82,6 +84,7 @@ fun ColumnScope.RelayPage(wallet: SessionId?, screen: Screen, actions: Actions) 
     }
     val mine = screen.me?.relay
     if (wallet != null && mine != null) SecondaryButton("Use the one on my card, ${relayLabel(mine)}", { actions.useRelay(mine) })
+    ScanButton("Scan it from someone's card", "This code has no Soroban in it", ::scannedRelay, actions.useRelay)
     var text by rememberSaveable { mutableStateOf("") }
     AppTextField(text, { text = it }, "Or paste an onion address", technical = true, singleLine = false)
     SecondaryButton("Use this Soroban", { actions.useRelay(text) }, enabled = text.isNotBlank())

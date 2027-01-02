@@ -162,6 +162,8 @@ fun AppTextField(
     enabled: Boolean = true,
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    /** Another way to fill it, at its end. */
+    action: (@Composable () -> Unit)? = null,
 ) {
     val message = error ?: support
     val style: TextStyle = if (technical) AppType.amount else AppType.body
@@ -174,7 +176,7 @@ fun AppTextField(
         label = { Text(label) },
         supportingText = message?.let { { Text(it, style = AppType.secondary) } },
         isError = error != null,
-        trailingIcon = if (error == null) null else ({ Icon(AppIcons.Warning, contentDescription = "Error") }),
+        trailingIcon = if (error == null) action else ({ Icon(AppIcons.Warning, contentDescription = "Error") }),
         suffix = unit?.let { { Text(it, style = AppType.secondary) } },
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),

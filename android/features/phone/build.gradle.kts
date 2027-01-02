@@ -39,4 +39,10 @@ dependencies {
     api(libs.lifecycle.runtime.compose)
     api(libs.lifecycle.viewmodel.compose)
     implementation(libs.secp256k1.android)
+    // Shows the camera's picture. The codes are read on the phone itself, by ZXing and without Google's services.
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.view)
+    implementation(libs.zxing)
+    testImplementation(libs.junit)
+    testImplementation(libs.secp256k1.jvm)
 }

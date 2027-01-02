@@ -18,6 +18,7 @@ import app.phalanx.designsystem.DetailRow
 import app.phalanx.designsystem.LoadingState
 import app.phalanx.designsystem.Pepehash
 import app.phalanx.designsystem.PrimaryButton
+import app.phalanx.designsystem.QrCode
 import app.phalanx.designsystem.SecondaryButton
 import app.phalanx.designsystem.Section
 
@@ -25,6 +26,8 @@ import app.phalanx.designsystem.Section
 fun ColumnScope.MyCardPage(screen: Screen, actions: Actions) {
     val me = screen.me ?: return
     BodyText("Send this card to the people you want to share a wallet with, and add theirs. It holds nothing secret.")
+    QrCode(me.write(), "QR code of your card", Modifier.align(Alignment.CenterHorizontally))
+    BodyText("Someone beside you can scan it, with Add a person in their app.")
     Section("Card") {
         DetailRow("Name", me.name)
         DetailRow("Payment code", me.code.chunked(4).joinToString(" "), technical = true)
@@ -38,8 +41,9 @@ fun ColumnScope.MyCardPage(screen: Screen, actions: Actions) {
 
 @Composable
 fun ColumnScope.AddPersonPage(screen: Screen, actions: Actions) {
-    BodyText("On the other phone, open My card and share it with yourself. Then paste the whole text here. That is the surest way, because the card also says where to leave invitations.")
+    BodyText("On the other phone, open My card and scan its code, or have it sent to you and paste the whole text. That is the surest way, because the card also says where to leave invitations.")
     BodyText("If they have claimed a PayNym, you can write its name instead, with the plus. Their payment code works too.")
+    if (!screen.isAsking) ScanButton("Scan their code", "This code is neither a card nor a payment code", ::scannedPerson, actions.addPerson)
     var text by rememberSaveable { mutableStateOf("") }
     AppTextField(text, { text = it }, "Card, +name or payment code", technical = true, singleLine = false)
     if (screen.isAsking) LoadingState(askingText(screen)) else PrimaryButton("Add", { actions.addPerson(text) }, enabled = text.isNotBlank())

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -34,6 +35,7 @@ import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,6 +55,7 @@ class ScreensTest {
     private var screen by mutableStateOf(Samples.screen)
     private var settings by mutableStateOf(Settings())
     private val dice = Dice()
+    private val lock by lazy { Samples.lock() }
 
     /** Goes to pages like the phone does. */
     private val actions = Actions(
@@ -70,7 +73,7 @@ class ScreensTest {
 
     private fun show(page: Page, from: Screen = Samples.screen) {
         screen = from.on(page)
-        compose.setContent { PhalanxApp(screen, actions, settings, { settings = it(settings) }, dice) }
+        compose.setContent { PhalanxApp(screen, actions, settings, { settings = it(settings) }, dice, lock) }
     }
 
     /** The last one on the page, scrolled to if it can be. The bars and the main action always stay in view. */
@@ -136,12 +139,83 @@ class ScreensTest {
 
     @Test fun `the address can be scanned`() {
         show(MainPage.Receive(Samples.family.id))
-        val bitmap = compose.onNodeWithContentDescription("QR code of the address").captureToImage().asAndroidBitmap()
-        val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
-        val image = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(bitmap.width, bitmap.height, pixels)))
-        assertEquals(Samples.coins.receiveAddress, QRCodeReader().decode(image).text)
+        assertEquals(Samples.coins.receiveAddress, scan("QR code of the address"))
         tap("Share")
         assertEquals("share ${Samples.coins.receiveAddress}", taps.last())
+    }
+
+    private fun scan(code: String): String {
+        val bitmap = compose.onNodeWithContentDescription(code).performScrollTo().captureToImage().asAndroidBitmap()
+        val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
+        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(bitmap.width, bitmap.height, pixels)))).text
+    }
+
+    @Test fun `my card can be scanned`() {
+        show(Page.MyCard)
+        assertEquals(Samples.me.write(), scan("QR code of your card"))
+    }
+
+    @Test fun `a scanner opens wherever something can be pasted, and back leads to the same page`() {
+        show(Page.Home)
+        for ((page, button) in listOf(Page.Dojo to "Scan my own Dojo's pairing code", Page.Relay() to "Scan it from someone's card", Page.AddPerson to "Scan their code")) {
+            screen = Samples.screen.on(page)
+            compose.waitForIdle()
+            tap(button)
+            compose.onNodeWithText("The app needs the camera to scan a code", substring = true).assertExists()
+            compose.onAllNodesWithContentDescription("Back").onLast().performClick()
+            compose.onNodeWithText("The app needs the camera to scan a code", substring = true).assertDoesNotExist()
+            assertEquals(page, screen.page)
+        }
+        screen = Samples.screen.on(Page.NewPayment(Samples.family.id))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Scan an address").performClick()
+        compose.onNodeWithText("The app needs the camera to scan a code", substring = true).assertExists()
+    }
+
+    private fun enter(pin: String) = pin.forEach { tap("$it") }
+
+    /** Checking a PIN takes a moment on another thread. */
+    private fun waitFor(text: String) = compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun `a PIN is set, changed and turned off`() {
+        show(MainPage.Lock)
+        tap("Set a PIN")
+        enter("111111")
+        compose.onNodeWithText("That one is easy to guess. Choose another.").assertExists()
+        enter("402713")
+        enter("402714")
+        compose.onNodeWithText("The two were different. Start again.").assertExists()
+        enter("402713")
+        enter("402713")
+        waitFor("The app asks for your PIN")
+        assertTrue(lock.isOn && lock.isOpen)
+        tap("Change the PIN")
+        enter("999999")
+        waitFor("That isn't your PIN.")
+        enter("402713")
+        waitFor("Choose a PIN of 6 digits")
+        enter("830264")
+        enter("830264")
+        waitFor("Turn off the lock")
+        tap("Turn off the lock")
+        enter("402713")
+        waitFor("That isn't your PIN.")
+        enter("830264")
+        waitFor("Set a PIN")
+        assertFalse(lock.isOn)
+    }
+
+    @Test fun `a locked app shows nothing but the lock`() {
+        runBlocking { lock.set("402713") }
+        val closed = Samples.lock(isNew = false)
+        compose.setContent { if (closed.isOpen) PhalanxApp(screen, actions, settings, {}, dice, closed) else LockScreen(closed) }
+        compose.onNodeWithText("Accounts").assertDoesNotExist()
+        enter("402712")
+        waitFor("That isn't your PIN.")
+        assertFalse(closed.isOpen)
+        enter("402713")
+        compose.waitUntil(10_000) { closed.isOpen }
+        compose.onNodeWithText("Enter your PIN").assertDoesNotExist()
     }
 
     @Test fun `a wallet without a backup can't receive`() {

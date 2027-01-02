@@ -63,6 +63,7 @@ sealed interface MainPage : Page {
     data object Settings : MainPage {
         override val isTop get() = true
     }
+    data object Lock : MainPage
     data object Dice : MainPage
     data class Receive(override val id: SessionId) : MainPage, Page.OfWallet
     data class Participants(override val id: SessionId) : MainPage, Page.OfWallet
@@ -77,6 +78,7 @@ class Ui(
     val settings: Settings,
     val change: ((Settings) -> Settings) -> Unit,
     val dice: Dice,
+    val lock: AppLock,
     val openMenu: () -> Unit = {},
 ) {
     fun open(page: Page) = actions.open(page)
@@ -103,11 +105,11 @@ private val menu = listOf(
 )
 
 @Composable
-fun PhalanxApp(screen: Screen, actions: Actions, settings: Settings, change: ((Settings) -> Settings) -> Unit, dice: Dice) {
+fun PhalanxApp(screen: Screen, actions: Actions, settings: Settings, change: ((Settings) -> Settings) -> Unit, dice: Dice, lock: AppLock) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val pictures = remember(screen.payNyms) { screen.payNyms.mapNotNull { (code, one) -> decodePicture(one.picture)?.let { code to it } }.toMap() }
-    val ui = Ui(screen, actions, settings, change, dice) { scope.launch { drawer.open() } }
+    val ui = Ui(screen, actions, settings, change, dice, lock) { scope.launch { drawer.open() } }
     val selected = menu.indexOfFirst { it.page == screen.page }
 
     SecureWindow(settings.blockScreenshots || screen.page in setOf(Page.Backup, Page.Restore, MainPage.Dice))
@@ -198,6 +200,7 @@ private fun Pages(ui: Ui) {
         is MainPage.Details -> WithWallet(ui, page.id) { DetailsScreen(ui, it) }
 
         Page.Backup -> BackupScreen(ui)
+        MainPage.Lock -> LockSettingsScreen(ui)
         MainPage.Dice -> DiceScreen(ui)
         Page.Licenses -> DetailScreen(ui, "Licenses") { LicensesPage(actions.open) }
         is Page.License -> DetailScreen(ui, "License") { LicensePage(page.index) }

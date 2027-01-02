@@ -22,6 +22,9 @@ LICENSE_FILE = re.compile(r"(licen[cs]e|copying|copyright|notice|unlicense)", re
 
 # Libraries whose packages name no license, or that offer a choice.
 KNOWN = {
+    # Also names BSD-3-Clause, for the libyuv inside camera-core. That is listed by hand.
+    "androidx.camera": "Apache-2.0",
+    "com.google.auto.value": "Apache-2.0",
     "com.google.guava": "Apache-2.0",
     "com.google.protobuf": "protobuf",
     "com.google.zxing": "Apache-2.0",
@@ -94,7 +97,7 @@ def libraries():
     apache = (CLIENT / "LICENSE-bitcoinj").read_text()
     found = set()
     for line in listed.splitlines():
-        match = re.search(r"([\w.-]+):([\w.-]+):(\S+)(?: -> (\S+))?", line)
+        match = re.search(r"([\w.-]+):([\w.-]+):([^\s{]\S*)(?: -> (\S+))?", line)
         if match:
             group, name, version, chosen = match.groups()
             found.add((group, name, chosen or version))
@@ -135,6 +138,7 @@ def by_hand():
     yield "Ashigaru Mobile: soroban-client-java", "AGPL-3.0", [(CLIENT / "LICENSE-soroban-client").read_text()]
     yield "Ashigaru Mobile: bitcoinj", "Apache-2.0", [(CLIENT / "LICENSE-bitcoinj").read_text()]
     yield "Tor", "BSD-3-Clause", [text("tor")]
+    yield "libyuv, in CameraX", "BSD-3-Clause", [text("libyuv")]
     yield "libevent", "BSD-3-Clause", [text("libevent")]
     yield "XZ Utils (liblzma)", "0BSD", [text("xz")]
     yield "zlib", "Zlib", [text("zlib")]

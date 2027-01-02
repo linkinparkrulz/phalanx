@@ -90,7 +90,7 @@ Use short transitions for progress, expansion and status changes. No decorative 
 - Navigation: `AppScaffold`, `AppTopBar`, `NetworkIndicator`.
 - Wallets: `WalletCard`, `AccountRow`, `BalanceHeader`, `BitcoinAmount`, `BitcoinAddress`, `TransactionRow`, `UtxoRow`.
 - Collaboration: `Pepehash`, `ParticipantRow`, `ParticipantStatus`, `ThresholdBadge`, `PayNymRow`, `ProposalCard`.
-- Controls: `PrimaryButton`, `SecondaryButton`, `DestructiveButton`, `SecureTextField`, `ConfirmationDialog`, `QrCodeView`.
+- Controls: `PrimaryButton`, `SecondaryButton`, `DestructiveButton`, `SecureTextField`, `ConfirmationDialog`, `PinDots`, `PinPad`, `QrCode`, `QrCodeView` (the demo's, which can't be scanned). `ScanButton` and `ScanIcon` are in `features/phone`, because they need the camera.
 - States: `StatusBanner`, `EmptyState`, `LoadingState`.
 
 Give each component previews using synthetic data. Review default, empty, loading, error, hidden balance, large type and long identifier states.

@@ -48,6 +48,7 @@ import app.phalanx.phone.FeeWarning
 import app.phalanx.phone.Page
 import app.phalanx.phone.PaymentActions
 import app.phalanx.phone.PaymentWarnings
+import app.phalanx.phone.ScanIcon
 import app.phalanx.phone.Screen
 import app.phalanx.phone.and
 import app.phalanx.phone.approval
@@ -106,7 +107,13 @@ fun SendScreen(ui: Ui, session: CollaborationSession, draft: Draft?) {
             )
         },
     ) {
-        AppTextField(to, { to = it }, "To", technical = true, singleLine = false, support = "A testnet address")
+        AppTextField(to, { to = it }, "To", technical = true, singleLine = false, support = "A testnet address", action = {
+            ScanIcon("Scan an address", "This code isn't a testnet address", PaymentRequest::read) { request ->
+                to = request.address
+                // The code of a shop can name its price.
+                if (request.amount != null) amountText = AmountFormat.format(request.amount, display.denomination)
+            }
+        })
         AppTextField(
             amountText, { amountText = it }, "Amount", unit = display.unit, technical = true,
             keyboardType = if (display.denomination == Denomination.Btc) KeyboardType.Decimal else KeyboardType.Number,
