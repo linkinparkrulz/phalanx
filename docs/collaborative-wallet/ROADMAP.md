@@ -39,7 +39,7 @@ Phases 2 to 8 deliver shared custody. Personal accounts, backup files and import
 | 1A | Build native Android shell, Gradle/Cargo integration, secure storage and CI. Rust tests run without Android. |
 | 1B | Build [theme and components](DESIGN.md) with previews, accessible contrast, large fonts and hidden balances. |
 | 1C | Ship a clearly labeled offline mock APK covering [screen flows](SCREENS.md). No real deposit addresses or signing. |
-| 2 | Pair Dojo over Tor; detect bad credentials and network mismatch; discover and broadcast test transactions. Verify no silent fallback. **So far:** all of it works in [a separate test app](../dojo-connection.md) and against a local Dojo over a private Tor network. **Left:** a real Dojo from a phone, pairing by QR code, and the wallet itself using it. |
+| 2 | Pair Dojo over Tor; detect bad credentials and network mismatch; discover and broadcast test transactions. Verify no silent fallback. **So far:** all of it works in [a separate test app](../dojo-connection.md) and against a local Dojo over a private Tor network. **Left:** a real Dojo from a phone, and the wallet itself using it. |
 | 3 | Two installations create or restore BIP39 recovery words, roll a passphrase when creating, derive BIP47 identities and verify each other, with no funds and no notification transaction. |
 | 4 | Three installations exchange invitations and agree on one configuration. Test delays, duplicates, cancellation, disagreement and process death. |
 | 5 | Create a software-only 2-of-3 wallet. Verify backups, matching receive/change derivation, independent monitoring and restored discovery on regtest. |

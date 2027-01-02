@@ -72,6 +72,8 @@ fun SettingsScreen(ui: Ui) = TopScreen(ui, "Settings") {
         ToggleRow("Hide balances", "Hides every amount, including from screen readers", settings.hideBalances) { on -> ui.change { it.copy(hideBalances = on) } }
         RowDivider()
         ToggleRow("Block screenshots", "Backup screens are always blocked", settings.blockScreenshots) { on -> ui.change { it.copy(blockScreenshots = on) } }
+        RowDivider()
+        NavigationRow("App lock", if (ui.lock.isOn) "Asks for your PIN" else "Off. No PIN is needed to open the app", AppIcons.Lock) { ui.open(MainPage.Lock) }
     }
     Section("Amounts") {
         ChoiceRow("BTC", "Eight decimals, like 0.12840000", settings.denomination == Denomination.Btc) { ui.change { it.copy(denomination = Denomination.Btc) } }

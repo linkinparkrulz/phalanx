@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.AndroidViewModel
@@ -69,38 +70,45 @@ abstract class PhoneActivity : ComponentActivity() {
     @Composable
     protected abstract fun Content(phone: Phone, screen: Screen, device: Device)
 
+    /** Can hold back [content]. Until it is shown for the first time, nothing of the phone's owner is read or connected. */
+    @Composable
+    protected open fun Gate(content: @Composable () -> Unit) = content()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
-        setContent {
-            val phone = viewModel<PhoneModel>().phone
-            val screen by phone.screen.collectAsStateWithLifecycle()
-            // In its deep sleep, a phone stops all apps from using the network. So it stays awake while others are expected to answer.
-            val isAwaited = screen.isListening && (screen.sessions.any { !it.state.isOver } || screen.payments.values.any { it.isLinking } || screen.payments.values.any { wallet -> wallet.payments.any { it.stage == PaymentStage.WAITING } })
-            LaunchedEffect(isAwaited) {
-                if (isAwaited) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-            // Android only lets an app that is on screen start this, and listening can begin a moment before that.
-            LaunchedEffect(screen.isListening) {
-                if (screen.isListening) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { ListeningService.set(applicationContext, true) }
-            }
-            // A payment to the wallet should show up without a tap, also after a look at another app.
-            val wallet = (screen.page as? Page.OfWallet)?.id
-            LaunchedEffect(wallet) {
-                if (wallet != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                    while (true) {
-                        phone.lookAgain(wallet)
-                        delay(1.minutes)
-                    }
+        setContent { Gate { Open() } }
+    }
+
+    @Composable
+    private fun Open() {
+        val phone = viewModel<PhoneModel>().phone
+        val screen by phone.screen.collectAsStateWithLifecycle()
+        // In its deep sleep, a phone stops all apps from using the network. So it stays awake while others are expected to answer.
+        val isAwaited = screen.isListening && (screen.sessions.any { !it.state.isOver } || screen.payments.values.any { it.isLinking } || screen.payments.values.any { wallet -> wallet.payments.any { it.stage == PaymentStage.WAITING } })
+        DisposableEffect(isAwaited) {
+            if (isAwaited) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
+        // Android only lets an app that is on screen start this, and listening can begin a moment before that.
+        LaunchedEffect(screen.isListening) {
+            if (screen.isListening) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { ListeningService.set(applicationContext, true) }
+        }
+        // A payment to the wallet should show up without a tap, also after a look at another app.
+        val wallet = (screen.page as? Page.OfWallet)?.id
+        LaunchedEffect(wallet) {
+            if (wallet != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    phone.lookAgain(wallet)
+                    delay(1.minutes)
                 }
             }
-            BackHandler(enabled = screen.behind.isNotEmpty(), onBack = phone::back)
-            Content(phone, screen, device)
         }
+        BackHandler(enabled = screen.behind.isNotEmpty(), onBack = phone::back)
+        Content(phone, screen, device)
     }
 
     private val device = Device(::share, ::saveBackup, ::openBackup)

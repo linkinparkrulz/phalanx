@@ -10,8 +10,8 @@ finding each other.
 **Nothing here is for real Bitcoin yet.** There is one app, and four smaller ones that show or test a part of it:
 
 - **Yumitori Testnet** is the app itself, on Testnet4 only. You connect to a Dojo, claim a PayNym, make a shared wallet with
-  people you follow, receive, approve and send testnet coins, and back up and restore your part. Personal accounts from
-  recovery words, an app lock and scanning QR codes aren't in it yet. Only use testnet coins that you can lose.
+  people you follow, receive, approve and send testnet coins, and back up and restore your part. A PIN can lock it, and it scans QR codes.
+  Personal accounts from recovery words aren't in it yet. Only use testnet coins that you can lose.
 - **Yumitori Demo** shows every planned screen with sample data. It has no keys and no signing.
 - **Yumitori Signing Test** has the real signing library and secure storage, with a practice wallet whose
   members all live on one phone. It can't see or send coins, so never pay to its addresses.
@@ -104,7 +104,7 @@ To test against a real Dojo and two Sorobans on your own computer, see
 | `android/features/proposals` | Pays from a shared wallet: finds its coins through a Dojo, and carries proposals and approvals. See [how it works](docs/payments.md) |
 | `android/features/backup` | Writes a member's encrypted `yumitori.txt`, and restores shared wallets from it. See [how it works](docs/backup.md) |
 | `android/features/phone` | One person's app without its look: profile, people, wallets, payments, backup, and the pages that two apps share |
-| `android/app` | Yumitori Testnet: navigation and the designed screens |
+| `android/app` | Yumitori Testnet: navigation, the designed screens and the PIN. See [the app lock and QR codes](docs/lock-and-scanning.md) |
 | `android/messagingtest` | The messages test app, and the test with three people |
 | `infrastructure/soroban-test` | Lets three programs make a wallet through a real Soroban server on this computer |
 | `infrastructure/dojo-test` | Starts a real Dojo, two Sorobans and Bitcoin on a private Tor network |

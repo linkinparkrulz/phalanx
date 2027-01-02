@@ -194,4 +194,3 @@ Ashigaru's code asks for BouncyCastle by name, and Android has a cut-down one un
 
 - Wallet creation on three separate phones. It has worked with all three apps on one.
 - Telling the others in a wallet by itself that its Soroban has to change.
-- Cards as QR codes.

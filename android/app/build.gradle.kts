@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.roborazzi)
 }
 
@@ -19,8 +20,8 @@ android {
         applicationId = "app.phalanx.testnet" + person?.let { ".${it.lowercase()}" }.orEmpty()
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.11.0"
+        versionCode = 13
+        versionName = "0.12.0"
         manifestPlaceholders["label"] = person?.let { "$it · Yumitori" } ?: "Yumitori Testnet"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -63,6 +64,7 @@ configurations.configureEach {
 
 dependencies {
     implementation(project(":features:phone"))
+    implementation(libs.serialization.json)
     debugImplementation(libs.compose.test.manifest)
 
     testImplementation(libs.junit)

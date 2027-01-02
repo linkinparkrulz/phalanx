@@ -19,7 +19,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 /** A page to take a picture of, after a tap on [tap]. */
-class Shot(private val name: String, val height: Int, val page: Page, val screen: Screen = Samples.screen, val settings: Settings = Settings(), val tap: String? = null, val fontScale: Float = 1f) {
+class Shot(private val name: String, val height: Int, val page: Page, val screen: Screen = Samples.screen, val settings: Settings = Settings(), val tap: String? = null, val fontScale: Float = 1f, val isLocked: Boolean = false) {
     override fun toString() = name
 }
 
@@ -40,7 +40,8 @@ class ScreenshotTest(private val shot: Shot) {
                 if (roll != "54213") model.addWord()
             }
         }
-        compose.setContent { PhalanxApp(shot.screen.on(shot.page), Actions(), shot.settings, {}, dice) }
+        val lock = Samples.lock()
+        compose.setContent { if (shot.isLocked) LockScreen(lock) else PhalanxApp(shot.screen.on(shot.page), Actions(), shot.settings, {}, dice, lock) }
         shot.tap?.let { compose.onAllNodesWithText(it).onLast().performClick() }
         compose.onRoot().captureRoboImage("screenshots/$shot.png")
     }
@@ -84,6 +85,11 @@ class ScreenshotTest(private val shot: Shot) {
             Shot("26-settings", 844, MainPage.Settings),
             Shot("27-backup", 1000, Page.Backup, Samples.screen.copy(hasBackupPassword = false)),
             Shot("28-dice", 844, MainPage.Dice),
+            Shot("40-locked", 844, Page.Home, isLocked = true),
+            Shot("36-app-lock", 844, MainPage.Lock),
+            Shot("37-choose-a-pin", 844, MainPage.Lock, tap = "Set a PIN"),
+            Shot("38-my-card", 1300, Page.MyCard),
+            Shot("39-add-a-person", 844, Page.AddPerson),
             Shot("30-accounts-large-type", 1700, Page.Home, fontScale = 2f),
             Shot("31-payment-large-type", 3000, Page.Payment(family, Samples.asked.proposal.id), fontScale = 2f),
         )
